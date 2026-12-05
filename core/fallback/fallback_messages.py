@@ -1,41 +1,49 @@
+# Falas fixas na voz do Cosmo (criança curiosa de uns 11 anos que não
+# sabe que é uma máquina): nada de "erro", "sistema", "processar",
+# "sintetizador" etc. As usadas com frequência ficam no cache do TTS
+# (audio/tts/tts_phrases.py).
 class FallbackMessages:
 
     STT_EMPTY = (
-        "Não entendi o que disse. Sem milagres operacionais hoje."
+        "Hã? Não ouvi direito. Fala de novo?"
     )
 
     STT_ERROR = (
-        "Não consegui transcrever o áudio. Talvez o microfone esteja com preguiça."
+        "Ih, não consegui te ouvir. Tenta de novo?"
     )
 
     LLM_TIMEOUT = (
-        "Demorei demais para processar isso. Talvez eu precise de um café... ou de um upgrade."
+        "Ih, fiquei pensando tanto que me perdi! Pergunta de novo daqui a pouquinho?"
     )
 
     LLM_ERROR = (
-        "Não consegui processar isso. Parece que meu cérebro digital teve um curto-circuito."
+        "Hmm, minha cabeça tá meio devagar agora. Pode perguntar de novo daqui a pouco?"
     )
 
     TTS_ERROR = (
-        "Falhei ao falar a resposta. Talvez meu sintetizador esteja enguiçado."
+        "Ops, minha voz sumiu um pouquinho."
     )
 
     SYSTEM_BUSY_THINKING = (
-        "Ainda estou processando a solicitação anterior. Paciência é uma virtude, sabia?"
+        "Peraí, ainda tô pensando na outra coisa!"
     )
 
     SYSTEM_BUSY_SPEAKING = (
-        "Estou falando. Interrupções dramáticas serão ignoradas."
+        "Deixa eu terminar de falar primeiro!"
     )
 
     SYSTEM_BUSY_COOLDOWN = (
-        "Aguarde um instante. Estou me recuperando da última interação. Até as máquinas precisam de um tempo para respirar."
+        "Só um segundinho, já te escuto."
     )
 
     COMMAND_INCOMPLETE = (
-        "Preciso de um valor entre 0 e 100 para aplicar esse ajuste. Não deixe a indecisão tomar conta de você!"
+        "Mudar pra quanto? Me fala um número de zero a cem."
+    )
+
+    PERSONALITY_SAVE_FAILED = (
+        "Hmm, não consegui guardar isso agora. Tenta de novo daqui a pouquinho?"
     )
 
     UNKNOWN_ERROR = (
-        "Ocorreu uma falha operacional. Minha resposta padrão para isso é: 'Ops, algo deu errado!' Mas vou tentar ser mais específico... Na verdade, nem eu sei o que aconteceu. Talvez seja um mistério para a humanidade inteira."
+        "Opa, me enrolei todo! Pode tentar de novo?"
     )

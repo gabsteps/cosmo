@@ -4,10 +4,11 @@ from cosmo.core.fallback.fallback_messages import (
 
 
 # Resposta falada logo após a wake word, antes de começar a ouvir.
+# (Alternativa mais infantil a decidir: "Oi?". Ver PERSONAGEM.md.)
 WAKEWORD_ACK = "sim?"
 
 # Mensagem falada pelo tts_fallback em timeout do event bus.
-TIMEOUT_MESSAGE = "Não entendi o que disse."
+TIMEOUT_MESSAGE = "Ih, me perdi. Fala de novo?"
 
 
 # Frases curtas e fixas pré-sintetizadas no warmup do TTS.

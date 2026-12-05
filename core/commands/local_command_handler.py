@@ -1,3 +1,14 @@
+"""
+Respostas dos comandos locais (sem LLM), na voz do Cosmo.
+
+O status existe para o operador: traz os números úteis (temperatura,
+uso, fontes de ideias, tropeços), mas "embrulhados" no jeito de
+criança. Memórias e desligar/reiniciar também falam como ele, sem
+revelar que é uma máquina.
+"""
+
+import re
+
 from cosmo.data.diagnostics.diagnostics_manager import (
     diagnostics_manager
 )
@@ -9,6 +20,64 @@ from cosmo.cognition.memory.memory_manager import (
 from cosmo.core.runtime.system_control import (
     system_control
 )
+
+
+# Temperatura (°C) -> como a "cabeça" está.
+HEAD_TEMPERATURE_WORDS = (
+    (55, "fresquinha"),
+    (70, "morna"),
+    (85, "quente"),
+)
+
+HEAD_TEMPERATURE_MAX_WORD = "pegando fogo"
+
+LAST_ERROR_MAX_CHARS = 120
+
+# "Preferência do usuário: ..." -> só o que a pessoa disse.
+_MEMORY_LABEL = re.compile(
+    r"^[^:]{0,40}\bdo usu[aá]rio:\s*",
+    re.IGNORECASE
+)
+
+
+def _plural(count: int, singular: str, plural: str) -> str:
+
+    return f"{count} {singular if count == 1 else plural}"
+
+
+def format_duration(total_seconds) -> str:
+
+    """3725 -> "1 hora e 2 minutos" (para ser falado)."""
+
+    try:
+        total_seconds = int(total_seconds or 0)
+
+    except (TypeError, ValueError):
+        total_seconds = 0
+
+    days, rest = divmod(max(0, total_seconds), 86400)
+    hours, rest = divmod(rest, 3600)
+    minutes = rest // 60
+
+    parts = []
+
+    if days:
+        parts.append(_plural(days, "dia", "dias"))
+
+    if hours:
+        parts.append(_plural(hours, "hora", "horas"))
+
+    if minutes and not days:
+        parts.append(_plural(minutes, "minuto", "minutos"))
+
+    if not parts:
+        return "menos de um minuto"
+
+    if len(parts) == 1:
+        return parts[0]
+
+    return f"{', '.join(parts[:-1])} e {parts[-1]}"
+
 
 class LocalCommandHandler:
 
@@ -34,78 +103,195 @@ class LocalCommandHandler:
 
         return None
 
+    # ---------------------------------------------------------
+    # Status (para o operador, na voz do Cosmo)
+    # ---------------------------------------------------------
+
     def _system_status(
         self
     ) -> str:
 
         snapshot = diagnostics_manager.compact_snapshot()
 
-        mode = snapshot.get(
-            "mode"
+        return self.format_status(snapshot)
+
+    def format_status(
+        self,
+        snapshot: dict
+    ) -> str:
+
+        system = snapshot.get("system") or {}
+
+        listener_errors = int(snapshot.get("listener_errors") or 0)
+        listener_timeouts = int(snapshot.get("listener_timeouts") or 0)
+        events_failed = int(snapshot.get("events_failed") or 0)
+        last_error = snapshot.get("last_error")
+
+        stumbled = bool(
+            listener_errors
+            or listener_timeouts
+            or events_failed
+            or last_error
         )
 
-        queue_size = snapshot.get(
-            "queue_size"
-        )
+        lines = [
+            "Tô de pé, mas tropecei um pouco." if stumbled else "Tô bem!",
+            "Acordei faz "
+            f"{format_duration(snapshot.get('uptime_seconds'))}.",
+        ]
 
-        conversation_size = snapshot.get(
-            "conversation_size"
-        )
+        temperature = system.get("temperature_celsius")
 
-        listener_timeouts = snapshot.get(
-            "listener_timeouts"
-        )
-
-        listener_errors = snapshot.get(
-            "listener_errors"
-        )
-
-        events_failed = snapshot.get(
-            "events_failed"
-        )
-
-        last_error = snapshot.get(
-            "last_error"
-        )
-
-        if last_error:
-            error_line = (
-                f"Último erro: {last_error}."
+        if temperature is not None:
+            lines.append(
+                f"Minha cabeça tá {self._head_word(temperature)}, "
+                f"uns {round(float(temperature))} graus."
             )
+
+        cpu = system.get("cpu_percent")
+        memory = system.get("memory_percent")
+
+        if cpu is not None and memory is not None:
+            lines.append(
+                f"Tô pensando com força {round(float(cpu))} de 100, e "
+                f"minha memória tá {round(float(memory))} por cento cheia."
+            )
+
+        disk = system.get("disk_percent")
+
+        if disk is not None and float(disk) >= 85:
+            lines.append(
+                "Meu cantinho de guardar coisas tá quase lotado, "
+                f"{round(float(disk))} por cento."
+            )
+
+        ideas = self._ideas_line(snapshot.get("llm") or {})
+
+        if ideas:
+            lines.append(ideas)
+
+        queue_size = int(snapshot.get("queue_size") or 0)
+
+        if queue_size:
+            lines.append(
+                f"Tenho {_plural(queue_size, 'coisa', 'coisas')} "
+                "na fila pra fazer."
+            )
+
+        if stumbled:
+            lines.append(
+                f"Tropeços: {_plural(listener_errors, 'erro', 'erros')}, "
+                f"{_plural(listener_timeouts, 'demora', 'demoras')} e "
+                f"{_plural(events_failed, 'tarefa que falhou', 'tarefas que falharam')}."
+            )
+
+            if last_error:
+                text = str(last_error).strip()
+
+                if len(text) > LAST_ERROR_MAX_CHARS:
+                    text = text[:LAST_ERROR_MAX_CHARS].rstrip() + "..."
+
+                lines.append(f"O último foi: {text}.")
+
         else:
-            error_line = (
-                "Nenhum erro registrado."
-            )
+            lines.append("Nenhum tropeço até agora.")
 
-        return (
-            "Status operacional: "
-            f"modo atual {mode}. "
-            f"Fila de eventos: {queue_size}. "
-            f"Histórico: {conversation_size} mensagens. "
-            f"Timeouts de listener: {listener_timeouts}. "
-            f"Erros de listener: {listener_errors}. "
-            f"Eventos falhos: {events_failed}. "
-            f"{error_line}"
+        return " ".join(lines)
+
+    def _head_word(
+        self,
+        temperature
+    ) -> str:
+
+        value = float(temperature)
+
+        for limit, word in HEAD_TEMPERATURE_WORDS:
+            if value < limit:
+                return word
+
+        return HEAD_TEMPERATURE_MAX_WORD
+
+    def _ideas_line(
+        self,
+        llm: dict
+    ) -> str:
+
+        """Providers de LLM como "fontes de ideias" (ok / de folga)."""
+
+        providers = llm.get("providers")
+
+        if not isinstance(providers, dict) or not providers:
+            return ""
+
+        # Desligados no settings não contam.
+        active = {
+            name: state
+            for name, state in providers.items()
+            if state != "disabled"
+        }
+
+        if not active:
+            return "Tô sem nenhuma fonte de ideias agora."
+
+        working = [name for name, state in active.items() if state == "ok"]
+        resting = [name for name, state in active.items() if state != "ok"]
+
+        line = (
+            f"Das minhas {len(active)} fontes de ideias, "
+            f"{len(working)} {'tá' if len(working) == 1 else 'tão'} funcionando"
         )
+
+        if resting:
+            names = (
+                resting[0]
+                if len(resting) == 1
+                else f"{', '.join(resting[:-1])} e {resting[-1]}"
+            )
+            verb = "tá" if len(resting) == 1 else "tão"
+            line += f"; {names} {verb} de folga"
+
+        return f"{line}."
+
+    # ---------------------------------------------------------
+    # Memórias
+    # ---------------------------------------------------------
 
     def _memory_list(
         self
     ) -> str:
 
-        memory_context = memory_manager.list_memory_context(
+        memories = memory_manager.get_recent_memories(
             limit=10
         )
 
-        if memory_context.startswith(
-            "Não tenho"
-        ):
-            return memory_context
+        if not memories:
+            return (
+                "Hmm, ainda não sei quase nada de você! "
+                "Me conta alguma coisa?"
+            )
+
+        contents = [
+            text
+            for text in (
+                _MEMORY_LABEL.sub(
+                    "",
+                    str(memory["content"] or "").strip()
+                ).rstrip(".")
+                for memory in memories
+            )
+            if text
+        ]
+
+        if not contents:
+            return (
+                "Hmm, ainda não sei quase nada de você! "
+                "Me conta alguma coisa?"
+            )
 
         return (
-            "Memórias persistentes registradas:\n"
-            f"{memory_context}"
+            "Olha o que você já me contou: "
+            f"{'. '.join(contents)}."
         )
-
 
     def _memory_clear(
         self
@@ -115,13 +301,18 @@ class LocalCommandHandler:
 
         if count == 0:
             return (
-                "Não havia memórias persistentes para apagar."
+                "Não tinha nada pra esquecer. "
+                "Eu ainda nem sabia nada de você!"
             )
 
         return (
-            f"{count} memórias persistentes apagadas. "
-            "A lousa está limpa. Perturbadoramente limpa."
+            f"Pronto, esqueci {_plural(count, 'coisa', 'coisas')} sobre você. "
+            "Que estranho... parece que a gente acabou de se conhecer."
         )
+
+    # ---------------------------------------------------------
+    # Desligar / reiniciar
+    # ---------------------------------------------------------
 
     def _system_shutdown(
         self
@@ -130,9 +321,8 @@ class LocalCommandHandler:
         system_control.request_shutdown()
 
         return (
-            "Desligamento solicitado, Talvez eu não devesse, mas vou confiar que você sabe o que está fazendo."
+            "Tá bom, vou tirar um cochilo. Até mais!"
         )
-
 
     def _system_restart(
         self
@@ -141,8 +331,8 @@ class LocalCommandHandler:
         system_control.request_restart()
 
         return (
-            "Reinicialização solicitada, eu vou, mas eu volto logo."
-
+            "Vou dar uma piscada bem comprida e já volto, tá?"
         )
-    
+
+
 local_command_handler = LocalCommandHandler()

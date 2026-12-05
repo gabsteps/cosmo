@@ -23,10 +23,10 @@ class PersonaManager:
 
         self._persona = Persona(
             id=data.get("id", self.active_profile),
-            name=data.get("name", data.get("char_name", "COSMO")),
+            name=data.get("name", data.get("char_name", "Cosmo")),
             version=str(data.get("version", "1.0")),
 
-            char_name=data.get("char_name", "COSMO"),
+            char_name=data.get("char_name", "Cosmo"),
             char_persona=data.get("char_persona", ""),
             world_scenario=data.get("world_scenario", ""),
             char_greeting=data.get("char_greeting", ""),
@@ -38,8 +38,19 @@ class PersonaManager:
             first_mes=data.get("first_mes", ""),
             mes_example=data.get("example_dialogue", ""),
 
-            parameters=data.get("parameters", {}),
-            metadata=data.get("metadata", {}),
+            parameters={
+                str(key): max(0, min(100, int(value)))
+                for key, value in (data.get("parameters") or {}).items()
+            },
+            metadata=data.get("metadata") or {},
+
+            tagline=str(data.get("tagline") or "").strip(),
+            speech_style=str(data.get("speech_style") or "").strip(),
+            boundaries=tuple(
+                str(item).strip()
+                for item in (data.get("boundaries") or [])
+                if str(item).strip()
+            ),
         )
 
         return self._persona

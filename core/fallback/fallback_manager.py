@@ -27,6 +27,9 @@ class FallbackManager:
     def command_incomplete(self) -> str:
         return FallbackMessages.COMMAND_INCOMPLETE
 
+    def personality_save_failed(self) -> str:
+        return FallbackMessages.PERSONALITY_SAVE_FAILED
+
     def unknown_error(self) -> str:
         return FallbackMessages.UNKNOWN_ERROR
 

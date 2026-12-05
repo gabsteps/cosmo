@@ -32,6 +32,9 @@ class DiagnosticsManager:
             "conversation": self._conversation_snapshot(),
             "personality": self._personality_snapshot(),
             "vision": self._vision_snapshot(),
+            "llm": self._llm_snapshot(
+                compact=False
+            ),
         }
 
     def compact_snapshot(
@@ -96,7 +99,36 @@ class DiagnosticsManager:
             "heartbeat_alive": runtime_state.heartbeat_alive(),
             "database": database,
             "vision": self._vision_snapshot(),
+            "llm": self._llm_snapshot(
+                compact=True
+            ),
         }
+
+    def _llm_snapshot(
+        self,
+        compact: bool
+    ) -> dict:
+
+        try:
+
+            from cosmo.ai.llm.router import (
+                get_llm_router
+            )
+
+            router = get_llm_router()
+
+            if compact:
+                return router.compact_status()
+
+            return router.status()
+
+        except Exception as error:
+
+            return {
+                "error": str(
+                    error
+                )
+            }
 
     def print_snapshot(
         self
@@ -135,8 +167,17 @@ class DiagnosticsManager:
         self
     ) -> dict:
 
+        from cosmo.cognition.personality.personality_persistence import (
+            personality_persistence
+        )
+
+        state = personality_persistence.read_state() or {}
+
         return {
-            "parameters": personality_state.all()
+            "parameters": personality_state.all(),
+            # Ajustes permanentes feitos por voz e as últimas mudanças.
+            "user_overrides": state.get("parameters") or {},
+            "recent_changes": personality_persistence.read_history(limit=5),
         }
 
     def _vision_snapshot(

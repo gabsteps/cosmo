@@ -81,6 +81,20 @@ async def api_status_compact():
     )
 
 
+@app.get("/api/llm/status")
+async def api_llm_status():
+
+    from cosmo.ai.llm.router import (
+        get_llm_router
+    )
+
+    return JSONResponse(
+        jsonable_encoder(
+            get_llm_router().status()
+        )
+    )
+
+
 @app.get("/api/status/stream")
 async def api_status_stream():
 

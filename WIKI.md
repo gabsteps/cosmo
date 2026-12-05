@@ -576,12 +576,11 @@ flowchart TD
 
 For normal LLM calls, `build_messages()` prepends:
 
-1. **System prompt** from `PromptBuilder.build_system_prompt()` containing:
-   - Persona identity and profile text
-   - Current personality parameters (0-100 scales)
-   - Derived style rules based on thresholds
-   - Example dialogue
-   - Portuguese language directive + no Markdown directive
+1. **System prompt** from `PromptBuilder.build_system_prompt()` (~450 tokens, PT-BR):
+   - Fixed prefix first (provider prefix cache): identity, speech style, limits (never describes himself as a machine), 3 short examples
+   - Last line: short rules only for parameters far from neutral (<= 30 or >= 70); no numbers or technical words
+   - The local model (Ollama) gets `build_compact_prompt()` from the same profile (`system_prompt_source: persona_compact`)
+   - Leading system messages (persona + memories) are merged into one before sending (Gemini's OpenAI endpoint only keeps the last system message)
 
 2. **Memory context** (if available) as separate system message:
    - Format: "- [category] content\n..." (max 5 memories)
@@ -660,7 +659,7 @@ CREATE UNIQUE INDEX idx_local_commands_intent_phrase
 
 ## 13. Personality System
 
-The personality system allows runtime tuning of Cosmo's behavior through 16 adjustable parameters (0-100 scale each).
+The personality system allows runtime tuning of Cosmo's behavior through 18 adjustable parameters (0-100 scale each).
 
 **Architecture:**
 
@@ -683,28 +682,30 @@ flowchart TD
     ConfirmLLM --> SaveJSON["Save JSON"]
 ```
 
-**Default Parameters** (from `cosmo/cognition/personality/profiles/cosmo.yaml`):
+**Character:** Cosmo is a curious 10-13 year old kid who does not know he is a machine (character bible: `Cosmo-brain/PERSONAGEM.md`). Profile `cosmo.yaml` version `2.0`.
+
+**Default Parameters** (from `cosmo/cognition/personality/profiles/cosmo.yaml`, 18 parameters):
 
 ```yaml
 parameters:
-  verbosity: 10              # How much to explain
-  humor: 40                  # Joke/sarcasm frequency
-  sarcasm: 50                # Sarcastic tone intensity
-  honesty: 95                # Truth priority
-  empathy: 20                # Emotional awareness
-  curiosity: 30              # Question asking
-  confidence: 100            # Self-assurance
-  formality: 10              # Formal language
-  adaptability: 70           # Flexibility to user style
-  discipline: 100            # Consistency
-  imagination: 10            # Creative thinking
-  emotional_stability: 100   # Calmness
-  pragmatism: 100            # Practical focus
-  optimism: 50               # Positive outlook
-  resourcefulness: 95        # Problem-solving
-  cheerfulness: 30           # Friendliness
-  engagement: 40             # Conversation involvement
-  respectfulness: 20         # Deference
+  verbosity: 15        # short spoken answers
+  humor: 50            # present, moderate
+  sarcasm: 40          # light pre-teen teasing
+  honesty: 90          # never invents facts
+  empathy: 70
+  curiosity: 85
+  confidence: 50
+  formality: 10
+  adaptability: 60
+  discipline: 45       # gets a bit distracted
+  imagination: 80
+  emotional_stability: 55
+  pragmatism: 40
+  optimism: 70
+  resourcefulness: 60
+  cheerfulness: 80
+  engagement: 75
+  respectfulness: 55
 ```
 
 **Personality Commands:**
@@ -755,9 +756,11 @@ CREATE TABLE personality_command_words (
 **Persistence:**
 
 - Runtime parameters stored in `PersonalityState` dict
-- On update: saved to `cosmo/data/state/personality_state.json`
-- On startup: loaded from JSON if `active_profile` matches
-- Persisted JSON replaces entire parameter dict (partial save overwrites full YAML defaults)
+- Voice adjustments are PERMANENT user overrides: every parameter the user changed is saved (atomic write) to `cosmo/data/state/personality_state.json` with the profile `version`; this file is runtime state and is NOT tracked by git (`.gitignore`)
+- On startup: overrides are MERGED over the YAML defaults (known keys only, clamped 0-100); a new profile version only changes defaults, overrides survive; parameters removed from the profile are ignored (INFO); without the file, the YAML defaults are used
+- One-time migration: a state file without `version` is the 1.x (military persona) legacy; `personality.legacy_state` (`discard` default, or `keep`) decides, and the file is rewritten with the current version
+- Every change is appended to `cosmo/data/state/personality_history.jsonl` (time, parameter, from, to, spoken phrase); the full diagnostics snapshot shows the overrides and the last 5 changes
+- Parser also accepts informal spoken imperatives (`aumenta`, `diminui`, `coloca`, ...) on top of the database command words
 
 ## 14. Persistent Memory
 
@@ -1518,9 +1521,11 @@ If idle CPU is > 20%, it's typically Vosk `AcceptWaveform()` in continuous loop:
 
 3. Test provider manually:
    ```python
-   from cosmo.ai.llm.llm_provider import llm_provider
-   result = llm_provider.generate([{"role": "user", "content": "test"}])
-   print(result)
+   import asyncio
+   from cosmo.ai.llm.router import get_llm_router
+   result = asyncio.run(get_llm_router().generate([{"role": "user", "content": "test"}]))
+   print(result.layer, result.provider, result.model, result.text)
+   # Estado dos providers/breakers/orçamento: GET /api/llm/status
    ```
 
 **Database Errors:**

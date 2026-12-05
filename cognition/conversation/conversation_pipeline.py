@@ -60,11 +60,11 @@ class ConversationPipeline:
         try:
 
             if self.llm_provider is None:
-                from cosmo.ai.llm.llm_provider import (
-                    llm_provider
+                from cosmo.ai.llm.router import (
+                    get_llm_router
                 )
 
-                self.llm_provider = llm_provider
+                self.llm_provider = get_llm_router()
 
             response_text = await asyncio.wait_for(
                 response_generator.generate(

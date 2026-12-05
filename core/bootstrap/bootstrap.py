@@ -167,6 +167,17 @@ class Bootstrap:
         )
 
         # =========================
+        # LLM WARMUP
+        # =========================
+        # Descoberta de modelos grátis (OpenRouter) em segundo
+        # plano: a primeira pergunta não espera a lista.
+
+        async_runtime.create_task(
+            self._llm_warmup(),
+            name="LLMWarmup"
+        )
+
+        # =========================
         # EVENTO DE STARTUP
         # =========================
 
@@ -286,6 +297,26 @@ class Bootstrap:
 
             logger.warning(
                 f"Falha no warmup do TTS: {error}"
+            )
+
+    async def _llm_warmup(self):
+
+        try:
+
+            from cosmo.ai.llm.router import (
+                get_llm_router
+            )
+
+            await get_llm_router().warmup()
+
+        except asyncio.CancelledError:
+
+            raise
+
+        except Exception as error:
+
+            logger.warning(
+                f"Falha no warmup do LLM: {error}"
             )
 
     async def _main_loop(self):
@@ -513,6 +544,28 @@ class Bootstrap:
 
             logger.warning(
                 f"Falha ao encerrar async event bus: {error}"
+            )
+
+        # Fecha os clientes HTTP do LLM (só se o roteador existir).
+        try:
+
+            from cosmo.ai.llm.router import (
+                get_llm_router_if_ready
+            )
+
+            router = get_llm_router_if_ready()
+
+            if router is not None:
+
+                await asyncio.wait_for(
+                    router.aclose(),
+                    timeout=3
+                )
+
+        except Exception as error:
+
+            logger.warning(
+                f"Falha ao encerrar clientes do LLM: {error}"
             )
 
         logger.info(

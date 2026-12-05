@@ -1,3 +1,5 @@
+import asyncio
+
 from cosmo.core.config.settings_manager import config
 from cosmo.core.logger.logger_manager import logger
 
@@ -26,6 +28,7 @@ from cosmo.core.fallback.fallback_manager import (
 )
 
 from cosmo.cognition.personality.personality_persistence import (
+    merge_parameters,
     personality_persistence
 )
 
@@ -40,6 +43,52 @@ from cosmo.core.commands.local_command_handler import (
 from cosmo.cognition.memory.memory_manager import (
     memory_manager
 )
+
+from cosmo.ai.llm.prompt_sources import (
+    register_system_prompt_source
+)
+
+
+async def call_llm(
+    llm_provider,
+    messages: list[dict[str, str]],
+    purpose: str = "chat"
+) -> str:
+
+    """
+    Chama o LLM e devolve só o texto. Aceita o LLMRouter
+    (generate(messages, purpose=...) -> LLMResult) ou qualquer
+    objeto com generate(messages) -> str (mocks dos testes).
+    """
+
+    if llm_provider is None:
+
+        from cosmo.ai.llm.router import get_llm_router
+
+        llm_provider = get_llm_router()
+
+    if getattr(llm_provider, "supports_purpose", False):
+
+        result = await llm_provider.generate(
+            messages,
+            purpose=purpose
+        )
+
+    else:
+
+        result = await llm_provider.generate(
+            messages
+        )
+
+    text = getattr(result, "text", result)
+
+    if not isinstance(text, str):
+        raise TypeError(
+            f"LLM devolveu tipo inesperado: {type(result).__name__}"
+        )
+
+    return text.strip()
+
 
 class ResponseGenerator:
 
@@ -61,25 +110,133 @@ class ResponseGenerator:
         # Carrega a persona uma única vez na inicialização.
         self.persona = self.persona_manager.persona
 
-        # Copia os parâmetros padrão do YAML para o estado runtime.
-        # Não coloque isso dentro de build_messages(), senão todo ajuste
-        # feito durante a execução será perdido.
+        self.load_personality()
+
+        # O modelo local (prompt compacto) usa a mesma persona.
+        register_system_prompt_source(
+            "persona_compact",
+            self.build_compact_prompt
+        )
+
+        register_system_prompt_source(
+            "persona_confirmation_compact",
+            lambda: self.prompt_builder.build_compact_confirmation_prompt(
+                self.persona
+            )
+        )
+
+    def build_compact_prompt(self) -> str:
+
+        return self.prompt_builder.build_compact_prompt(
+            self.persona
+        )
+
+    def load_personality(self) -> None:
+
+        """
+        Defaults do YAML + ajustes PERMANENTES do usuário (feitos por
+        voz), mesclados. Não chame dentro de build_messages(), senão
+        os ajustes desta execução seriam perdidos.
+        """
+
+        self.user_overrides = personality_persistence.load_overrides(
+            active_profile=self.persona.id,
+            profile_version=self.persona.version,
+            defaults=self.persona.parameters,
+            legacy_policy=config.get(
+                "personality",
+                "legacy_state",
+                default="discard"
+            )
+        )
+
         personality_state.load_from_persona(
-            self.persona.parameters
-        )
-
-        saved_parameters = personality_persistence.load(
-            active_profile=self.persona.id
-        )
-
-        if saved_parameters:
-            personality_state.replace(
-                saved_parameters
+            merge_parameters(
+                self.persona.parameters,
+                self.user_overrides
             )
+        )
 
+        if self.user_overrides:
             logger.info(
-                "Parâmetros de personalidade carregados do estado persistido"
+                "Personalidade moldada carregada: "
+                + ", ".join(
+                    f"{key}={value}"
+                    for key, value in sorted(self.user_overrides.items())
+                )
             )
+
+    def save_personality_state(self) -> bool:
+
+        """
+        Grava os ajustes do usuário. Guarda todo parâmetro que ele já
+        ajustou (mesmo se igual ao default atual), para que uma versão
+        futura do perfil com outro default não apague a escolha dele.
+        """
+
+        return personality_persistence.save(
+            active_profile=self.persona.id,
+            parameters=self.user_overrides,
+            profile_version=self.persona.version
+        )
+
+    async def apply_personality_change(
+        self,
+        param: str,
+        value: int,
+        spoken_text: str = ""
+    ) -> tuple[int, int] | None:
+
+        """
+        Aplica, persiste (fora do loop, com fsync) e registra no
+        histórico. Devolve (antes, depois), ou None se não conseguiu
+        gravar: aí a mudança é desfeita, para o runtime não divergir
+        do que está salvo.
+        """
+
+        previous_value = personality_state.get(param)
+        had_override = param in self.user_overrides
+        previous_override = self.user_overrides.get(param)
+
+        personality_state.set(param, value)
+
+        final_value = personality_state.get(param)
+
+        self.user_overrides[param] = final_value
+
+        saved = await asyncio.to_thread(self.save_personality_state)
+
+        if not saved:
+            personality_state.set(param, previous_value)
+
+            if had_override:
+                self.user_overrides[param] = previous_override
+            else:
+                self.user_overrides.pop(param, None)
+
+            logger.warning(
+                f"Personalidade: não consegui gravar {param}={final_value}; "
+                "mudança desfeita"
+            )
+
+            return None
+
+        await asyncio.to_thread(
+            personality_persistence.record_change,
+            self.persona.id,
+            param,
+            previous_value,
+            final_value,
+            spoken_text,
+            self.persona.version
+        )
+
+        logger.info(
+            f"Personalidade moldada: {param} {previous_value} -> "
+            f"{final_value} ({spoken_text!r})"
+        )
+
+        return previous_value, final_value
 
     def build_messages(
         self,
@@ -135,7 +292,8 @@ class ResponseGenerator:
         self,
         spoken_param: str,
         param: str,
-        value: int
+        value: int,
+        previous_value: int | None = None
     ) -> list[dict[str, str]]:
 
         system_prompt = (
@@ -153,9 +311,12 @@ class ResponseGenerator:
             {
                 "role": "user",
                 "content": (
-                    f"Parâmetro alterado: {spoken_param}\n"
-                    f"Nome interno: {param}\n"
-                    f"Valor novo: {value}%"
+                    self.prompt_builder
+                    .build_personality_confirmation_request(
+                        spoken_param=spoken_param,
+                        value=value,
+                        previous_value=previous_value
+                    )
                 )
             }
         ]
@@ -167,25 +328,27 @@ class ResponseGenerator:
         spoken_param: str,
         param: str,
         value: int,
-        llm_provider
+        llm_provider,
+        previous_value: int | None = None
     ) -> str:
 
         messages = self.build_personality_confirmation_messages(
             spoken_param=spoken_param,
             param=param,
-            value=value
+            value=value,
+            previous_value=previous_value
         )
 
-        response_text = await llm_provider.generate(
-            messages
+        return await call_llm(
+            llm_provider,
+            messages,
+            purpose="personality_confirmation"
         )
-
-        return response_text.strip()
 
     async def generate(
         self,
         user_text: str,
-        llm_provider
+        llm_provider=None
     ) -> str:
 
         user_text = user_text.strip()
@@ -248,25 +411,34 @@ class ResponseGenerator:
 
                 command = parse_result.command
 
-                personality_state.set(
-                    command.param,
-                    command.value
+                change = await self.apply_personality_change(
+                    param=command.param,
+                    value=command.value,
+                    spoken_text=user_text
                 )
 
-                personality_persistence.save(
-                    active_profile=self.persona.id,
-                    parameters=personality_state.all()
-                )
+                if change is None:
+                    # Não gravou: não confirma uma mudança que não ficou.
+                    response_text = fallback_manager.personality_save_failed()
 
-                final_value = personality_state.get(
-                    command.param
-                )
+                    conversation_manager.add_user_message(
+                        user_text
+                    )
+
+                    conversation_manager.add_assistant_message(
+                        response_text
+                    )
+
+                    return response_text
+
+                previous_value, final_value = change
 
                 response_text = await self.generate_personality_confirmation(
                     spoken_param=command.spoken_param,
                     param=command.param,
                     value=final_value,
-                    llm_provider=llm_provider
+                    llm_provider=llm_provider,
+                    previous_value=previous_value
                 )
 
                 conversation_manager.add_user_message(
@@ -289,8 +461,10 @@ class ResponseGenerator:
                 user_text
             )
 
-            response_text = await llm_provider.generate(
-                messages
+            response_text = await call_llm(
+                llm_provider,
+                messages,
+                purpose="chat"
             )
 
             conversation_manager.add_user_message(

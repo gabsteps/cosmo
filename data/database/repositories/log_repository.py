@@ -1,3 +1,4 @@
+import os
 import sqlite3
 from pathlib import Path
 
@@ -28,6 +29,10 @@ class LogRepository:
     def _resolve_database_path(
         self
     ) -> Path:
+
+        # Mesmo banco do Database (COSMO_DB_PATH em testes).
+        if os.environ.get("COSMO_DB_PATH"):
+            return Path(db.path)
 
         configured_path = (
             config.get(

@@ -1,3 +1,4 @@
+import re
 import unicodedata
 
 from cosmo.core.logger.logger_manager import (
@@ -30,29 +31,111 @@ class LocalCommandParser:
             "esqueça tudo sobre mim": "memory_clear",
         }
 
+    # Palavras de cortesia/vocativo aceitas SÓ no início ou no fim
+    # ("cosmo, desligar sistema por favor"). Já normalizadas.
+    COURTESY_WORDS = (
+        "por gentileza",
+        "por favor",
+        "obrigado",
+        "obrigada",
+        "favor",
+        "pode",
+        "mesmo",
+        "cosmo",
+        "cosmos",
+        "cosme",
+        "agora",
+        "ai",
+        "ei",
+        "oi",
+        "ok",
+    )
+
+    # Artigos soltos não mudam o comando ("desligar o sistema" =
+    # "desligar sistema"); saem dos dois lados da comparação.
+    ARTICLES = {"o", "a", "os", "as"}
+
     def parse(
         self,
         text: str
     ) -> str | None:
 
-        normalized = self._normalize(
-            text
+        """
+        Casa a frase INTEIRA (normalizada), sem substring: "você sabe
+        desligar a luz?" não desliga o Cosmo. Só cortesias no começo ou
+        no fim são toleradas.
+        """
+
+        candidates = self._candidates(
+            self._normalize(text)
         )
 
+        if not candidates:
+            return None
+
         command = self._parse_from_database(
-            normalized
+            candidates
         )
 
         if command:
             return command
 
         return self._parse_from_fallback(
-            normalized
+            candidates
+        )
+
+    def _candidates(
+        self,
+        normalized: str
+    ) -> set[str]:
+
+        """A frase e as versões sem cortesias nas pontas."""
+
+        courtesy = sorted(
+            self.COURTESY_WORDS,
+            key=len,
+            reverse=True
+        )
+
+        found = set()
+        pending = [normalized]
+
+        while pending:
+
+            text = pending.pop()
+
+            if not text or text in found:
+                continue
+
+            found.add(text)
+
+            for word in courtesy:
+
+                if text.startswith(word + " "):
+                    pending.append(text[len(word) + 1:])
+
+                if text.endswith(" " + word):
+                    pending.append(text[:-(len(word) + 1)])
+
+        return found | {
+            self._without_articles(text)
+            for text in found
+        }
+
+    def _without_articles(
+        self,
+        text: str
+    ) -> str:
+
+        return " ".join(
+            word
+            for word in text.split()
+            if word not in self.ARTICLES
         )
 
     def _parse_from_database(
         self,
-        normalized_text: str
+        candidates: set[str]
     ) -> str | None:
 
         try:
@@ -67,10 +150,10 @@ class LocalCommandParser:
                     command["phrase"]
                 )
 
-                if normalized_text == phrase:
-                    return command["intent"]
-
-                if phrase in normalized_text:
+                if (
+                    phrase in candidates
+                    or self._without_articles(phrase) in candidates
+                ):
                     return command["intent"]
 
             return None
@@ -85,13 +168,16 @@ class LocalCommandParser:
 
     def _parse_from_fallback(
         self,
-        normalized_text: str
+        candidates: set[str]
     ) -> str | None:
 
         for phrase, intent in self.fallback_commands.items():
 
-            if normalized_text == self._normalize(
-                phrase
+            normalized = self._normalize(phrase)
+
+            if (
+                normalized in candidates
+                or self._without_articles(normalized) in candidates
             ):
                 return intent
 
@@ -115,7 +201,10 @@ class LocalCommandParser:
             if unicodedata.category(char) != "Mn"
         )
 
-        return text
+        # Pontuação vira espaço; espaços colapsados.
+        text = re.sub(r"[^a-z0-9]+", " ", text)
+
+        return text.strip()
 
 
 local_command_parser = LocalCommandParser()

@@ -4,3 +4,10 @@
 *.db-shm
 *.db-wal
 *.jpg
+
+# Estado de execução da personalidade (moldada por voz): não versionar.
+data/state/personality_state.json
+data/state/personality_state.json.tmp
+data/state/personality_history.jsonl
+.env.*
+!.env.example

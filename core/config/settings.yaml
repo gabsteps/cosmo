@@ -9,13 +9,191 @@ personality:
   enabled: true
   active_profile: "cosmo"
   profiles_path: "cosmo/cognition/personality/profiles"
+  # Ajustes feitos por voz são permanentes (data/state/, fora do git)
+  # e sobrevivem a novas versões do perfil. O estado legado da persona
+  # 1.x (arquivo sem "version") é migrado uma vez: discard | keep.
+  legacy_state: discard
 
+# LLM (F1): roteador com cadeia de providers, circuit breaker,
+# orçamento diário e modo degradado (local -> templates).
+# Custo zero: só tiers grátis e local. Modelos e limites marcados
+# com PLACEHOLDER devem ser conferidos/ajustados.
 llm:
-  provider: "openrouter"
-  model: "nex-agi/nex-n2-pro:free"
   temperature: 0.4
   max_tokens: 512
-  timeout: 30
+  # Orçamento total de uma resposta (deve ser < 30 s do pipeline).
+  total_timeout_seconds: 24
+  # Tempo guardado para a camada local quando os remotos falham.
+  local_reserve_seconds: 12
+  min_attempt_seconds: 2.0
+  # Tentativas remotas por resposta (a camada local tem as suas).
+  # Falhas rápidas (429) em Groq/Gemini ainda deixam chegar ao
+  # Cloudflare/OpenRouter; o orçamento de tempo continua valendo.
+  max_attempts_per_request: 8
+  # Espera máxima pela lista de modelos (descoberta) numa conversa.
+  # Deve ser >= discovery.timeout do provider.
+  discovery_wait_seconds: 4
+  breaker:
+    rate_limit_default_seconds: 60
+    rate_limit_max_seconds: 86400
+    failure_base_seconds: 15
+    failure_max_seconds: 600
+    # Rede: teto curto e reset no primeiro sucesso remoto.
+    network_max_seconds: 60
+    payment_seconds: 3600
+  budget:
+    enabled: true
+    # Finalidades != chat (ex.: proatividade) usam no máximo
+    # (100 - reserva)% do limite diário.
+    reserve_for_chat_percent: 20
+    # Finalidades que podem usar 100% da cota.
+    protected_purposes: [chat, personality_confirmation]
+    retention_days: 30
+  # Ordem = prioridade. Provider sem as variáveis de ambiente
+  # (chave / ${VAR} na base_url) é pulado com um INFO.
+  # Modelos e limites: levantamento de 05/12/2026 (conferir).
+  providers:
+    - name: groq
+      type: openai_compatible
+      base_url: https://api.groq.com/openai/v1
+      api_key_env: GROQ_API_KEY
+      # Limites do free são POR MODELO (30 RPM, 1000 RPD, 200K TPD):
+      # um 429 roda para o próximo modelo do mesmo provider.
+      models:
+        - name: openai/gpt-oss-120b
+          daily_requests: 1000
+          daily_tokens: 200000
+          extra_body:
+            reasoning_effort: low
+            include_reasoning: false
+        - name: openai/gpt-oss-20b
+          daily_requests: 1000
+          daily_tokens: 200000
+          extra_body:
+            reasoning_effort: low
+            include_reasoning: false
+        - name: qwen/qwen3.8-27b              # preview
+          daily_requests: 1000
+          daily_tokens: 200000
+          extra_body:
+            reasoning_effort: none
+      timeout: 7
+      reset_timezone: UTC
+      rate_limit_scope: model
+      # true = não envia o histórico da conversa (privacidade).
+      drop_history: false
+      max_models_per_request: 3
+    - name: gemini
+      type: openai_compatible
+      base_url: https://generativelanguage.googleapis.com/v1beta/openai
+      api_key_env: GEMINI_API_KEY
+      # Limites não publicados (estimativa ~15 RPM / ~500 RPD).
+      models:
+        - name: gemini-3.5-flash-lite
+          daily_requests: 450                 # PLACEHOLDER (estimativa)
+          extra_body:
+            reasoning_effort: minimal
+        - name: gemini-3.1-flash-lite
+          daily_requests: 450                 # PLACEHOLDER (estimativa)
+      timeout: 8
+      # O RPD do Gemini zera à meia-noite do Pacífico.
+      reset_timezone: America/Los_Angeles
+      rate_limit_scope: model
+      # 429 com estes trechos = cota DIÁRIA do modelo: espera até
+      # a meia-noite do Pacífico (não só o Retry-After curto).
+      daily_quota_markers: [perday, per_day, per day]
+      drop_history: false
+      max_models_per_request: 2
+    - name: cloudflare
+      type: openai_compatible
+      base_url: https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/ai/v1
+      api_key_env: CLOUDFLARE_API_TOKEN
+      models:
+        - "@cf/google/gemma-4-26b-a4b-it"
+      # Sem isto o gemma-4 raciocina até esgotar max_tokens (content
+      # vazio, 11 s). Com o raciocínio desligado: 3,2 s (teste 05/12).
+      extra_body:
+        chat_template_kwargs:
+          enable_thinking: false
+      timeout: 8
+      reset_timezone: UTC
+      limits:
+        # 10.000 Neurons/dia ~ 1500 turnos (estimativa).
+        daily_requests: 1400                  # PLACEHOLDER
+      drop_history: false
+      max_models_per_request: 1
+    - name: openrouter
+      type: openai_compatible
+      base_url: https://openrouter.ai/api/v1
+      api_key_env: OPENROUTER_API_KEY
+      headers:
+        HTTP-Referer: http://localhost
+        X-Title: Zenith Cosmo
+      # Candidatos preferidos; os ausentes da lista de grátis são
+      # pulados sem gastar chamada.
+      models:
+        - google/gemma-4-26b-a4b-it:free
+        - google/gemma-4-31b-it:free
+        - nvidia/nemotron-3.5-lightning:free
+      discovery:
+        enabled: true
+        url: ${base}/models?max_price=0
+        ttl_hours: 6
+        retry_minutes: 10
+        timeout: 4
+        max_models: 8
+        free_only: true
+        min_expiration_days: 7
+        prefer: [gemma, nemotron, llama, mistral, qwen]
+        exclude: [stealth/, openrouter/, "~", preview, reasoning, vision, coder, embed, guard]
+      # Modelos que raciocinam podem gastar todo o max_tokens no
+      # raciocínio (content vazio). Opção a avaliar:
+      # extra_body:
+      #   reasoning: {effort: low, exclude: true}
+      # Cota diária da conta (free_model_daily_requests), lida no
+      # warmup para sincronizar o orçamento.
+      quota_url: ${base}/key
+      timeout: 10
+      # 5xx/timeout costumam ser do modelo (upstream), não da conta.
+      failure_scope: model
+      rate_limit_scope: model
+      # 429 com este texto = cota diária da conta inteira.
+      provider_scope_markers: [free-models-per-day]
+      daily_quota_markers: [free-models-per-day]
+      drop_history: false
+      reset_timezone: UTC
+      limits:
+        # Sem créditos: 50 req/dia somando todos os :free.
+        daily_requests: 50
+      max_models_per_request: 3
+    - name: ollama-local
+      type: ollama
+      local: true
+      base_url: http://127.0.0.1:11434
+      # 1.5b primeiro; 0.5b de emergência (só quando o 1.5b está em
+      # espera/404; nunca logo depois de um timeout do 1.5b).
+      models: [qwen2.5:1.5b, qwen2.5:0.5b]
+      # Medido no i3: 1.5b ~9 s a frio, 1,2-3,5 s a quente (~10 tok/s);
+      # 0.5b ~5 s a frio, ~1 s a quente.
+      timeout: 12
+      # Timeout/5xx esfriam só o modelo (o 0.5b segue disponível).
+      failure_scope: model
+      models_after_timeout: false
+      max_tokens: 80
+      num_ctx: 1024
+      keep_alive: 10m
+      preload: false
+      compact_prompt: true
+      history_messages: 2
+      drop_history: false
+      temperature: 0.6
+      # Prompt curto gerado da MESMA persona da conversa
+      # (PromptBuilder.build_compact_prompt, perfil em
+      # personality.active_profile), com os ajustes de voz atuais.
+      system_prompt_source: persona_compact
+      # Confirmação de "aumenta o humor..." tem prompt curto próprio.
+      system_prompt_sources:
+        personality_confirmation: persona_confirmation_compact
 
 audio:
   sample_rate: 16000

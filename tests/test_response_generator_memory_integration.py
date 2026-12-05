@@ -91,6 +91,14 @@ async def main():
     assert len(memory_system_messages) == 1
     assert "respostas curtas" in memory_system_messages[0]["content"].lower()
 
+    # Persona nova: prompt enxuto em PT-BR, com a parte fixa primeiro.
+    persona_prompt = messages[0]["content"]
+
+    assert messages[0]["role"] == "system"
+    assert persona_prompt.startswith("Você é o Cosmo, ")
+    assert len(persona_prompt) <= 1840, len(persona_prompt)
+    assert messages[-1] == {"role": "user", "content": "qual é o próximo passo?"}
+
     print(
         "[TEST] Integração de memória no ResponseGenerator validada com sucesso."
     )

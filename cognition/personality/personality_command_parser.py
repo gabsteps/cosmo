@@ -1,3 +1,23 @@
+"""
+Comandos de voz de personalidade ("aumenta o sarcasmo para 80").
+
+Formato ESTRITO (frase normalizada: minúsculas, sem acentos/pontuação):
+
+    [cortesias] VERBO [artigo/possessivo] [nível de] PARÂMETRO
+        [(para|pra|em|a|até...) NÚMERO [por cento]] [cortesias]
+
+- Verbo no início (depois de cortesias/vocativo), parâmetro logo em
+  seguida, número só depois de uma preposição. Qualquer outra coisa
+  vai para a conversa: "meu humor muda toda hora", "na escola a
+  disciplina dele sobe dez vezes" e "bota humor nisso, conta 2 piadas"
+  não são comandos (antes viravam ajustes permanentes por engano).
+- Incompleto: verbo no início + parâmetro, sem número ("aumenta o
+  humor", "reduza a honestidade para").
+
+Aliases, números e verbos vêm do banco; as listas reserva abaixo
+cobrem os 18 parâmetros e os números quando o banco não responde.
+"""
+
 import re
 import unicodedata
 
@@ -31,20 +51,60 @@ class PersonalityCommandParseResult:
     param: str | None = None
 
 
+NOT_A_COMMAND = PersonalityCommandParseResult(
+    is_personality_command=False,
+    is_complete=False
+)
+
+
 class PersonalityCommandParser:
 
     FALLBACK_PARAMETER_ALIASES = {
+        "verbosidade": "verbosity",
         "humor": "humor",
         "sarcasmo": "sarcasm",
         "honestidade": "honesty",
         "empatia": "empathy",
+        "curiosidade": "curiosity",
+        "confianca": "confidence",
+        "formalidade": "formality",
+        "adaptabilidade": "adaptability",
         "disciplina": "discipline",
+        "imaginacao": "imagination",
+        "estabilidade emocional": "emotional_stability",
         "pragmatismo": "pragmatism",
+        "otimismo": "optimism",
+        "engenhosidade": "resourcefulness",
+        "alegria": "cheerfulness",
+        "animacao": "cheerfulness",
+        "engajamento": "engagement",
+        "respeito": "respectfulness",
     }
 
     FALLBACK_NUMBER_WORDS = {
         "zero": 0,
+        "um": 1,
+        "uma": 1,
+        "dois": 2,
+        "duas": 2,
+        "tres": 3,
+        "quatro": 4,
+        "cinco": 5,
+        "seis": 6,
+        "sete": 7,
+        "oito": 8,
+        "nove": 9,
         "dez": 10,
+        "onze": 11,
+        "doze": 12,
+        "treze": 13,
+        "quatorze": 14,
+        "catorze": 14,
+        "quinze": 15,
+        "dezesseis": 16,
+        "dezessete": 17,
+        "dezoito": 18,
+        "dezenove": 19,
         "vinte": 20,
         "trinta": 30,
         "quarenta": 40,
@@ -54,22 +114,86 @@ class PersonalityCommandParser:
         "oitenta": 80,
         "noventa": 90,
         "cem": 100,
+        "cento": 100,
     }
 
     FALLBACK_COMMAND_WORDS = (
         "ajuste",
+        "ajustar",
         "defina",
+        "definir",
         "coloque",
+        "colocar",
         "configure",
+        "configurar",
         "mude",
+        "mudar",
         "altere",
+        "alterar",
         "reduza",
+        "reduzir",
         "abaixe",
+        "abaixar",
         "aumente",
+        "aumentar",
         "suba",
+        "subir",
+    )
+
+    # Imperativo informal falado ("aumenta o humor pra 80"). Sempre
+    # somado às palavras do banco (que só tem "aumente", "reduza"...).
+    INFORMAL_COMMAND_WORDS = (
+        "aumenta",
+        "diminui",
+        "diminua",
+        "diminuir",
+        "reduz",
+        "abaixa",
+        "sobe",
+        "coloca",
+        "bota",
+        "poe",
+        "muda",
+        "ajusta",
+        "define",
+    )
+
+    # Palavras de comando do banco que não são verbos (não abrem frase).
+    NON_VERB_COMMAND_WORDS = (
         "nivel",
         "parametro",
     )
+
+    # Cortesias/vocativo aceitos antes do verbo ou no fim da frase.
+    COURTESY_PREFIXES = (
+        "voce pode",
+        "por favor",
+        "cosmo",
+        "cosmos",
+        "pode",
+        "ei",
+        "oi",
+        "agora",
+    )
+
+    COURTESY_SUFFIXES = (
+        "por favor",
+        "cosmo",
+        "agora",
+        "ai",
+        "ta",
+        "ok",
+    )
+
+    # Entre o verbo e o parâmetro.
+    # Até dois ("o seu humor").
+    DETERMINERS = r"(?:(?:o|a|os|as|seu|sua|teu|tua|meu|minha)\s+){0,2}"
+    LEVEL_WORDS = (
+        r"(?:(?:nivel|grau|parametro|valor)\s+(?:de|do|da)\s+"
+        r"(?:(?:seu|sua|teu|tua|meu|minha)\s+)?)?"
+    )
+
+    VALUE_PREPOSITIONS = r"(?:para|pra|pro|em|a|ate|no|na)"
 
     def parse(
         self,
@@ -80,43 +204,42 @@ class PersonalityCommandParser:
             text
         )
 
-        parameter_match = self._find_parameter(
+        normalized = self._strip_courtesies(normalized)
+
+        if not normalized:
+            return NOT_A_COMMAND
+
+        verbs = self._load_command_words()
+        aliases = self._load_parameter_aliases()
+
+        verb_pattern = "|".join(
+            re.escape(word)
+            for word in sorted(verbs, key=len, reverse=True)
+        )
+
+        alias_pattern = "|".join(
+            re.escape(alias)
+            for alias in sorted(aliases, key=len, reverse=True)
+        )
+
+        if not verb_pattern or not alias_pattern:
+            return NOT_A_COMMAND
+
+        head = re.match(
+            rf"^(?:{verb_pattern})\s+{self.DETERMINERS}{self.LEVEL_WORDS}"
+            rf"(?P<alias>{alias_pattern})\b\s*(?P<rest>.*)$",
             normalized
         )
 
-        if not parameter_match:
-            return PersonalityCommandParseResult(
-                is_personality_command=False,
-                is_complete=False
-            )
+        if not head:
+            return NOT_A_COMMAND
 
-        spoken_param = parameter_match
+        spoken_param = head.group("alias")
+        param = aliases[spoken_param]
+        rest = head.group("rest").strip()
 
-        parameter_aliases = self._load_parameter_aliases()
-
-        param = parameter_aliases.get(
-            spoken_param
-        )
-
-        if not param:
-            return PersonalityCommandParseResult(
-                is_personality_command=False,
-                is_complete=False
-            )
-
-        if not self._looks_like_parameter_command(
-            normalized
-        ):
-            return PersonalityCommandParseResult(
-                is_personality_command=False,
-                is_complete=False
-            )
-
-        raw_value = self._find_value(
-            normalized
-        )
-
-        if raw_value is None:
+        # Sem número: "aumenta o humor" ou "reduza a honestidade para".
+        if not rest or re.fullmatch(self.VALUE_PREPOSITIONS, rest):
             return PersonalityCommandParseResult(
                 is_personality_command=True,
                 is_complete=False,
@@ -125,18 +248,21 @@ class PersonalityCommandParser:
                 param=param
             )
 
+        value_match = re.fullmatch(
+            rf"{self.VALUE_PREPOSITIONS}\s+(?P<value>.+?)"
+            r"(?:\s*(?:por\s*cento|porcento))?",
+            rest
+        )
+
+        if not value_match:
+            return NOT_A_COMMAND
+
         value = self._parse_value(
-            raw_value
+            value_match.group("value")
         )
 
         if value is None:
-            return PersonalityCommandParseResult(
-                is_personality_command=True,
-                is_complete=False,
-                missing_value=True,
-                spoken_param=spoken_param,
-                param=param
-            )
+            return NOT_A_COMMAND
 
         return PersonalityCommandParseResult(
             is_personality_command=True,
@@ -147,6 +273,10 @@ class PersonalityCommandParser:
                 value=value
             )
         )
+
+    # ---------------------------------------------------------
+    # Vocabulário (banco + reserva)
+    # ---------------------------------------------------------
 
     def _load_parameter_aliases(
         self
@@ -182,35 +312,35 @@ class PersonalityCommandParser:
         self
     ) -> dict[str, int]:
 
+        # Números são números: o banco só acrescenta à lista reserva.
+        number_words = {
+            self._normalize(word): value
+            for word, value in self.FALLBACK_NUMBER_WORDS.items()
+        }
+
         try:
             rows = (
                 personality_command_repository
                 .get_active_number_words()
             )
 
-            number_words = {}
-
             for row in rows:
                 number_words[
                     self._normalize(row["word"])
                 ] = int(row["value"])
-
-            if number_words:
-                return number_words
 
         except Exception as error:
             logger.exception(
                 f"Falha ao carregar números por extenso: {error}"
             )
 
-        return {
-            self._normalize(word): value
-            for word, value in self.FALLBACK_NUMBER_WORDS.items()
-        }
+        return number_words
 
     def _load_command_words(
         self
     ) -> tuple[str, ...]:
+
+        words: tuple[str, ...] = ()
 
         try:
             rows = (
@@ -223,106 +353,76 @@ class PersonalityCommandParser:
                 for row in rows
             )
 
-            if words:
-                return words
-
         except Exception as error:
             logger.exception(
                 f"Falha ao carregar palavras de comando: {error}"
             )
 
-        return tuple(
-            self._normalize(word)
-            for word in self.FALLBACK_COMMAND_WORDS
-        )
-
-    def _looks_like_parameter_command(
-        self,
-        text: str
-    ) -> bool:
-
-        command_words = self._load_command_words()
-
-        return any(
-            re.search(
-                rf"\b{re.escape(word)}\b",
-                text
+        if not words:
+            words = tuple(
+                self._normalize(word)
+                for word in self.FALLBACK_COMMAND_WORDS
             )
-            for word in command_words
+
+        return self._with_informal_words(
+            tuple(
+                word
+                for word in words
+                if word and word not in self.NON_VERB_COMMAND_WORDS
+            )
         )
 
-    def _find_parameter(
+    def _with_informal_words(
+        self,
+        words: tuple[str, ...]
+    ) -> tuple[str, ...]:
+
+        extra = tuple(
+            word
+            for word in (
+                self._normalize(item)
+                for item in self.INFORMAL_COMMAND_WORDS
+            )
+            if word not in words
+        )
+
+        return words + extra
+
+    # ---------------------------------------------------------
+    # Texto
+    # ---------------------------------------------------------
+
+    def _strip_courtesies(
         self,
         text: str
-    ) -> str | None:
+    ) -> str:
 
-        parameter_aliases = self._load_parameter_aliases()
+        changed = True
 
-        normalized_aliases = sorted(
-            parameter_aliases.keys(),
-            key=len,
-            reverse=True
-        )
+        while changed and text:
 
-        for alias in normalized_aliases:
+            changed = False
 
-            if re.search(
-                rf"\b{re.escape(alias)}\b",
-                text
-            ):
-                return alias
+            for word in sorted(self.COURTESY_PREFIXES, key=len, reverse=True):
+                if text == word:
+                    return ""
+                if text.startswith(word + " "):
+                    text = text[len(word) + 1:]
+                    changed = True
 
-        return None
+            for word in sorted(self.COURTESY_SUFFIXES, key=len, reverse=True):
+                if text.endswith(" " + word):
+                    text = text[:-(len(word) + 1)]
+                    changed = True
 
-    def _find_value(
-        self,
-        text: str
-    ) -> str | None:
-
-        number_words = self._load_number_words()
-
-        number_patterns = sorted(
-            (
-                re.escape(word)
-                for word in number_words.keys()
-            ),
-            key=len,
-            reverse=True
-        )
-
-        word_pattern = "|".join(
-            number_patterns
-        )
-
-        value_pattern = (
-            r"\b("
-            r"\d{1,3}"
-            r"|"
-            r"(?:"
-            f"{word_pattern}"
-            r")(?: e (?:"
-            f"{word_pattern}"
-            r"))?"
-            r")\b"
-            r"(?:\s*por\s*cento|\s*%)?"
-        )
-
-        matches = re.findall(
-            value_pattern,
-            text
-        )
-
-        if not matches:
-            return None
-
-        return matches[-1]
+        return text.strip()
 
     def _normalize(
         self,
         text: str
     ) -> str:
 
-        text = text.lower().strip()
+        text = (text or "").lower().strip()
 
         text = unicodedata.normalize(
             "NFD",
@@ -335,13 +435,11 @@ class PersonalityCommandParser:
             if unicodedata.category(char) != "Mn"
         )
 
-        text = re.sub(
-            r"\s+",
-            " ",
-            text
-        )
+        # "80%" -> "80 por cento"; o resto da pontuação vira espaço.
+        text = re.sub(r"(\d)\s*%", r"\1 por cento", text)
+        text = re.sub(r"[^a-z0-9]+", " ", text)
 
-        return text
+        return re.sub(r"\s+", " ", text).strip()
 
     def _clamp(
         self,
@@ -358,46 +456,36 @@ class PersonalityCommandParser:
         raw_value: str
     ) -> int | None:
 
-        raw_value = self._normalize(
-            raw_value
-        )
+        """
+        "80", "oitenta", "oitenta e cinco", "cem". Só o número inteiro;
+        qualquer palavra a mais invalida (não é comando).
+        """
 
-        if raw_value.isdigit():
-            return self._clamp(
-                int(raw_value)
-            )
+        raw_value = self._normalize(raw_value)
+
+        if re.fullmatch(r"\d{1,3}", raw_value):
+            return self._clamp(int(raw_value))
 
         number_words = self._load_number_words()
 
-        if raw_value in number_words:
-            return self._clamp(
-                number_words[raw_value]
-            )
+        parts = raw_value.split(" e ")
 
-        if " e " in raw_value:
+        if not 1 <= len(parts) <= 2:
+            return None
 
-            parts = raw_value.split(
-                " e "
-            )
+        values = [number_words.get(part.strip()) for part in parts]
 
-            if len(parts) != 2:
+        if any(value is None for value in values):
+            return None
+
+        if len(values) == 2:
+            tens, unit = values
+            # "oitenta e cinco": dezena redonda + unidade.
+            if not (20 <= tens <= 90 and tens % 10 == 0 and 1 <= unit <= 9):
                 return None
+            return self._clamp(tens + unit)
 
-            ten = number_words.get(
-                parts[0]
-            )
+        return self._clamp(values[0])
 
-            unit = number_words.get(
-                parts[1]
-            )
 
-            if ten is None or unit is None:
-                return None
-
-            return self._clamp(
-                ten + unit
-            )
-
-        return None
-    
 personality_command_parser = PersonalityCommandParser()

@@ -1,13 +1,18 @@
+import os
 import sqlite3
 import threading
 from pathlib import Path
 
 
-DB_PATH = (
-    Path(__file__)
-    .resolve()
-    .parent
-    / "cosmo.db"
+# COSMO_DB_PATH: banco alternativo (testes usam uma cópia temporária).
+DB_PATH = Path(
+    os.environ.get("COSMO_DB_PATH")
+    or (
+        Path(__file__)
+        .resolve()
+        .parent
+        / "cosmo.db"
+    )
 )
 
 

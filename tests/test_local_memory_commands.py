@@ -57,8 +57,9 @@ async def main():
     )
 
     assert llm_provider.calls == 0
-    assert "Memórias persistentes registradas" in response
+    assert "Olha o que você já me contou" in response
     assert "respostas curtas" in response.lower()
+    assert "usuário" not in response.lower()
 
     response = await response_generator.generate(
         user_text="limpar minhas memórias",
@@ -70,7 +71,7 @@ async def main():
     )
 
     assert llm_provider.calls == 0
-    assert "apagadas" in response or "apagada" in response
+    assert "esqueci" in response
 
     memories = memory_repository.get_user_memories(
         user_id
@@ -87,7 +88,7 @@ async def main():
         response
     )
 
-    assert "Não tenho memórias persistentes" in response
+    assert "ainda não sei quase nada de você" in response
 
     print(
         "[TEST] Comandos locais de memória validados com sucesso."
