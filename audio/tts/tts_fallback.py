@@ -4,6 +4,10 @@ from cosmo.audio.tts.tts_manager import (
     tts_manager
 )
 
+from cosmo.audio.tts.tts_phrases import (
+    TIMEOUT_MESSAGE
+)
+
 from cosmo.core.logger.logger_manager import (
     logger
 )
@@ -18,7 +22,7 @@ class TTSFallback:
         async with self._lock:
             try:
                 await tts_manager.speak(
-                    "Não entendi o que disse."
+                    TIMEOUT_MESSAGE
                 )
 
             except Exception as error:

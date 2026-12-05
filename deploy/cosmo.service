@@ -1,0 +1,30 @@
+# Unit de usuário do Cosmo (systemctl --user).
+# Instalação: veja deploy/README.md
+
+[Unit]
+Description=Zenith Cosmo 42 (robô companheiro)
+# Obs.: unit de usuário não enxerga network-online.target/sound.target
+# do sistema; a rede é exigida só por requisição ao LLM.
+
+[Service]
+Type=simple
+WorkingDirectory=%h/zenith
+ExecStart=%h/zenith/venv/bin/python -m cosmo.main
+Environment=PYTHONUNBUFFERED=1
+# Avisa o main.py que o reinício (código 75) é feito pelo systemd.
+Environment=COSMO_SUPERVISED=1
+# O .env (chave da OpenRouter) é carregado pelo próprio bootstrap a
+# partir de %h/zenith/cosmo/.env (caminho explícito, independe do cwd).
+Restart=on-failure
+RestartSec=5
+# Comando de voz "reiniciar" sai com 75: reinicia sempre.
+RestartForceExitStatus=75
+KillSignal=SIGTERM
+# SIGTERM só no processo principal (ele encerra os filhos, ex.: aplay);
+# SIGKILL no cgroup inteiro apenas se estourar o TimeoutStopSec.
+KillMode=mixed
+# O Cosmo tem watchdog próprio de 15s (system.shutdown_watchdog_seconds).
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target

@@ -80,17 +80,34 @@ class WakewordEngine:
 
     def process_audio(
         self,
-        audio_data: bytes
+        audio_data: bytes,
+        rms: float | None = None,
+        energy_threshold: float | None = None
     ) -> str | None:
+
+        """
+        rms: energia já calculada pelo serviço de microfone
+        (sobre o áudio filtrado pelo passa-alta). Sem ela, calcula
+        sobre audio_data.
+
+        energy_threshold: limiar efetivo (ex.: adaptativo); sem
+        ele, usa wakeword.energy_threshold.
+        """
 
         if not audio_data:
             return None
 
-        rms = self._calculate_rms(
-            audio_data
-        )
+        if rms is None:
 
-        if rms >= self.energy_threshold:
+            rms = self._calculate_rms(
+                audio_data
+            )
+
+        if energy_threshold is None:
+
+            energy_threshold = self.energy_threshold
+
+        if rms >= energy_threshold:
 
             self._silence_grace_remaining = (
                 self.silence_grace_chunks
@@ -119,13 +136,9 @@ class WakewordEngine:
                 )
             )
 
-            if detected_word:
-
-                self.reset()
-
-                return detected_word
-
-            return None
+            # Sem reset aqui: o WakewordManager reinicia o
+            # recognizer ao se reinscrever no microfone.
+            return detected_word
 
         if self.require_final_result:
 
@@ -142,13 +155,7 @@ class WakewordEngine:
             )
         )
 
-        if detected_word:
-
-            self.reset()
-
-            return detected_word
-
-        return None
+        return detected_word
 
     def _detect_word_from_text(
         self,

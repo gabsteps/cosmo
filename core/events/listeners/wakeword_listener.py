@@ -20,8 +20,16 @@ from cosmo.core.runtime.runtime_state import (
     runtime_state
 )
 
+from cosmo.core.runtime.async_runtime import (
+    async_runtime
+)
+
 from cosmo.audio.tts.tts_manager import (
     tts_manager
+)
+
+from cosmo.audio.tts.tts_phrases import (
+    WAKEWORD_ACK
 )
 
 
@@ -61,10 +69,11 @@ async def on_wake_word_detected(
 
         return
 
-    _wakeword_flow_task = asyncio.create_task(
+    _wakeword_flow_task = async_runtime.spawn(
         _handle_wakeword_flow(
             word
-        )
+        ),
+        name="WakewordFlow"
     )
 
 
@@ -78,16 +87,34 @@ async def _handle_wakeword_flow(
 
         runtime_state.set_listening()
 
+        # Frase fixa: servida do cache do TTS após o warmup.
         await tts_manager.speak(
-            "sim?"
+            WAKEWORD_ACK
         )
 
-        await asyncio.wait_for(
+        result = await asyncio.wait_for(
             audio_capture_manager.capture(),
             timeout=35
         )
 
-        runtime_state.set_transcribing()
+        if not result.speech_detected:
+
+            # Falso positivo ou ninguém falou: volta a ouvir a wake
+            # word sem transcrever e sem falar nada.
+            logger.info(
+                f"Nenhuma fala após a wake word "
+                f"({result.stop_reason}); voltando ao idle"
+            )
+
+            runtime_state.set_idle()
+
+            return
+
+        # O STT (stt_listener) também marca transcribing; só não
+        # sobrescreve um modo que já avançou (ex.: thinking).
+        if runtime_state.mode == runtime_state.LISTENING:
+
+            runtime_state.set_transcribing()
 
     except asyncio.TimeoutError:
 

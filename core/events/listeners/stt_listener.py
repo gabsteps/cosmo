@@ -13,6 +13,10 @@ from cosmo.core.runtime.runtime_state import(
     runtime_state
 ) 
 
+from cosmo.core.logger.logger_manager import (
+    logger
+)
+
 
 async def on_audio_captured(data):
 
@@ -20,9 +24,37 @@ async def on_audio_captured(data):
 
     runtime_state.set_transcribing()
 
-    await stt_manager.transcribe(
-        file_path
-    )
+    completed = False
+
+    try:
+
+        await stt_manager.transcribe(
+            file_path
+        )
+
+        completed = True
+
+    except Exception as error:
+
+        logger.exception(
+            f"Falha na transcrição: {error}"
+        )
+
+    finally:
+
+        # STT falhou/cancelado: não deixa o modo preso em
+        # transcribing (a wake word só escuta em idle). No fluxo
+        # normal o transcript_listener segue o caminho.
+        if (
+            not completed
+            and runtime_state.mode == runtime_state.TRANSCRIBING
+        ):
+
+            logger.info(
+                "Transcrição não concluída; voltando ao idle"
+            )
+
+            runtime_state.set_idle()
 
 
 async_event_bus.subscribe(

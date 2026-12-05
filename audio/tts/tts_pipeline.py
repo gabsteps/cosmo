@@ -59,6 +59,8 @@ class TTSPipeline:
 
         text = text.strip()
 
+        cancelled = False
+
         try:
 
             runtime_state.set_speaking(
@@ -76,6 +78,12 @@ class TTSPipeline:
             await tts_manager.speak(
                 text
             )
+
+        except asyncio.CancelledError:
+
+            cancelled = True
+
+            raise
 
         except Exception as error:
 
@@ -107,9 +115,12 @@ class TTSPipeline:
                     f"Falha ao emitir TTS_FINISHED: {error}"
                 )
 
-            await asyncio.sleep(
-                self.post_tts_cooldown
-            )
+            if not cancelled:
+
+                # Em desligamento/cancelamento não segura o loop no cooldown.
+                await asyncio.sleep(
+                    self.post_tts_cooldown
+                )
 
             runtime_state.set_idle()
 

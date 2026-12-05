@@ -2,7 +2,8 @@ system:
   name: Zenith Cosmo 42
   codename: ZC-42
   language: pt-BR
-  debug: true
+  debug: false
+  shutdown_watchdog_seconds: 15
 
 personality:
   enabled: true
@@ -20,9 +21,33 @@ audio:
   sample_rate: 16000
   channels: 1
   chunk_size: 2048
-  silence_threshold: 500
+  # Dispositivo PyAudio escolhido pelo NOME (o índice muda).
+  input_device_name: default
+  # Descarta o transiente de abertura do stream (saturação + DC).
+  warmup_discard_seconds: 3.0
+  warmup_max_extra_seconds: 2.0
+  warmup_dc_threshold: 1500
+  # Passa-alta antes do gate de energia (zumbido de 60 Hz).
+  highpass_hz: 120
+  highpass_order: 4
+  # Vosk (wake word e STT) recebe o áudio filtrado.
+  filter_vosk_audio: true
+  # Áudio anterior à inscrição da captura (não perde o início da fala).
+  capture_preroll_seconds: 0.0
+  # Gate de fala ignora o pré-roll e este tempo após a inscrição
+  # (eco do "sim?"); o áudio continua gravado.
+  capture_ignore_start_seconds: 0.35
+  # Sem fala detectada até aqui, encerra (transcrição vazia).
+  no_speech_timeout_seconds: 6.0
+  # RMS (filtrado) com o passa-alta ligado.
+  silence_threshold: 450
   silence_timeout: 1.5
   max_record_seconds: 30
+  # Log DEBUG do ruído de fundo para calibrar os limiares.
+  noise_log_interval_seconds: 10
+  # Limiar = max(limiar fixo, ruído de fundo x fator).
+  adaptive_threshold: false
+  adaptive_threshold_factor: 3.0
 
 wakeword:
   enabled: true
@@ -32,7 +57,8 @@ wakeword:
     - cosme
     - zenith
     - zênite
-  energy_threshold: 350
+  # RMS do áudio filtrado (passa-alta).
+  energy_threshold: 400
   idle_sleep: 0.03
   silence_grace_chunks: 6
   detection_cooldown: 2.0
@@ -95,9 +121,22 @@ database:
   path: data/database/cosmo.db
 
 logs:
-  level: DEBUG
+  level: INFO
   path: cosmo/data/logs/cosmo.log
+  file_max_bytes: 5242880
+  file_backup_count: 3
   sqlite_enabled: true
+  sqlite_level: WARNING
+
+maintenance:
+  enabled: true
+  initial_delay_minutes: 10
+  interval_hours: 24
+  logs_retention_days: 14
+  events_retention_days: 7
+  vacuum_min_deleted_rows: 50000
+  vacuum_retry_minutes: 5
+  vacuum_max_retries: 6
 
 webui:
   enabled: true

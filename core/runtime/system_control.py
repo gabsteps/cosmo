@@ -1,6 +1,4 @@
 import asyncio
-import os
-import sys
 from pathlib import Path
 
 from cosmo.core.logger.logger_manager import (
@@ -9,6 +7,12 @@ from cosmo.core.logger.logger_manager import (
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+# Saída após shutdown limpo pedindo reinício do processo.
+# Sob systemd (Restart=on-failure) qualquer código != 0 faz o
+# serviço subir de novo; sem COSMO_SUPERVISED=1 o main.py reexecuta.
+# 75 = EX_TEMPFAIL (sysexits.h).
+RESTART_EXIT_CODE = 75
 
 
 class SystemControl:
@@ -132,35 +136,50 @@ class SystemControl:
         self
     ) -> None:
 
+        # Encerra o PROCESSO do Cosmo (não a máquina) com
+        # desligamento gracioso e código 0: o systemd não reinicia.
         logger.warning(
             "Encerrando processo do Cosmo"
         )
 
-        os._exit(
-            0
+        self._request_process_exit(
+            reason="comando local: desligar",
+            exit_code=0
         )
 
     def _restart_now(
         self
     ) -> None:
 
+        # Reinicia o PROCESSO do Cosmo: shutdown gracioso e saída
+        # com RESTART_EXIT_CODE (ver deploy/README.md).
         logger.warning(
-            "Reiniciando processo do Cosmo"
+            f"Reiniciando processo do Cosmo "
+            f"(saída com código {RESTART_EXIT_CODE})"
         )
 
-        os.chdir(
-            PROJECT_ROOT
+        self._request_process_exit(
+            reason="comando local: reiniciar",
+            exit_code=RESTART_EXIT_CODE
         )
 
-        python = sys.executable
+    def _request_process_exit(
+        self,
+        reason: str,
+        exit_code: int
+    ) -> None:
 
-        os.execv(
-            python,
-            [
-                python,
-                "-m",
-                "cosmo.main"
-            ]
+        # Import tardio: o bootstrap importa os listeners, que
+        # importam este módulo.
+        from cosmo.core.bootstrap.bootstrap import (
+            bootstrap
+        )
+
+        # Só agenda: esta coroutine roda numa task que o próprio
+        # shutdown cancela, então não pode aguardar o resultado.
+        bootstrap.request_shutdown(
+            reason,
+            exit_code=exit_code
         )
 
 

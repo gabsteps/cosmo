@@ -12,13 +12,18 @@ from cosmo.core.runtime.system_control import (
     system_control
 )
 
+from cosmo.core.runtime.async_runtime import (
+    async_runtime
+)
+
 
 async def on_tts_finished(
     payload
 ):
 
-    asyncio.create_task(
-        system_control.execute_pending_after_tts()
+    async_runtime.spawn(
+        system_control.execute_pending_after_tts(),
+        name="SystemControlPending"
     )
 
 

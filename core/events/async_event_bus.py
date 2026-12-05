@@ -55,6 +55,10 @@ class AsyncEventBus:
 
         self.listener_timeout = 30
 
+        # Referências fortes para tasks "dispara e esquece".
+        # Sem isso o GC pode coletar a task antes do fim.
+        self._background_tasks = set()
+
         self.metrics = {
             "events_received": 0,
             "events_emitted": 0,
@@ -170,14 +174,14 @@ class AsyncEventBus:
 
             return
 
-        logger.info(
+        logger.debug(
             f"Evento enfileirado: "
             f"{event_name} "
             f"(priority={priority}) "
             f"(fila={self.queue.qsize()})"
         )
 
-        logger.info(
+        logger.debug(
             f"[TRACE] "
             f"{event['id']} "
             f"queued -> "
@@ -231,7 +235,7 @@ class AsyncEventBus:
                 - event["created_at"]
             )
 
-            logger.info(
+            logger.debug(
                 f"[TRACE] "
                 f"{event['id']} "
                 f"queue_wait -> "
@@ -261,10 +265,11 @@ class AsyncEventBus:
                 "current_queue_size"
             ] = self.queue.qsize()
 
-            asyncio.create_task(
+            self._create_background_task(
                 self._dispatch_event(
                     event
-                )
+                ),
+                name=f"dispatch:{event['name']}"
             )
 
             self.queue.task_done()
@@ -283,7 +288,7 @@ class AsyncEventBus:
             []
         )
 
-        logger.info(
+        logger.debug(
             f"[TRACE] "
             f"{event['id']} "
             f"dispatched -> "
@@ -316,14 +321,14 @@ class AsyncEventBus:
                 elapsed
             )
 
-            logger.warning(
+            logger.debug(
                 f"[TRACE] "
                 f"{event['id']} "
                 f"no_listeners -> "
                 f"{event_name}"
             )
 
-            logger.info(
+            logger.debug(
                 f"[TRACE] "
                 f"{event['id']} "
                 f"event_completed -> "
@@ -372,7 +377,7 @@ class AsyncEventBus:
                 "events_completed"
             ] += 1
 
-            logger.info(
+            logger.debug(
                 f"[TRACE] "
                 f"{event['id']} "
                 f"event_completed -> "
@@ -411,13 +416,56 @@ class AsyncEventBus:
 
         self.running = False
 
+        pending_tasks = [
+            task
+            for task in self._background_tasks
+            if not task.done()
+        ]
+
+        for task in pending_tasks:
+
+            task.cancel()
+
+        if pending_tasks:
+
+            await asyncio.gather(
+                *pending_tasks,
+                return_exceptions=True
+            )
+
+        logger.info(
+            f"Async event bus encerrado "
+            f"(tasks canceladas={len(pending_tasks)})"
+        )
+
+    def _create_background_task(
+        self,
+        coroutine,
+        name=None
+    ):
+
+        task = asyncio.create_task(
+            coroutine,
+            name=name
+        )
+
+        self._background_tasks.add(
+            task
+        )
+
+        task.add_done_callback(
+            self._background_tasks.discard
+        )
+
+        return task
+
     async def _execute_listener(
         self,
         listener,
         event
     ):
 
-        logger.info(
+        logger.debug(
             f"[TRACE] "
             f"{event['id']} "
             f"listener_started -> "
@@ -450,7 +498,7 @@ class AsyncEventBus:
                 value=elapsed
             )
 
-            logger.info(
+            logger.debug(
                 f"[TRACE] "
                 f"{event['id']} "
                 f"listener_finished -> "
@@ -478,8 +526,9 @@ class AsyncEventBus:
                 "response_generated",
             ):
 
-                asyncio.create_task(
-                    tts_fallback.speak_timeout_message()
+                self._create_background_task(
+                    tts_fallback.speak_timeout_message(),
+                    name="tts_timeout_fallback"
                 )
 
             return False

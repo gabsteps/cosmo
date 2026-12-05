@@ -89,8 +89,10 @@ class ConversationPipeline:
 
         except (asyncio.TimeoutError, TimeoutError):
 
-            logger.exception(
-                f"Erro no ConversationPipeline: {error}"
+            logger.warning(
+                f"ConversationPipeline timeout: "
+                f"resposta não gerada em "
+                f"{self.timeout_seconds}s"
             )
 
             await self._emit_response(

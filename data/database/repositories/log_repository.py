@@ -5,6 +5,10 @@ from cosmo.core.config.settings_manager import (
     config
 )
 
+from cosmo.data.database.database import (
+    db
+)
+
 
 class LogRepository:
 
@@ -83,8 +87,74 @@ class LogRepository:
 
         return connection
 
+    def open_connection(
+        self,
+        check_same_thread: bool = True
+    ):
+
+        """
+        Conexão dedicada, fora do fluxo do event loop:
+        gravação de logs na thread do QueueListener
+        e limpeza na thread de manutenção.
+        """
+
+        if not self.database_path.exists():
+
+            raise FileNotFoundError(
+                f"Banco de dados não encontrado: {self.database_path}"
+            )
+
+        connection = sqlite3.connect(
+            str(
+                self.database_path
+            ),
+            timeout=10,
+            check_same_thread=check_same_thread
+        )
+
+        connection.execute(
+            "PRAGMA synchronous = NORMAL;"
+        )
+
+        return connection
+
     def add_log(
         self,
+        level: str,
+        message: str,
+        logger: str | None = None,
+        logger_name: str | None = None,
+        module: str | None = None,
+        function: str | None = None,
+        line: int | None = None,
+        exception: str | None = None,
+        created_at: str | None = None,
+    ) -> None:
+
+        connection = self._connect()
+
+        try:
+
+            self.insert_log(
+                connection=connection,
+                level=level,
+                message=message,
+                logger=logger,
+                logger_name=logger_name,
+                module=module,
+                function=function,
+                line=line,
+                exception=exception,
+                created_at=created_at,
+            )
+
+        finally:
+
+            connection.close()
+
+    def insert_log(
+        self,
+        connection,
         level: str,
         message: str,
         logger: str | None = None,
@@ -136,20 +206,75 @@ class LogRepository:
             created_at,
         )
 
-        connection = self._connect()
+        connection.execute(
+            query,
+            params
+        )
+
+        connection.commit()
+
+    def delete_older_than(
+        self,
+        days: int,
+        batch_size: int = 5000
+    ) -> int:
+
+        """
+        Remove logs com created_at mais antigo que `days` dias.
+
+        Apaga em lotes curtos para não segurar o lock de escrita
+        do SQLite por muito tempo. Retorna o total removido.
+
+        Usa db.path (o mesmo arquivo que a manutenção compacta).
+        """
+
+        cutoff = f"-{int(days)} days"
+
+        query = """
+            DELETE FROM logs
+            WHERE id IN (
+                SELECT id
+                FROM logs
+                WHERE created_at < datetime('now', ?)
+                LIMIT ?
+            )
+        """
+
+        total_deleted = 0
+
+        connection = sqlite3.connect(
+            str(
+                db.path
+            ),
+            timeout=10
+        )
 
         try:
 
-            connection.execute(
-                query,
-                params
-            )
+            while True:
 
-            connection.commit()
+                cursor = connection.execute(
+                    query,
+                    (
+                        cutoff,
+                        batch_size,
+                    )
+                )
+
+                connection.commit()
+
+                deleted = cursor.rowcount or 0
+
+                total_deleted += deleted
+
+                if deleted < batch_size:
+                    break
 
         finally:
 
             connection.close()
+
+        return total_deleted
 
     def get_recent_logs(
         self,

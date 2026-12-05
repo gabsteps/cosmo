@@ -20,6 +20,41 @@ from cosmo.core.runtime.runtime_state import (
     runtime_state
 )
 
+from cosmo.core.runtime.async_runtime import (
+    async_runtime
+)
+
+from cosmo.core.fallback.fallback_manager import (
+    fallback_manager
+)
+
+from cosmo.audio.tts.tts_pipeline import (
+    tts_pipeline
+)
+
+
+async def _speak_stt_empty():
+
+    try:
+
+        await tts_pipeline.speak_response(
+            fallback_manager.stt_empty()
+        )
+
+    except Exception as error:
+
+        logger.warning(
+            f"Falha ao falar fallback stt_empty: {error}"
+        )
+
+    finally:
+
+        # O TTSPipeline já termina em idle; isto cobre o caso de
+        # ele recusar o texto sem mudar o modo.
+        if runtime_state.mode == runtime_state.TRANSCRIBING:
+
+            runtime_state.set_idle()
+
 
 async def on_transcript_ready(
     payload
@@ -31,9 +66,27 @@ async def on_transcript_ready(
     ).strip()
 
     if not text:
-        logger.warning(
-            "transcript_ready ignorado: texto vazio"
+
+        if runtime_state.mode != runtime_state.TRANSCRIBING:
+
+            logger.info(
+                "transcript_ready ignorado: texto vazio"
+            )
+
+            return
+
+        # Houve fala, mas o STT não reconheceu nada: responde com
+        # o fallback stt_empty. O TTSPipeline sempre termina em
+        # cooldown -> idle (mesmo com erro), então a wake word volta.
+        logger.info(
+            "Transcrição vazia: respondendo com fallback stt_empty"
         )
+
+        async_runtime.spawn(
+            _speak_stt_empty(),
+            name="TTSResponse"
+        )
+
         return
 
     if not runtime_state.can_start_thinking():

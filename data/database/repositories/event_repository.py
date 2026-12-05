@@ -3,6 +3,7 @@ from cosmo.data.database.database import (
 )
 
 import json
+import sqlite3
 
 
 class EventRepository:
@@ -63,6 +64,68 @@ class EventRepository:
                 limit,
             )
         )
+
+    def delete_older_than(
+        self,
+        days: int,
+        batch_size: int = 5000
+    ) -> int:
+
+        """
+        Remove eventos com created_at mais antigo que `days` dias.
+
+        Usa conexão própria (não o lock compartilhado de `db`)
+        e apaga em lotes curtos, para não travar as gravações
+        de eventos feitas pelo event loop. Retorna o total removido.
+        """
+
+        cutoff = f"-{int(days)} days"
+
+        query = """
+            DELETE FROM events
+            WHERE id IN (
+                SELECT id
+                FROM events
+                WHERE created_at < datetime('now', ?)
+                LIMIT ?
+            )
+        """
+
+        total_deleted = 0
+
+        connection = sqlite3.connect(
+            str(
+                db.path
+            ),
+            timeout=10
+        )
+
+        try:
+
+            while True:
+
+                cursor = connection.execute(
+                    query,
+                    (
+                        cutoff,
+                        batch_size,
+                    )
+                )
+
+                connection.commit()
+
+                deleted = cursor.rowcount or 0
+
+                total_deleted += deleted
+
+                if deleted < batch_size:
+                    break
+
+        finally:
+
+            connection.close()
+
+        return total_deleted
 
 
 event_repository = EventRepository()

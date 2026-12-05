@@ -16,6 +16,10 @@ from cosmo.core.logger.logger_manager import (
     logger
 )
 
+from cosmo.core.runtime.async_runtime import (
+    async_runtime
+)
+
 
 async def on_response_generated(
     payload
@@ -36,10 +40,13 @@ async def on_response_generated(
         "TTS será executado em background"
     )
 
-    task = asyncio.create_task(
+    # Rastreada pelo runtime: cancelada cedo no shutdown
+    # (o cancelamento mata o aplay em andamento).
+    task = async_runtime.spawn(
         tts_pipeline.speak_response(
             text
-        )
+        ),
+        name="TTSResponse"
     )
 
     task.add_done_callback(
@@ -50,6 +57,15 @@ async def on_response_generated(
 def _handle_tts_task_result(
     task
 ):
+
+    if task.cancelled():
+
+        # Cancelamento (ex.: desligamento) não é erro.
+        logger.info(
+            "Task de TTS cancelada"
+        )
+
+        return
 
     try:
         task.result()

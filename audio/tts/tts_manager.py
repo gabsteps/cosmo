@@ -22,5 +22,14 @@ class TTSManager:
             text
         )
 
+    async def warmup(
+        self
+    ) -> bool:
+
+        # Carrega o modelo de voz e o cache de frases fixas.
+        # Deve ser chamado pelo bootstrap; a primeira fala também
+        # carrega o modelo de forma preguiçosa, se preciso.
+        return await self.provider.warmup()
+
 
 tts_manager = TTSManager()
