@@ -40,11 +40,13 @@ audio:
   # Sem fala detectada até aqui, encerra (transcrição vazia).
   no_speech_timeout_seconds: 6.0
   # RMS (filtrado) com o passa-alta ligado.
-  silence_threshold: 450
+  # Calibração (F0.8): ruído filtrado ~140-170 (picos ~215); a
+  # sílaba final mais fraca de perto bateu ~469.
+  silence_threshold: 350
   silence_timeout: 1.5
   max_record_seconds: 30
-  # Log DEBUG do ruído de fundo para calibrar os limiares.
-  noise_log_interval_seconds: 10
+  # Resumo INFO do ruído de fundo (p20/p50/p90 do RMS filtrado).
+  noise_log_interval_seconds: 300
   # Limiar = max(limiar fixo, ruído de fundo x fator).
   adaptive_threshold: false
   adaptive_threshold_factor: 3.0
@@ -63,6 +65,9 @@ wakeword:
   silence_grace_chunks: 6
   detection_cooldown: 2.0
   require_final_result: false
+  # Loga o texto de "ouvido sem wake" (conversa ambiente). Com
+  # false, só a contagem de palavras e o pico.
+  log_unheard_text: false
 
 tts:
   engine: piper
@@ -90,6 +95,10 @@ vision:
   frame_flush_reads: 6
   frame_flush_delay: 0.03
   camera_buffer_size: 1
+  blur_threshold: 48
+  black_frame_limit: 3
+  black_frame_reopen_cooldown: 60
+  black_frame_reopen_max_cooldown: 900
   face_detection_enabled: true
   face_required_quality: true
   face_scale_factor: 1.05

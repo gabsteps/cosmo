@@ -1,4 +1,6 @@
 import asyncio
+import collections
+import time
 
 from cosmo.core.logger.logger_manager import (
     logger
@@ -36,6 +38,15 @@ CHUNK_WAIT_TIMEOUT = 1.0
 # Tempo para o fluxo da wake word tirar o modo de idle após o
 # emit; se não tirar, a detecção foi ignorada (sem cooldown).
 DETECTION_HANDLED_TIMEOUT = 1.0
+
+# Janela do pico de RMS logado com cada resultado do Vosk: cobre a
+# palavra também quando o resultado final só fecha após a carência
+# de silêncio (silence_grace_chunks).
+PEAK_WINDOW_SECONDS = 1.5
+
+# "ouvido sem wake" em INFO no máximo 1x neste intervalo (o resto
+# vai para DEBUG).
+UNHEARD_LOG_INTERVAL_SECONDS = 10.0
 
 
 class WakewordManager:
@@ -85,6 +96,18 @@ class WakewordManager:
             is not False
         )
 
+        # Texto de "ouvido sem wake" no log: conversa ambiente (TV,
+        # família) que não era para o Cosmo. Desligado: só conta
+        # as palavras.
+        self.log_unheard_text = (
+            config.get(
+                "wakeword",
+                "log_unheard_text",
+                default=False
+            )
+            is True
+        )
+
         self.microphone = microphone_stream
 
         self.running = False
@@ -92,6 +115,15 @@ class WakewordManager:
         self._subscription = None
 
         self._engine_failures = 0
+
+        # (captured_at, RMS filtrado) dos chunks recentes.
+        self._recent_levels = collections.deque(
+            maxlen=64
+        )
+
+        self._last_unheard_log_at = None
+
+        self._unheard_suppressed = 0
 
     async def start(
         self
@@ -134,6 +166,8 @@ class WakewordManager:
 
                     wakeword_engine.reset()
 
+                    self._recent_levels.clear()
+
                 chunk = await self._subscription.read(
                     timeout=CHUNK_WAIT_TIMEOUT
                 )
@@ -142,17 +176,24 @@ class WakewordManager:
 
                     continue
 
+                self._recent_levels.append(
+                    (
+                        chunk.captured_at,
+                        chunk.rms_filtered
+                    )
+                )
+
                 detected_word = self._process_chunk(
                     chunk
+                )
+
+                self._log_result(
+                    detected_word
                 )
 
                 if not detected_word:
 
                     continue
-
-                logger.info(
-                    f"Wakeword detectada pelo engine: {detected_word}"
-                )
 
                 await async_event_bus.emit(
                     WAKE_WORD_DETECTED,
@@ -265,6 +306,120 @@ class WakewordManager:
                 pass
 
             return None
+
+    def _recent_peak(
+        self
+    ) -> float:
+
+        if not self._recent_levels:
+            return 0.0
+
+        newest = self._recent_levels[-1][0]
+
+        return max(
+            level
+            for captured_at, level in self._recent_levels
+            if newest - captured_at <= PEAK_WINDOW_SECONDS
+        )
+
+    def _log_result(
+        self,
+        detected_word: str | None
+    ) -> None:
+
+        """
+        Logs de calibração: a detecção (texto do Vosk, parcial ou
+        final, pico e ruído de fundo) e os resultados finais que
+        passaram o gate de energia sem wake word.
+        """
+
+        try:
+
+            result = wakeword_engine.take_last_result()
+
+        except Exception:
+
+            result = None
+
+        if result is None:
+
+            if detected_word:
+
+                logger.info(
+                    f"Wakeword detectada pelo engine: {detected_word}"
+                )
+
+            return
+
+        text, is_final = result
+
+        peak = self._recent_peak()
+
+        if detected_word:
+
+            noise_floor = getattr(
+                self.microphone,
+                "noise_floor",
+                None
+            )
+
+            noise = (
+                "?"
+                if noise_floor is None
+                else f"{noise_floor:.0f}"
+            )
+
+            logger.info(
+                f"Wakeword detectada pelo engine: {detected_word} "
+                f"({'final' if is_final else 'parcial'}: '{text}', "
+                f"pico RMS {peak:.0f}, ruído de fundo {noise})"
+            )
+
+            return
+
+        if not is_final or not text.strip():
+            return
+
+        now = time.monotonic()
+
+        if self.log_unheard_text:
+
+            heard = f"'{text}'"
+
+        else:
+
+            heard = f"{len(text.split())} palavra(s)"
+
+        message = f"ouvido sem wake: {heard} (pico {peak:.0f})"
+
+        if (
+            self._last_unheard_log_at is not None
+            and now - self._last_unheard_log_at
+            < UNHEARD_LOG_INTERVAL_SECONDS
+        ):
+
+            self._unheard_suppressed += 1
+
+            logger.debug(
+                message
+            )
+
+            return
+
+        if self._unheard_suppressed:
+
+            message += (
+                f" [+{self._unheard_suppressed} em DEBUG nos "
+                f"últimos {now - self._last_unheard_log_at:.0f}s]"
+            )
+
+        self._last_unheard_log_at = now
+
+        self._unheard_suppressed = 0
+
+        logger.info(
+            message
+        )
 
     async def _detection_handled(
         self

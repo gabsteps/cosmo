@@ -185,6 +185,7 @@ class DiagnosticsManager:
                     "has_frame": False,
                     "auto_capture": False,
                     "capture_interval": None,
+                    "camera_state": "error",
                 }
             )
 
@@ -290,6 +291,18 @@ class DiagnosticsManager:
             ),
             "capture_interval": snapshot.get(
                 "capture_interval"
+            ),
+            "camera_state": snapshot.get(
+                "camera_state",
+                "unknown"
+            ),
+            "consecutive_black_frames": snapshot.get(
+                "consecutive_black_frames",
+                0
+            ),
+            "camera_reopen_count": snapshot.get(
+                "camera_reopen_count",
+                0
             ),
         }
 

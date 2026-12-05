@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import math
 import threading
 import time
@@ -567,6 +568,140 @@ async def test_adaptive_threshold() -> None:
     )
 
 
+class LogCapture(logging.Handler):
+
+    """Guarda (nível, mensagem) dos logs do logger 'cosmo'."""
+
+    def __init__(
+        self
+    ):
+
+        super().__init__(
+            logging.DEBUG
+        )
+
+        self.records = []
+
+    def emit(
+        self,
+        record
+    ):
+
+        self.records.append(
+            (
+                record.levelno,
+                record.getMessage()
+            )
+        )
+
+    def __enter__(
+        self
+    ):
+
+        self._logger = logging.getLogger(
+            "cosmo"
+        )
+
+        self._previous_level = self._logger.level
+
+        self._logger.setLevel(
+            logging.DEBUG
+        )
+
+        self._logger.addHandler(
+            self
+        )
+
+        return self
+
+    def __exit__(
+        self,
+        *exc_info
+    ):
+
+        self._logger.removeHandler(
+            self
+        )
+
+        self._logger.setLevel(
+            self._previous_level
+        )
+
+    def messages(
+        self,
+        contains: str,
+        level: int = logging.INFO
+    ) -> list[str]:
+
+        return [
+            message
+            for levelno, message in self.records
+            if levelno == level and contains in message
+        ]
+
+
+async def test_noise_summary_log() -> None:
+
+    print(
+        "\n[TEST] Resumo do ruído em INFO (10s, depois a cada intervalo)"
+    )
+
+    service, _ = make_service()
+
+    from cosmo.audio.input.highpass_filter import HighpassFilter
+
+    service._filter = HighpassFilter(
+        120,
+        SAMPLE_RATE,
+        CHUNK_SIZE
+    )
+
+    service.ready = True
+
+    service.noise_log_interval_seconds = 300.0
+
+    with LogCapture() as logs:
+
+        # ~10,2s: a janela de 10s enche e sai o 1º resumo.
+        for i in range(80):
+            service._process_chunk(make_chunk(i, amplitude=1000.0))
+
+        first = logs.messages("Ruído do microfone")
+
+        # Mais ~10s: dentro do intervalo de 300s, nada novo.
+        for i in range(80, 160):
+            service._process_chunk(make_chunk(i, amplitude=1000.0))
+
+        within_interval = logs.messages("Ruído do microfone")
+
+        # Intervalo vencido: novo resumo, sobre o áudio do período.
+        service._last_noise_log_at -= 301.0
+
+        for i in range(160, 170):
+            service._process_chunk(make_chunk(i, amplitude=1000.0))
+
+        second = logs.messages("Ruído do microfone")
+
+    print(
+        f"[TEST] resumos: {second}"
+    )
+
+    if len(first) != 1 or "p20=" not in first[0] or "p90=" not in first[0]:
+        raise AssertionError(
+            f"Deveria haver 1 resumo INFO após ~10s: {first}"
+        )
+
+    if len(within_interval) != 1:
+        raise AssertionError(
+            "Dentro do intervalo não deveria logar de novo"
+        )
+
+    if len(second) != 2 or "(últimos 11s)" not in second[1]:
+        raise AssertionError(
+            f"O 2º resumo deveria cobrir ~11s desde o 1º: {second}"
+        )
+
+
 class FailingPyAudio(FakePyAudio):
 
     def open(
@@ -1012,6 +1147,8 @@ async def main():
     await test_device_selection()
 
     await test_adaptive_threshold()
+
+    await test_noise_summary_log()
 
     print(
         "\n[TEST] Serviço de microfone validado."

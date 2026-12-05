@@ -65,6 +65,10 @@ class WakewordEngine:
         self.recognizer = None
         self._silence_grace_remaining = 0
 
+        # Último resultado relevante do Vosk (detecção ou resultado
+        # final), para os logs de calibração: (texto, é_final).
+        self._last_result = None
+
         self.reset()
 
     def reset(
@@ -77,6 +81,24 @@ class WakewordEngine:
         )
 
         self._silence_grace_remaining = 0
+
+        self._last_result = None
+
+    def take_last_result(
+        self
+    ) -> tuple[str, bool] | None:
+
+        """
+        (texto do Vosk, é_final) do último process_audio que
+        detectou a wake word ou fechou um resultado final; None se
+        não houve. Limpa ao ler.
+        """
+
+        result = self._last_result
+
+        self._last_result = None
+
+        return result
 
     def process_audio(
         self,
@@ -129,11 +151,18 @@ class WakewordEngine:
                 self.recognizer.Result()
             )
 
+            text = result.get(
+                "text",
+                ""
+            )
+
+            self._last_result = (
+                text,
+                True
+            )
+
             detected_word = self._detect_word_from_text(
-                result.get(
-                    "text",
-                    ""
-                )
+                text
             )
 
             # Sem reset aqui: o WakewordManager reinicia o
@@ -148,12 +177,21 @@ class WakewordEngine:
             self.recognizer.PartialResult()
         )
 
-        detected_word = self._detect_word_from_text(
-            partial.get(
-                "partial",
-                ""
-            )
+        text = partial.get(
+            "partial",
+            ""
         )
+
+        detected_word = self._detect_word_from_text(
+            text
+        )
+
+        if detected_word:
+
+            self._last_result = (
+                text,
+                False
+            )
 
         return detected_word
 

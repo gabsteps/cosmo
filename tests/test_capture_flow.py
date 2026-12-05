@@ -52,7 +52,8 @@ from cosmo.core.runtime.runtime_state import (
 from cosmo.tests.test_microphone_stream import (
     CHUNK_SIZE,
     SAMPLE_RATE,
-    FakePyAudio
+    FakePyAudio,
+    LogCapture
 )
 
 from cosmo.tests.test_audio_capture import (
@@ -334,12 +335,14 @@ async def main():
 
             return ""
 
-        result = await run_case(
-            "Transcript vazio: fala o stt_empty e volta a idle",
-            stream,
-            [silence] * 3 + [loud] * 8,
-            empty_transcript
-        )
+        with LogCapture() as logs:
+
+            result = await run_case(
+                "Transcript vazio: fala o stt_empty e volta a idle",
+                stream,
+                [silence] * 3 + [loud] * 8,
+                empty_transcript
+            )
 
         if (
             result.stop_reason != "silêncio"
@@ -349,6 +352,28 @@ async def main():
             raise AssertionError(
                 "Transcript vazio: deveria transcrever 1x e falar "
                 "o stt_empty"
+            )
+
+        transitions = logs.messages(
+            "-> transcribing"
+        )
+
+        print(
+            f"[TEST] transições para transcribing: {transitions}"
+        )
+
+        if (
+            len(transitions) != 1
+            or "listening -> transcribing" not in transitions[0]
+        ):
+            raise AssertionError(
+                "Deveria haver uma única transição listening -> "
+                "transcribing"
+            )
+
+        if not logs.messages("Captura encerrada por silêncio: "):
+            raise AssertionError(
+                "Faltou o log de fim da captura"
             )
 
         # 3) Exceção no STT (gera log ERROR esperado).

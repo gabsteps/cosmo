@@ -1,4 +1,5 @@
 import asyncio
+import math
 import threading
 import time
 
@@ -7,7 +8,8 @@ from cosmo.audio.input.microphone_stream import (
 )
 
 from cosmo.audio.capture.audio_capture_manager import (
-    AudioCaptureManager
+    AudioCaptureManager,
+    chunks_for
 )
 
 from cosmo.tests.test_microphone_stream import (
@@ -159,7 +161,7 @@ async def run_capture(
     capture.silence_threshold = 450
     capture.silence_timeout = 1.5
     capture.max_record_seconds = 30
-    capture.max_silent_chunks = int(1.5 * SAMPLE_RATE / CHUNK_SIZE)
+    capture.max_silent_chunks = chunks_for(1.5, SAMPLE_RATE, CHUNK_SIZE)
     capture.max_chunks = int(30 * SAMPLE_RATE / CHUNK_SIZE)
     capture.preroll_seconds = preroll_seconds
     capture.use_filtered_audio = False
@@ -201,7 +203,45 @@ async def run_capture(
 
 async def main():
 
-    max_silent = int(1.5 * SAMPLE_RATE / CHUNK_SIZE)
+    print(
+        "\n[TEST] Silêncio arredondado para cima (>= silence_timeout)"
+    )
+
+    max_silent = chunks_for(1.5, SAMPLE_RATE, CHUNK_SIZE)
+
+    configured = AudioCaptureManager()
+
+    print(
+        f"[TEST] 1,5s -> {max_silent} chunks "
+        f"({max_silent * CHUNK_SECONDS:.3f}s); configurado: "
+        f"{configured.max_silent_chunks} chunks para "
+        f"{configured.silence_timeout}s"
+    )
+
+    if max_silent != 12 or max_silent * CHUNK_SECONDS < 1.5:
+        raise AssertionError(
+            "1,5s de silêncio deveria dar 12 chunks (1,536s)"
+        )
+
+    if (
+        configured.max_silent_chunks
+        != math.ceil(
+            configured.silence_timeout
+            * configured.sample_rate
+            / configured.chunk_size
+        )
+        or configured.max_silent_chunks * configured.chunk_size
+        / configured.sample_rate < configured.silence_timeout
+    ):
+        raise AssertionError(
+            "max_silent_chunks deveria cobrir o silence_timeout"
+        )
+
+    # Exato não sobra chunk: 1,024s = 8 chunks.
+    if chunks_for(8 * CHUNK_SECONDS, SAMPLE_RATE, CHUNK_SIZE) != 8:
+        raise AssertionError(
+            "Tempo múltiplo do chunk não deveria ganhar 1 chunk extra"
+        )
 
     # 6,0s / 0,128s -> o 47º chunk completa 6s.
     no_speech_chunks = 47
@@ -282,6 +322,20 @@ async def main():
     if indexes != [0, 1, 2]:
         raise AssertionError(
             "O eco deveria continuar gravado no início"
+        )
+
+    # Fala do 9º ao 18º chunk: começa em 8 x 0,128s, dura 10 chunks.
+    print(
+        f"[TEST] início da fala {result.speech_start_seconds:.3f}s, "
+        f"duração {result.speech_seconds:.3f}s"
+    )
+
+    if (
+        abs(result.speech_start_seconds - 8 * CHUNK_SECONDS) > 1e-6
+        or abs(result.speech_seconds - 10 * CHUNK_SECONDS) > 1e-6
+    ):
+        raise AssertionError(
+            "Início/duração da fala errados no resultado da captura"
         )
 
     print(

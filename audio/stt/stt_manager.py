@@ -1,3 +1,5 @@
+import time
+
 from cosmo.core.logger.logger_manager import logger
 
 from cosmo.core.events.async_event_bus import (
@@ -24,12 +26,16 @@ class STTManager:
             f"Transcrevendo áudio: {file_path}"
         )
 
+        started_at = time.perf_counter()
+
+        # Vosk em thread (stt_engine): não bloqueia o event loop.
         text = await stt_engine.transcribe(
             file_path
         )
 
         logger.info(
-            f"Texto reconhecido: {text}"
+            f"Texto reconhecido em "
+            f"{time.perf_counter() - started_at:.2f}s: {text}"
         )
 
         await async_event_bus.emit(

@@ -1,18 +1,77 @@
 import cv2
 import numpy as np
 
+from cosmo.core.config.settings_manager import (
+    config
+)
+
+from cosmo.core.logger.logger_manager import (
+    logger
+)
+
+
+# Limiar padrão de nitidez (variância do Laplaciano).
+# A webcam VGA de 0,3 MP do notebook entrega 66-79 em cena parada e nítida
+# (157 frames medidos em produção; snapshot real ~69-71), enquanto um
+# desfoque leve (gaussiano sigma=0,8 ou box 3x3) já derruba o score para
+# <= 14. 48 fica com folga dos dois lados e acima do piso do FaceDetector (45).
+DEFAULT_BLUR_THRESHOLD = 48.0
+
+
+def _read_blur_threshold() -> float:
+
+    value = config.get(
+        "vision",
+        "blur_threshold",
+        default=DEFAULT_BLUR_THRESHOLD
+    )
+
+    try:
+
+        value = float(
+            value
+        )
+
+    except (TypeError, ValueError):
+
+        logger.warning(
+            f"vision.blur_threshold inválido ({value!r}); "
+            f"usando {DEFAULT_BLUR_THRESHOLD}"
+        )
+
+        return DEFAULT_BLUR_THRESHOLD
+
+    if value < 0:
+
+        logger.warning(
+            f"vision.blur_threshold negativo ({value}); "
+            f"usando {DEFAULT_BLUR_THRESHOLD}"
+        )
+
+        return DEFAULT_BLUR_THRESHOLD
+
+    return value
+
 
 class VisionAnalyzer:
 
     def __init__(
-        self
+        self,
+        blur_threshold: float | None = None
     ):
 
         self.dark_threshold = 25
         self.bright_threshold = 220
         self.overexposed_threshold = 245
 
-        self.blur_threshold = 80.0
+        self.blur_threshold = (
+            float(
+                blur_threshold
+            )
+            if blur_threshold is not None
+            else _read_blur_threshold()
+        )
+
         self.low_contrast_threshold = 8.0
 
     def analyze(

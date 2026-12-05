@@ -1,3 +1,4 @@
+import math
 import wave
 
 from dataclasses import (
@@ -46,6 +47,31 @@ class CaptureResult:
     preroll_chunks: int = 0
 
     peak_rms: float = 0.0
+
+    # Início da fala (s desde a inscrição) e duração do 1º ao
+    # último chunk acima do limiar; None/0 sem fala.
+    speech_start_seconds: float | None = None
+
+    speech_seconds: float = 0.0
+
+
+def chunks_for(
+    seconds: float,
+    sample_rate: int,
+    chunk_size: int
+) -> int:
+
+    """
+    Menor número de chunks que cobre `seconds` (ceil, com folga
+    para erro de ponto flutuante).
+    """
+
+    return max(
+        0,
+        math.ceil(
+            seconds * sample_rate / chunk_size - 1e-9
+        )
+    )
 
 
 class AudioCaptureManager:
@@ -122,9 +148,13 @@ class AudioCaptureManager:
             is not False
         )
 
-        self.max_silent_chunks = int(
-            self.silence_timeout *
-            self.sample_rate /
+        # Arredonda para cima: 1,5s de silêncio espera >= 1,5s
+        # (12 chunks = 1,54s, não 11 = 1,41s). O no_speech e o
+        # ignore_start já são comparados pelo tempo dos chunks
+        # (equivalem a ceil). max_chunks é teto: fica em int().
+        self.max_silent_chunks = chunks_for(
+            self.silence_timeout,
+            self.sample_rate,
             self.chunk_size
         )
 
@@ -266,6 +296,10 @@ class AudioCaptureManager:
 
         stop_reason = "limite de tempo"
 
+        speech_start = None
+
+        speech_end = None
+
         threshold = self.microphone.threshold(
             self.silence_threshold
         )
@@ -323,6 +357,11 @@ class AudioCaptureManager:
                 speech_detected = True
                 silent_chunks = 0
 
+                if speech_start is None:
+                    speech_start = chunk_start
+
+                speech_end = chunk_start + chunk_seconds
+
             elif speech_detected:
 
                 silent_chunks += 1
@@ -351,12 +390,30 @@ class AudioCaptureManager:
             recorded_chunks
         )
 
+        speech_seconds = (
+            speech_end - speech_start
+            if speech_start is not None
+            else 0.0
+        )
+
+        noise_floor = getattr(
+            self.microphone,
+            "noise_floor",
+            None
+        )
+
+        speech_info = (
+            f"fala em {speech_start:.2f}s por {speech_seconds:.2f}s"
+            if speech_start is not None
+            else "sem fala"
+        )
+
         logger.info(
             f"Captura encerrada por {stop_reason}: "
-            f"{live_chunks * chunk_seconds:.1f}s "
-            f"(+{preroll_chunks} chunk(s) de pré-roll), "
-            f"fala detectada={speech_detected}, "
-            f"pico RMS filtrado={peak_rms:.0f}"
+            f"{live_chunks * chunk_seconds:.1f}s, {speech_info}, "
+            f"{recorded_chunks} chunks (pré-roll {preroll_chunks}), "
+            f"pico RMS filtrado {peak_rms:.0f}, ruído de fundo "
+            f"{'?' if noise_floor is None else f'{noise_floor:.0f}'}"
         )
 
         return CaptureResult(
@@ -365,7 +422,9 @@ class AudioCaptureManager:
             stop_reason=stop_reason,
             recorded_chunks=recorded_chunks,
             preroll_chunks=preroll_chunks,
-            peak_rms=peak_rms
+            peak_rms=peak_rms,
+            speech_start_seconds=speech_start,
+            speech_seconds=speech_seconds
         )
 
 

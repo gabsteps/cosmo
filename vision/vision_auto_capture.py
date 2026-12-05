@@ -44,13 +44,34 @@ class VisionAutoCapture:
             f"(interval={vision_manager.capture_interval}s)"
         )
 
-        started = await vision_manager.start()
+        try:
+
+            started = await vision_manager.start()
+
+        except asyncio.CancelledError:
+
+            # A abertura roda em thread e pode concluir depois do cancel:
+            # garante o release da câmera antes de propagar.
+            self.running = False
+
+            await vision_manager.stop()
+
+            raise
 
         if not started:
 
-            logger.warning(
-                "Vision auto_capture não iniciou: câmera indisponível"
-            )
+            if not vision_manager.camera_manager.enabled:
+
+                logger.info(
+                    "Vision auto_capture não iniciado: visão desligada "
+                    "por configuração"
+                )
+
+            else:
+
+                logger.warning(
+                    "Vision auto_capture não iniciou: câmera indisponível"
+                )
 
             self.running = False
 

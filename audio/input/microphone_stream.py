@@ -315,10 +315,11 @@ class MicrophoneStream:
                 f"{self.sample_rate / 2:g} Hz, a metade de audio.sample_rate)"
             )
 
+        # Resumo INFO do ruído a cada N segundos (<= 0 desliga).
         self.noise_log_interval_seconds = float(
             _audio_setting(
                 "noise_log_interval_seconds",
-                10
+                300
             )
         )
 
@@ -367,6 +368,20 @@ class MicrophoneStream:
             maxlen=self._noise_window.maxlen
         )
 
+        # RMS filtrado desde o último resumo do ruído (até 1h).
+        self._noise_log_window = collections.deque(
+            maxlen=max(
+                1,
+                round(
+                    min(
+                        max(self.noise_log_interval_seconds, 10.0),
+                        3600.0
+                    )
+                    / self.chunk_seconds
+                )
+            )
+        )
+
         # Estimativa do ruído de fundo (percentil 20 do RMS
         # filtrado na janela). None até haver dados.
         self.noise_floor = None
@@ -404,7 +419,8 @@ class MicrophoneStream:
 
         self._chunks_since_noise_update = 0
 
-        self._last_noise_log_at = 0.0
+        # None: o 1º resumo sai quando a janela de ~10s encher.
+        self._last_noise_log_at = None
 
         self.discarded_warmup_chunks = 0
 
@@ -813,6 +829,10 @@ class MicrophoneStream:
             chunk.rms_raw
         )
 
+        self._noise_log_window.append(
+            chunk.rms_filtered
+        )
+
         self._chunks_since_noise_update += 1
 
         # Atualiza a estimativa ~1x por segundo.
@@ -833,16 +853,46 @@ class MicrophoneStream:
             )
         )
 
+        self._maybe_log_noise()
+
+    def _maybe_log_noise(
+        self
+    ) -> None:
+
+        """
+        Resumo INFO do ruído (calibração dos limiares): o 1º quando
+        a janela de ~10s enche, depois a cada
+        audio.noise_log_interval_seconds, sobre o áudio do período.
+        """
+
+        if self.noise_log_interval_seconds <= 0:
+            return
+
         now = time.monotonic()
 
-        if now - self._last_noise_log_at < self.noise_log_interval_seconds:
+        if self._last_noise_log_at is None:
+
+            if len(self._noise_window) < self._noise_window.maxlen:
+                return
+
+        elif now - self._last_noise_log_at < self.noise_log_interval_seconds:
             return
 
         self._last_noise_log_at = now
 
-        p50, p90 = np.percentile(
-            filtered_levels,
-            [50, 90]
+        levels = np.fromiter(
+            self._noise_log_window,
+            dtype=np.float64
+        )
+
+        self._noise_log_window.clear()
+
+        if not len(levels):
+            return
+
+        p20, p50, p90 = np.percentile(
+            levels,
+            [20, 50, 90]
         )
 
         raw_p50 = float(
@@ -855,11 +905,13 @@ class MicrophoneStream:
             )
         )
 
-        logger.debug(
+        logger.info(
             f"Ruído do microfone (últimos "
-            f"{len(filtered_levels) * self.chunk_seconds:.0f}s): "
-            f"RMS filtrado p20={self.noise_floor:.0f} "
-            f"p50={p50:.0f} p90={p90:.0f} | bruto p50={raw_p50:.0f}"
+            f"{len(levels) * self.chunk_seconds:.0f}s): "
+            f"RMS filtrado p20={p20:.0f} p50={p50:.0f} "
+            f"p90={p90:.0f} máx={levels.max():.0f} | "
+            f"ruído de fundo atual={self.noise_floor:.0f} | "
+            f"bruto p50={raw_p50:.0f}"
         )
 
     # =========================

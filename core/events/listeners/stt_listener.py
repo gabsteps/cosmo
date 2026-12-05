@@ -22,7 +22,12 @@ async def on_audio_captured(data):
 
     file_path = data["file_path"]
 
-    runtime_state.set_transcribing()
+    # Uma única transição: o fluxo da wake word já marca
+    # transcribing quando a captura volta com fala, e este evento
+    # pode chegar antes ou depois disso.
+    if runtime_state.mode != runtime_state.TRANSCRIBING:
+
+        runtime_state.set_transcribing()
 
     completed = False
 

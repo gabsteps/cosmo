@@ -1,3 +1,5 @@
+import asyncio
+
 from cosmo.core.logger.logger_manager import (
     logger
 )
@@ -50,11 +52,23 @@ class VisionManager:
         self
     ) -> bool:
 
+        if not self.camera_manager.enabled:
+
+            # Desligada de propósito: não é erro nem evento vision_error.
+            logger.info(
+                "Visão desligada por configuração (vision.enabled=false)"
+            )
+
+            return False
+
         logger.info(
             "Iniciando VisionManager"
         )
 
-        started = self.camera_manager.start()
+        # Abrir a câmera faz retries com sleep e warmup: fora do event loop.
+        started = await asyncio.to_thread(
+            self.camera_manager.start
+        )
 
         if started:
 
@@ -94,7 +108,12 @@ class VisionManager:
             "Parando VisionManager"
         )
 
-        self.camera_manager.stop()
+        # stop() espera (lock) uma captura em andamento terminar antes de
+        # liberar a câmera; em thread para não travar o event loop. Se a
+        # task for cancelada aqui, a thread ainda conclui o release.
+        await asyncio.to_thread(
+            self.camera_manager.stop
+        )
 
         await async_event_bus.emit(
             VISION_STOPPED,
@@ -116,7 +135,13 @@ class VisionManager:
         self
     ) -> str | None:
 
-        snapshot_path = self.camera_manager.save_snapshot()
+        # Leitura da câmera, análise de qualidade e Haar (~0,7 s) rodam numa
+        # thread; o CameraManager serializa tudo com um lock, então não há
+        # uso concorrente do classificador. Se a task for cancelada durante
+        # o await, a thread termina o ciclo atual e libera o lock.
+        snapshot_path = await asyncio.to_thread(
+            self.camera_manager.save_snapshot
+        )
 
         if snapshot_path:
 
@@ -126,6 +151,11 @@ class VisionManager:
                     "snapshot_path": snapshot_path,
                     "brightness": self.camera_manager.last_brightness,
                     "image_quality": self.camera_manager.image_quality,
+                    "camera_state": self.camera_manager.camera_state,
+                    "dark": (
+                        snapshot_path
+                        == self.camera_manager.dark_snapshot_path
+                    ),
                 },
                 priority=async_event_bus.PRIORITY_BACKGROUND
             )
@@ -135,7 +165,8 @@ class VisionManager:
             await async_event_bus.emit(
                 VISION_ERROR,
                 {
-                    "error": self.camera_manager.last_error
+                    "error": self.camera_manager.last_error,
+                    "camera_state": self.camera_manager.camera_state,
                 },
                 priority=async_event_bus.PRIORITY_BACKGROUND
             )

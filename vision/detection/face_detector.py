@@ -1,4 +1,5 @@
 from pathlib import Path
+import threading
 
 import cv2
 
@@ -10,12 +11,30 @@ from cosmo.core.logger.logger_manager import (
     logger
 )
 
+from cosmo.vision.analysis.vision_analyzer import (
+    _read_blur_threshold
+)
+
+# Piso histórico de nitidez para rodar o Haar. Se vision.blur_threshold for
+# configurado abaixo dele, o piso acompanha o limiar para não bloquear
+# frames que o analisador já aceitou.
+DETECTION_MIN_BLUR_SCORE = 45.0
+
 
 class FaceDetector:
 
     def __init__(
         self
     ):
+
+        # cv2.CascadeClassifier não é seguro para uso concorrente; a
+        # detecção roda em thread (asyncio.to_thread), então serializamos.
+        self._lock = threading.Lock()
+
+        self.min_blur_score = min(
+            DETECTION_MIN_BLUR_SCORE,
+            _read_blur_threshold()
+        )
 
         self.enabled = (
             config.get(
@@ -242,6 +261,19 @@ class FaceDetector:
         image_metrics: dict | None = None
     ) -> dict:
 
+        with self._lock:
+
+            return self._detect_locked(
+                frame,
+                image_metrics=image_metrics
+            )
+
+    def _detect_locked(
+        self,
+        frame,
+        image_metrics: dict | None = None
+    ) -> dict:
+
         if not self.enabled:
 
             return self._empty_result(
@@ -452,7 +484,7 @@ class FaceDetector:
                 "too_dark"
             )
 
-        if blur_score < 45:
+        if blur_score < self.min_blur_score:
 
             return (
                 False,

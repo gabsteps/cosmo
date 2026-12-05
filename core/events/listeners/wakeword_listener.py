@@ -110,8 +110,9 @@ async def _handle_wakeword_flow(
 
             return
 
-        # O STT (stt_listener) também marca transcribing; só não
-        # sobrescreve um modo que já avançou (ex.: thinking).
+        # Uma única transição listening -> transcribing: o
+        # stt_listener só marca se este ainda não marcou (e vice-
+        # versa); não sobrescreve um modo que já avançou.
         if runtime_state.mode == runtime_state.LISTENING:
 
             runtime_state.set_transcribing()

@@ -325,6 +325,32 @@ def _decode_event_payload(
 
         return payload
 
+@app.get("/api/vision/status")
+async def api_vision_status():
+
+    # Snapshot cru da visão, incluindo camera_state (ok|black|dark|error|
+    # unknown), frames pretos seguidos e reaberturas da câmera.
+    try:
+
+        return JSONResponse(
+            jsonable_encoder(
+                vision_manager.snapshot()
+            )
+        )
+
+    except Exception as error:
+
+        return JSONResponse(
+            {
+                "enabled": None,
+                "camera_active": False,
+                "camera_available": False,
+                "camera_state": "error",
+                "last_error": f"vision_status_error: {error}",
+            }
+        )
+
+
 @app.get("/api/vision/snapshot")
 async def api_vision_snapshot():
 

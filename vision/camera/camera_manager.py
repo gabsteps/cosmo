@@ -1,4 +1,6 @@
 from datetime import datetime, timezone
+from pathlib import Path
+import threading
 import time
 
 import cv2
@@ -22,6 +24,36 @@ from cosmo.vision.analysis.vision_analyzer import (
 from cosmo.vision.detection.face_detector import (
     face_detector
 )
+
+
+# Frame "totalmente preto": sem nenhuma variação e média praticamente zero.
+# Em produção esses frames vêm com brightness=0,00 e contrast=0,00 exatos
+# (lente/obturador coberto ou sensor travado).
+BLACK_FRAME_MAX_MEAN = 1.0
+BLACK_FRAME_MAX_STD = 0.5
+
+# Qualidades que não devem sobrescrever o snapshot útil (latest.jpg).
+DARK_SNAPSHOT_QUALITIES = {
+    "unusable_dark",
+}
+
+# Qualidades que marcam camera_state="dark" (câmera ok, cena escura).
+DARK_STATE_QUALITIES = {
+    "unusable_dark",
+    "dark",
+}
+
+# Com a lente coberta a reabertura repete a cada cooldown: só a primeira de
+# cada sequência preta sai em WARNING; as demais em DEBUG, com um INFO de
+# resumo neste intervalo (s).
+BLACK_SUMMARY_INTERVAL = 600.0
+
+CAMERA_STATE_UNKNOWN = "unknown"
+CAMERA_STATE_OK = "ok"
+CAMERA_STATE_BLACK = "black"
+CAMERA_STATE_DARK = "dark"
+CAMERA_STATE_ERROR = "error"
+
 
 class CameraManager:
 
@@ -105,6 +137,27 @@ class CameraManager:
                 "camera_buffer_size"
             )
             or 1
+        )
+
+        self.black_frame_limit = config.get(
+            "vision",
+            "black_frame_limit",
+            default=3
+        )
+
+        self.black_frame_reopen_cooldown = config.get(
+            "vision",
+            "black_frame_reopen_cooldown",
+            default=60.0
+        )
+
+        # Backoff exponencial da reabertura por frames pretos (quarto no
+        # breu pode dar média 0/desvio 0 a noite toda): 60 -> 120 -> 240 ...
+        # até este teto; volta ao valor base quando a imagem normaliza.
+        self.black_frame_reopen_max_cooldown = config.get(
+            "vision",
+            "black_frame_reopen_max_cooldown",
+            default=900.0
         )
         
         
@@ -219,6 +272,85 @@ class CameraManager:
                 "Configuração inválida: vision.camera_buffer_size deve ser inteiro > 0"
             )
 
+        if (
+            not isinstance(
+                self.black_frame_limit,
+                int
+            )
+            or isinstance(
+                self.black_frame_limit,
+                bool
+            )
+            or self.black_frame_limit <= 0
+        ):
+
+            raise RuntimeError(
+                "Configuração inválida: vision.black_frame_limit deve ser inteiro > 0"
+            )
+
+        if (
+            not isinstance(
+                self.black_frame_reopen_cooldown,
+                int | float
+            )
+            or self.black_frame_reopen_cooldown < 0
+        ):
+
+            raise RuntimeError(
+                "Configuração inválida: vision.black_frame_reopen_cooldown deve ser número >= 0"
+            )
+
+        if (
+            not isinstance(
+                self.black_frame_reopen_max_cooldown,
+                int | float
+            )
+            or self.black_frame_reopen_max_cooldown
+            < self.black_frame_reopen_cooldown
+        ):
+
+            raise RuntimeError(
+                "Configuração inválida: vision.black_frame_reopen_max_cooldown "
+                "deve ser número >= vision.black_frame_reopen_cooldown"
+            )
+
+        snapshot_file = Path(
+            self.snapshot_path
+        )
+
+        self.dark_snapshot_path = str(
+            snapshot_file.with_name(
+                f"{snapshot_file.stem}_dark{snapshot_file.suffix or '.jpg'}"
+            )
+        )
+
+        # Serializa câmera, analisador e classificador: a captura roda em
+        # thread (asyncio.to_thread) e stop() pode vir do event loop.
+        self._lock = threading.RLock()
+
+        # Relógio monotônico injetável (testes do backoff de reabertura).
+        self._monotonic = time.monotonic
+
+        self.camera_state = CAMERA_STATE_UNKNOWN
+        self.consecutive_black_frames = 0
+        self.camera_reopen_count = 0
+        self.last_camera_reopen_at = None
+        self._last_reopen_monotonic = None
+        self._reopen_delay = float(
+            self.black_frame_reopen_cooldown
+        )
+
+        # Disponibilidade lida pelo event loop (status/API) sem tocar no
+        # objeto cv2: atualizada só sob self._lock (start/release/leitura).
+        self._available = False
+
+        # Estado da sequência preta atual (zerado quando a imagem volta).
+        self.black_summary_interval = BLACK_SUMMARY_INTERVAL
+        self._black_warned = False
+        self._black_sequence_reopens = 0
+        self._black_sequence_started = None
+        self._last_black_summary = None
+
         self.capture = None
         self.active = False
         self.last_error = None
@@ -251,12 +383,29 @@ class CameraManager:
             f"camera_open_retry_delay={self.camera_open_retry_delay}, "
             f"frame_flush_reads={self.frame_flush_reads}, "
             f"frame_flush_delay={self.frame_flush_delay}, "
-            f"camera_buffer_size={self.camera_buffer_size}"
+            f"camera_buffer_size={self.camera_buffer_size}, "
+            f"blur_threshold={vision_analyzer.blur_threshold}, "
+            f"black_frame_limit={self.black_frame_limit}, "
+            f"black_frame_reopen_cooldown={self.black_frame_reopen_cooldown}, "
+            f"black_frame_reopen_max_cooldown={self.black_frame_reopen_max_cooldown}"
         )
 
     def start(
         self
     ) -> bool:
+
+        with self._lock:
+
+            return self._start_locked()
+
+    def _start_locked(
+        self,
+        quiet: bool = False
+    ) -> bool:
+
+        # quiet=True (reabertura por frames pretos): logs de rotina em DEBUG.
+        log_info = logger.debug if quiet else logger.info
+        log_warning = logger.debug if quiet else logger.warning
 
         if not self.enabled:
 
@@ -272,7 +421,7 @@ class CameraManager:
             and self.capture.isOpened()
         ):
 
-            logger.info(
+            log_info(
                 "CameraManager já está ativo"
             )
 
@@ -280,7 +429,7 @@ class CameraManager:
 
         try:
 
-            logger.info(
+            log_info(
                 f"Iniciando câmera index={self.camera_index}"
             )
 
@@ -291,7 +440,7 @@ class CameraManager:
                 self.camera_open_retries + 1
             ):
 
-                logger.info(
+                log_info(
                     f"Tentando abrir câmera index={self.camera_index} "
                     f"(tentativa {attempt}/{self.camera_open_retries})"
                 )
@@ -319,12 +468,14 @@ class CameraManager:
                     f"após {self.camera_open_retries} tentativas"
                 )
 
-                logger.warning(
+                log_warning(
                     self.last_error
                 )
 
                 self.capture = None
                 self.active = False
+                self._available = False
+                self.camera_state = CAMERA_STATE_ERROR
 
                 return False
 
@@ -346,12 +497,13 @@ class CameraManager:
             self._warmup_camera()
 
             self.active = True
+            self._available = True
             self.last_error = None
             self.started_at = datetime.now(
                 timezone.utc
             ).isoformat()
 
-            logger.info(
+            log_info(
                 "CameraManager online"
             )
 
@@ -364,6 +516,8 @@ class CameraManager:
             )
 
             self.active = False
+            self._available = False
+            self.camera_state = CAMERA_STATE_ERROR
 
             if self.capture:
 
@@ -389,6 +543,18 @@ class CameraManager:
         self
     ) -> None:
 
+        with self._lock:
+
+            self._release_capture()
+
+            logger.info(
+                "CameraManager parado"
+            )
+
+    def _release_capture(
+        self
+    ) -> None:
+
         if self.capture:
 
             try:
@@ -403,12 +569,17 @@ class CameraManager:
 
         self.capture = None
         self.active = False
-
-        logger.info(
-            "CameraManager parado"
-        )
+        self._available = False
 
     def capture_frame(
+        self
+    ):
+
+        with self._lock:
+
+            return self._capture_frame_locked()
+
+    def _capture_frame_locked(
         self
     ):
 
@@ -422,7 +593,7 @@ class CameraManager:
 
         if not self.active or not self.capture:
 
-            started = self.start()
+            started = self._start_locked()
 
             if not started:
 
@@ -432,7 +603,7 @@ class CameraManager:
 
             ok, frame = self._read_fresh_frame()
 
-            logger.info(
+            logger.debug(
                 f"Frame fresco lido após flush_reads={self.frame_flush_reads}"
             )
 
@@ -442,11 +613,16 @@ class CameraManager:
                     "Falha ao capturar frame da câmera"
                 )
 
+                self.camera_state = CAMERA_STATE_ERROR
+                self._available = False
+
                 logger.warning(
                     self.last_error
                 )
 
                 return None
+
+            self._available = True
 
             if self.grayscale:
 
@@ -485,7 +661,7 @@ class CameraManager:
                 f"blur_score={analysis.get('blur_score', 0.0):.2f}, "
                 f"backlit_score={analysis.get('backlit_score', 0.0):.2f}, "
                 f"quality={self.image_quality}, "
-                f"face_ready={analysis.get('face_ready', False)}"
+                f"face_ready={analysis.get('face_ready', False)}, "
                 f"face_count={self.face_detection.get('face_count', 0)}"
             )
 
@@ -495,6 +671,10 @@ class CameraManager:
 
             self.last_error = None
 
+            self._update_camera_state(
+                analysis
+            )
+
             return frame
 
         except Exception as error:
@@ -502,6 +682,8 @@ class CameraManager:
             self.last_error = str(
                 error
             )
+
+            self.camera_state = CAMERA_STATE_ERROR
 
             logger.exception(
                 f"Erro ao capturar frame: {error}"
@@ -513,25 +695,247 @@ class CameraManager:
         self
     ) -> str | None:
 
-        frame = self.capture_frame()
+        """
+        Captura, analisa, detecta e grava o snapshot. Bloqueante: chame via
+        asyncio.to_thread a partir do event loop.
 
-        if frame is None:
+        Frames pretos/unusable_dark vão para latest_dark.jpg (caminho
+        retornado) e não sobrescrevem latest.jpg (o último frame útil,
+        servido na WebUI).
+        """
 
-            return None
+        with self._lock:
 
-        return frame_store.save_snapshot(
-            self.snapshot_path
+            frame = self._capture_frame_locked()
+
+            if frame is None:
+
+                return None
+
+            if self.is_dark_frame():
+
+                dark_path = frame_store.save_snapshot(
+                    self.dark_snapshot_path,
+                    dark=True
+                )
+
+                logger.debug(
+                    f"Frame escuro (quality={self.image_quality}, "
+                    f"camera_state={self.camera_state}) salvo em "
+                    f"{self.dark_snapshot_path}; latest.jpg preservado"
+                )
+
+                return dark_path
+
+            return frame_store.save_snapshot(
+                self.snapshot_path
+            )
+
+    def is_dark_frame(
+        self
+    ) -> bool:
+
+        return (
+            self.image_quality in DARK_SNAPSHOT_QUALITIES
+            or self.consecutive_black_frames > 0
+        )
+
+    @staticmethod
+    def is_black_frame(
+        analysis: dict
+    ) -> bool:
+
+        mean = analysis.get(
+            "brightness_mean"
+        )
+
+        std = analysis.get(
+            "brightness_std"
+        )
+
+        if mean is None or std is None:
+
+            return False
+
+        return (
+            float(mean) <= BLACK_FRAME_MAX_MEAN
+            and float(std) <= BLACK_FRAME_MAX_STD
+        )
+
+    def _update_camera_state(
+        self,
+        analysis: dict
+    ) -> None:
+
+        if self.is_black_frame(
+            analysis
+        ):
+
+            self.consecutive_black_frames += 1
+
+            if self.consecutive_black_frames < self.black_frame_limit:
+
+                return
+
+            if not self._black_warned:
+
+                self._black_warned = True
+                self._black_sequence_started = self._monotonic()
+                self._last_black_summary = self._black_sequence_started
+
+                logger.warning(
+                    f"Vision: {self.consecutive_black_frames} frames "
+                    f"totalmente pretos seguidos (brightness≈0, contrast≈0): "
+                    f"lente/obturador coberto ou falha do sensor"
+                )
+
+            self.camera_state = CAMERA_STATE_BLACK
+
+            self._maybe_log_black_summary(
+                self._monotonic()
+            )
+
+            self._maybe_reopen_camera()
+
+            return
+
+        if self.consecutive_black_frames >= self.black_frame_limit:
+
+            logger.info(
+                f"Vision: câmera voltou a entregar imagem após "
+                f"{self.consecutive_black_frames} frames pretos e "
+                f"{self._black_sequence_reopens} reaberturas "
+                f"(quality={self.image_quality})"
+            )
+
+        self.consecutive_black_frames = 0
+        self._black_warned = False
+        self._black_sequence_reopens = 0
+        self._black_sequence_started = None
+        self._last_black_summary = None
+        self._reopen_delay = float(
+            self.black_frame_reopen_cooldown
+        )
+
+        if self.image_quality in DARK_STATE_QUALITIES:
+
+            self.camera_state = CAMERA_STATE_DARK
+
+        else:
+
+            self.camera_state = CAMERA_STATE_OK
+
+    def _maybe_reopen_camera(
+        self
+    ) -> bool:
+
+        now = self._monotonic()
+
+        if (
+            self._last_reopen_monotonic is not None
+            and now - self._last_reopen_monotonic
+            < self._reopen_delay
+        ):
+
+            remaining = self._reopen_delay - (
+                now - self._last_reopen_monotonic
+            )
+
+            logger.debug(
+                f"Vision: reabertura da câmera adiada pelo backoff "
+                f"(faltam {remaining:.0f}s)"
+            )
+
+            return False
+
+        if self._black_sequence_reopens > 0:
+
+            # A partir da 2ª reabertura da sequência, dobra a espera.
+            self._reopen_delay = min(
+                self._reopen_delay * 2,
+                float(
+                    self.black_frame_reopen_max_cooldown
+                )
+            )
+
+        self._last_reopen_monotonic = now
+        self.camera_reopen_count += 1
+        self._black_sequence_reopens += 1
+        self.last_camera_reopen_at = datetime.now(
+            timezone.utc
+        ).isoformat()
+
+        first_in_sequence = self._black_sequence_reopens == 1
+
+        # WARNING só na primeira reabertura da sequência; as seguintes em
+        # DEBUG, para não poluir o log com a lente coberta por horas.
+        log_reopen = logger.warning if first_in_sequence else logger.debug
+
+        log_reopen(
+            f"Vision: reabrindo câmera index={self.camera_index} por frames "
+            f"pretos (reabertura #{self._black_sequence_reopens} desta "
+            f"sequência, próxima no mínimo em "
+            f"{self._reopen_delay:.0f}s)"
+        )
+
+        self._release_capture()
+
+        reopened = self._start_locked(
+            quiet=True
+        )
+
+        if not reopened:
+
+            log_reopen(
+                f"Vision: falha ao reabrir câmera após frames pretos: "
+                f"{self.last_error}"
+            )
+
+            # _start_locked já marcou camera_state=error; o próximo ciclo
+            # tenta abrir de novo pelo caminho normal de capture_frame.
+            return False
+
+        # Câmera reaberta; o estado continua "black" até chegar um frame
+        # normal (o contador de pretos não é zerado aqui).
+        self.camera_state = CAMERA_STATE_BLACK
+
+        return True
+
+    def _maybe_log_black_summary(
+        self,
+        now: float
+    ) -> None:
+
+        if (
+            self._last_black_summary is None
+            or now - self._last_black_summary < self.black_summary_interval
+        ):
+
+            return
+
+        self._last_black_summary = now
+
+        elapsed = now - (
+            self._black_sequence_started
+            if self._black_sequence_started is not None
+            else now
+        )
+
+        logger.info(
+            f"Vision: câmera ainda preta há {elapsed / 60:.0f} min, "
+            f"{self._black_sequence_reopens} reaberturas "
+            f"(lente/obturador coberto?)"
         )
 
     def is_available(
         self
     ) -> bool:
 
+        # Só atributos Python: pode ser chamado do event loop enquanto a
+        # thread de captura reabre/libera a câmera.
         return (
             self.enabled
-            and self.active
-            and self.capture is not None
-            and self.capture.isOpened()
+            and self._available
         )
 
     def snapshot(
@@ -550,6 +954,13 @@ class CameraManager:
             "grayscale": self.grayscale,
             "started_at": self.started_at,
             "last_error": self.last_error,
+            "camera_state": self.camera_state,
+            "consecutive_black_frames": self.consecutive_black_frames,
+            "black_frame_limit": self.black_frame_limit,
+            "camera_reopen_count": self.camera_reopen_count,
+            "camera_reopen_backoff": self._reopen_delay,
+            "last_camera_reopen_at": self.last_camera_reopen_at,
+            "blur_threshold": vision_analyzer.blur_threshold,
             "last_brightness": self.last_brightness,
             "image_quality": self.image_quality,
             "image_metrics": self.image_metrics,
@@ -559,6 +970,15 @@ class CameraManager:
             ),
             "last_snapshot_path": frame_snapshot.get(
                 "last_snapshot_path"
+            ),
+            "last_snapshot_at": frame_snapshot.get(
+                "last_snapshot_at"
+            ),
+            "last_dark_snapshot_path": frame_snapshot.get(
+                "last_dark_snapshot_path"
+            ),
+            "last_dark_snapshot_at": frame_snapshot.get(
+                "last_dark_snapshot_at"
             ),
             "has_frame": frame_snapshot.get(
                 "has_frame"
