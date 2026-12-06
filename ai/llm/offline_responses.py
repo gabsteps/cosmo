@@ -42,12 +42,12 @@ TEMPLATES = {
     INTENT_NOT_UNDERSTOOD: [
         "Hã? Não entendi direito. Fala de novo?",
         "Opa, me perdi. Pode repetir?",
-        "Hmm, acho que não peguei essa. Fala de outro jeito?",
+        "Hum, acho que não peguei essa. Fala de outro jeito?",
         "Desculpa, me distraí! O que você disse?",
         "Não entendi nadinha. Repete pra mim?",
     ],
     INTENT_SLOW: [
-        "Hmm, minha cabeça tá meio devagar agora. Pergunta de novo daqui a pouquinho?",
+        "Hum, minha cabeça tá meio devagar agora. Pergunta de novo daqui a pouquinho?",
         "Ih, deu um branco total! Me dá um tempinho que já já eu lembro.",
         "Acho que a internet aqui tá ruim, não consegui descobrir isso agora. Tenta de novo daqui a pouco?",
         "Nossa, tô com a cabeça nas nuvens agora. Pode perguntar de novo mais tarde?",

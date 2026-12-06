@@ -72,7 +72,7 @@ behaviors:
     templates:
       - "Ué... quem tá aí?"
       - "Vi alguma coisa mexendo. Tem alguém aí?"
-      - "Hmm, quem passou ali?"
+      - "Hum, quem passou ali?"
 
   - id: tedio
     trigger: tick
@@ -86,7 +86,7 @@ behaviors:
       drives_min: {boredom: 60}
     templates:
       - "Aaaai... tá tão quietinho aqui."
-      - "Hmmm... ninguém vai conversar comigo, não?"
+      - "Hum... ninguém vai conversar comigo, não?"
       - "Uaaah... que tédio. Me conta alguma coisa?"
 
   - id: pensamento_curioso

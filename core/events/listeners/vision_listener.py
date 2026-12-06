@@ -60,8 +60,8 @@ async def on_person_left(data):
     data = data or {}
 
     logger.info(
-        f"Presença: pessoa saiu (ficou {data.get('duration_s')}s, "
-        f"{data.get('reason')})"
+        f"Presença: pessoa saiu (ficou {_seconds(data.get('duration_s'))}, "
+        f"{data.get('reason') or '?'})"
     )
 
 
@@ -104,13 +104,24 @@ async_event_bus.subscribe(
 )
 
 
+def _seconds(value) -> str:
+
+    """12.3 -> "12s"; None/inválido -> "?" (nada de "Nones" no log)."""
+
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return f"{value:.0f}s"
+
+    return "?"
+
+
 async def on_presence_restored(data):
 
     data = data or {}
 
     logger.info(
-        f"Presença: câmera voltou a enxergar (estado {data.get('state')}, "
-        f"desconhecido por {data.get('unknown_s')}s)"
+        f"Presença: câmera voltou a enxergar (estado "
+        f"{data.get('state') or '?'}, desconhecido por "
+        f"{_seconds(data.get('unknown_s'))})"
     )
 
 

@@ -17,7 +17,7 @@ class FallbackMessages:
     )
 
     LLM_ERROR = (
-        "Hmm, minha cabeça tá meio devagar agora. Pode perguntar de novo daqui a pouco?"
+        "Hum, minha cabeça tá meio devagar agora. Pode perguntar de novo daqui a pouco?"
     )
 
     TTS_ERROR = (

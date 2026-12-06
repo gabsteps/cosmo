@@ -288,7 +288,7 @@ class LocalCommandHandler:
 
         if not memories:
             return (
-                "Hmm, ainda não sei quase nada de você! "
+                "Hum, ainda não sei quase nada de você! "
                 "Me conta alguma coisa?"
             )
 
@@ -306,7 +306,7 @@ class LocalCommandHandler:
 
         if not contents:
             return (
-                "Hmm, ainda não sei quase nada de você! "
+                "Hum, ainda não sei quase nada de você! "
                 "Me conta alguma coisa?"
             )
 

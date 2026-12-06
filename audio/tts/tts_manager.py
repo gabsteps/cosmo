@@ -4,6 +4,16 @@ from cosmo.audio.tts.providers.tts_provider_factory import (
     tts_provider_factory
 )
 
+from cosmo.audio.tts.speech_normalizer import (
+    normalize_speech
+)
+
+
+async def _normalized(parts):
+
+    async for sentence in parts:
+        yield normalize_speech(sentence)
+
 
 class TTSManager:
 
@@ -18,8 +28,9 @@ class TTSManager:
         text: str
     ) -> None:
 
+        # Todo texto passa aqui antes do Piper (ex.: "Hmm" -> "Hum").
         await self.provider.speak(
-            text
+            normalize_speech(text)
         )
 
     async def speak_parts(
@@ -28,6 +39,8 @@ class TTSManager:
     ) -> None:
 
         """Fala frases que chegam aos poucos (async iterator)."""
+
+        parts = _normalized(parts)
 
         speak_parts = getattr(
             self.provider,

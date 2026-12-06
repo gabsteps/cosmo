@@ -18,3 +18,5 @@ __pycache__/
 
 # Logs locais de execução.
 data/logs/
+data/state/drives.json
+data/state/drives.json.tmp
