@@ -1,368 +1,443 @@
 {% extends "base.html" %}
 
-{% block page_title %}Dashboard{% endblock %}
-{% block page_subtitle %}Runtime, system and persistence overview{% endblock %}
+{% block page_title %}Painel{% endblock %}
+{% block page_subtitle %}Como o Cosmo está agora: estado, vontades, personalidade, visão e sistema{% endblock %}
 
 {% block content %}
-<section class="dashboard-grid">
-    <div class="card">
-        <h2>Runtime</h2>
+<div class="dash">
 
-        <div
-            id="runtime-mode"
-            class="runtime-mode mode-idle"
-        >
-            loading...
-        </div>
+    <!-- 1. Estado e rosto -->
+    <section class="dash-group" aria-labelledby="group-state">
+        <header class="group-head">
+            <h2 id="group-state">Estado e rosto</h2>
+            <p>O modo atual é o que o rosto mostra.</p>
+        </header>
 
-        <div class="stats-list">
-            <div class="stat-row">
-                <div class="stat-label">Previous mode</div>
-                <div id="previous-mode" class="stat-value">-</div>
-            </div>
+        <div class="dash-grid dash-grid-wide-first">
+            <article class="card">
+                <div class="card-head">
+                    <h3>Agora</h3>
+                    <span class="card-hint">uptime <strong id="system-uptime" class="num">00:00:00</strong></span>
+                </div>
 
-            <div class="stat-row">
-                <div class="stat-label">System uptime</div>
-                <div id="system-uptime" class="stat-value">00:00:00</div>
-            </div>
+                <div class="mode-row">
+                    <div
+                        id="runtime-mode"
+                        class="runtime-mode mode-idle"
+                    >
+                        carregando...
+                    </div>
 
-            <div class="stat-row">
-                <div class="stat-label">TTS active</div>
-                <div id="tts-active" class="stat-value">false</div>
-            </div>
+                    <div class="mode-prev">
+                        antes: <span id="previous-mode">-</span>
+                    </div>
+                </div>
 
-            <div class="stat-row">
-                <div class="stat-label">LLM active</div>
-                <div id="llm-active" class="stat-value">false</div>
-            </div>
+                <div class="flags">
+                    <div class="flag">
+                        <span class="flag-name">Fala (TTS)</span>
+                        <span id="tts-active" class="flag-value">-</span>
+                    </div>
 
-            <div class="stat-row">
-                <div class="stat-label">Capture active</div>
-                <div id="capture-active" class="stat-value">false</div>
-            </div>
-        </div>
+                    <div class="flag">
+                        <span class="flag-name">LLM</span>
+                        <span id="llm-active" class="flag-value">-</span>
+                    </div>
 
-        <div class="heartbeat-wrap">
-            <div
-                id="heartbeat-heart"
-                class="heartbeat-heart dead"
+                    <div class="flag">
+                        <span class="flag-name">Captura</span>
+                        <span id="capture-active" class="flag-value">-</span>
+                    </div>
+                </div>
+
+                <div class="heartbeat-wrap">
+                    <div
+                        id="heartbeat-heart"
+                        class="heartbeat-heart dead"
+                        aria-hidden="true"
+                    >
+                        ❤
+                    </div>
+
+                    <div class="heartbeat-text">
+                        <div class="heartbeat-main">Batimento</div>
+
+                        <div
+                            id="heartbeat-sub"
+                            class="heartbeat-sub"
+                        >
+                            Esperando o primeiro batimento...
+                        </div>
+                    </div>
+                </div>
+            </article>
+
+            <article
+                id="alerts-card"
+                class="card"
             >
-                ❤
-            </div>
-
-            <div class="heartbeat-text">
-                <div class="heartbeat-main">
-                    Heartbeat Status
+                <div class="card-head">
+                    <h3>Alertas</h3>
+                    <span id="alerts-count" class="count-badge">0</span>
                 </div>
 
                 <div
-                    id="heartbeat-sub"
-                    class="heartbeat-sub"
+                    id="alerts-list"
+                    class="alert-list"
                 >
-                    Waiting for heartbeat...
+                    <div class="alert-item alert-ok">
+                        Nenhum alerta.
+                    </div>
                 </div>
-            </div>
+            </article>
         </div>
-    </div>
+    </section>
 
-    <div class="card">
-        <h2>Event Bus</h2>
+    <!-- 2. Drives e comportamento -->
+    <section class="dash-group" aria-labelledby="group-behavior">
+        <header class="group-head">
+            <h2 id="group-behavior">Drives e comportamento</h2>
+            <p>Vontades internas (0 a 100) e as iniciativas que elas puxam.</p>
+        </header>
 
-        <div class="stats-list">
-            <div class="stat-row">
-                <div class="stat-label">Queue size</div>
-                <div id="queue-size" class="stat-value">0</div>
-            </div>
-
-            <div class="stat-row">
-                <div class="stat-label">Events received</div>
-                <div id="events-received" class="stat-value">0</div>
-            </div>
-
-            <div class="stat-row">
-                <div class="stat-label">Events completed</div>
-                <div id="events-completed" class="stat-value">0</div>
-            </div>
-
-            <div class="stat-row">
-                <div class="stat-label">No listeners</div>
-                <div id="events-no-listeners" class="stat-value">0</div>
-            </div>
-
-            <div class="stat-row">
-                <div class="stat-label">Events failed</div>
-                <div id="events-failed" class="stat-value">0</div>
-            </div>
-
-            <div class="stat-row">
-                <div class="stat-label">Listener timeouts</div>
-                <div id="listener-timeouts" class="stat-value">0</div>
-            </div>
-
-            <div class="stat-row">
-                <div class="stat-label">Listener errors</div>
-                <div id="listener-errors" class="stat-value">0</div>
-            </div>
-
-            <div class="stat-row">
-                <div class="stat-label">Heartbeat count</div>
-                <div id="heartbeat-count" class="stat-value">0</div>
-            </div>
-
-            <div class="stat-row">
-                <div class="stat-label">Status</div>
-                <div id="heartbeat-alive" class="stat-value">unknown</div>
-            </div>
-        </div>
-    </div>
-
-    <div class="card">
-        <h2>System Performance</h2>
-
-        <div class="stats-list">
-            <div class="stat-row">
-                <div class="stat-label">CPU</div>
-                <div id="system-cpu" class="stat-value">0%</div>
-            </div>
-
-            <div class="stat-row">
-                <div class="stat-label">RAM</div>
-                <div id="system-ram" class="stat-value">0%</div>
-            </div>
-
-            <div class="stat-row">
-                <div class="stat-label">Disk</div>
-                <div id="system-disk" class="stat-value">0%</div>
-            </div>
-
-            <div class="stat-row">
-                <div class="stat-label">Temperature</div>
-                <div id="system-temperature" class="stat-value">-</div>
-            </div>
-
-            <div class="stat-row">
-                <div class="stat-label">Download</div>
-                <div id="system-download" class="stat-value">0 B/s</div>
-            </div>
-
-            <div class="stat-row">
-                <div class="stat-label">Upload</div>
-                <div id="system-upload" class="stat-value">0 B/s</div>
-            </div>
-        </div>
-    </div>
-
-    <div class="card">
-        <h2>Cosmo Process</h2>
-
-        <div class="stats-list">
-            <div class="stat-row">
-                <div class="stat-label">PID</div>
-                <div id="process-pid" class="stat-value">-</div>
-            </div>
-
-            <div class="stat-row">
-                <div class="stat-label">Status</div>
-                <div id="process-status" class="stat-value">-</div>
-            </div>
-
-            <div class="stat-row">
-                <div class="stat-label">CPU</div>
-                <div id="process-cpu" class="stat-value">0%</div>
-            </div>
-
-            <div class="stat-row">
-                <div class="stat-label">RAM RSS</div>
-                <div id="process-memory-rss" class="stat-value">0 MB</div>
-            </div>
-
-            <div class="stat-row">
-                <div class="stat-label">RAM percent</div>
-                <div id="process-memory-percent" class="stat-value">0%</div>
-            </div>
-
-            <div class="stat-row">
-                <div class="stat-label">Threads</div>
-                <div id="process-threads" class="stat-value">0</div>
-            </div>
-
-            <div class="stat-row">
-                <div class="stat-label">Open files</div>
-                <div id="process-open-files" class="stat-value">0</div>
-            </div>
-        </div>
-    </div>
-
-    <div class="card">
-        <h2>Vision</h2>
-
-        <div class="vision-mini">
-            <div class="vision-status-pill">
-                <span id="vision-camera-status">inactive</span>
-            </div>
-
-            <div class="vision-mini-grid">
-                <div>
-                    <div class="mini-label">Quality</div>
-                    <div id="vision-quality" class="mini-value">unknown</div>
+        <div class="dash-grid">
+            <article class="card">
+                <div class="card-head">
+                    <h3>Drives</h3>
                 </div>
 
-                <div>
-                    <div class="mini-label">Brightness</div>
-                    <div id="vision-brightness" class="mini-value">-</div>
+                <div class="meters">
+                    <div class="meter-row">
+                        <span class="meter-label">Energia</span>
+                        <span id="behavior-energy" class="meter-value">-</span>
+                        <div class="meter"><span id="behavior-energy-bar" class="drive-energy"></span></div>
+                    </div>
+
+                    <div class="meter-row">
+                        <span class="meter-label">Tédio</span>
+                        <span id="behavior-boredom" class="meter-value">-</span>
+                        <div class="meter"><span id="behavior-boredom-bar" class="drive-boredom"></span></div>
+                    </div>
+
+                    <div class="meter-row">
+                        <span class="meter-label">Curiosidade</span>
+                        <span id="behavior-curiosity" class="meter-value">-</span>
+                        <div class="meter"><span id="behavior-curiosity-bar" class="drive-curiosity"></span></div>
+                    </div>
+
+                    <div class="meter-row">
+                        <span class="meter-label">Sociabilidade</span>
+                        <span id="behavior-sociability" class="meter-value">-</span>
+                        <div class="meter"><span id="behavior-sociability-bar" class="drive-sociability"></span></div>
+                    </div>
+                </div>
+            </article>
+
+            <article class="card">
+                <div class="card-head">
+                    <h3>Iniciativas</h3>
                 </div>
 
-                <div>
-                    <div class="mini-label">Resolution</div>
-                    <div id="vision-resolution" class="mini-value">-</div>
+                <div class="tiles tiles-2">
+                    <div class="tile tile-wide">
+                        <div class="tile-label">Estado</div>
+                        <div id="behavior-state" class="tile-value tile-text">-</div>
+                    </div>
+
+                    <div class="tile">
+                        <div class="tile-label">Ânimo</div>
+                        <div id="behavior-mood" class="tile-value tile-text">-</div>
+                    </div>
+
+                    <div class="tile">
+                        <div class="tile-label">Falas na última hora</div>
+                        <div id="behavior-spoken" class="tile-value">0</div>
+                    </div>
+
+                    <div class="tile tile-wide">
+                        <div class="tile-label">Última iniciativa</div>
+                        <div id="behavior-last" class="tile-value tile-text">-</div>
+                    </div>
                 </div>
-            </div>
-
-            <a
-                href="/vision"
-                class="card-link"
-            >
-                Open Vision
-            </a>
+            </article>
         </div>
+    </section>
 
-        <div id="vision-error" class="compact-status">
-            No vision errors.
+    <!-- 3. Personalidade -->
+    <section class="dash-group" aria-labelledby="group-personality">
+        <header class="group-head">
+            <h2 id="group-personality">Personalidade</h2>
+            <p>Traços atuais (0 a 100); a marca branca é o valor de partida.</p>
+        </header>
+
+        <div class="dash-grid">
+            <article class="card">
+                <div class="card-head">
+                    <h3>Traços</h3>
+                </div>
+
+                <div id="personality-traits" class="meters">
+                    <div class="empty-note">-</div>
+                </div>
+            </article>
+
+            <article class="card">
+                <div class="card-head">
+                    <h3>Reflexão diária</h3>
+                </div>
+
+                <div class="tile">
+                    <div class="tile-label">Última reflexão</div>
+                    <div id="personality-reflection" class="tile-value tile-text">-</div>
+                </div>
+
+                <h4 class="sub-head">Mudanças recentes</h4>
+
+                <div
+                    id="personality-changes"
+                    class="change-list"
+                ></div>
+            </article>
         </div>
-    </div>
+    </section>
 
-    <div class="card">
-        <h2>Data Store</h2>
+    <!-- 4. Visão e presença -->
+    <section class="dash-group" aria-labelledby="group-vision">
+        <header class="group-head">
+            <h2 id="group-vision">Visão e presença</h2>
+            <p>Câmera, qualidade da imagem e se tem alguém por perto.</p>
+        </header>
 
-        <div class="stats-list">
-            <div class="stat-row">
-                <div class="stat-label">Database size</div>
-                <div id="database-size" class="stat-value">0 B</div>
-            </div>
+        <div class="dash-grid dash-grid-wide-first">
+            <article class="card">
+                <div class="card-head">
+                    <h3>Câmera</h3>
+                    <a href="/vision" class="card-link">Abrir visão →</a>
+                </div>
 
-            <div class="stat-row">
-                <div class="stat-label">Users</div>
-                <div id="database-users" class="stat-value">0</div>
-            </div>
+                <div class="vision-status-pill">
+                    <span id="vision-camera-status">inativa</span>
+                </div>
 
-            <div class="stat-row">
-                <div class="stat-label">Memories</div>
-                <div id="database-memories" class="stat-value">0</div>
-            </div>
+                <div class="tiles tiles-3">
+                    <div class="tile">
+                        <div class="tile-label">Qualidade</div>
+                        <div id="vision-quality" class="tile-value tile-text">unknown</div>
+                    </div>
 
-            <div class="stat-row">
-                <div class="stat-label">Conversations</div>
-                <div id="database-conversations" class="stat-value">0</div>
-            </div>
+                    <div class="tile">
+                        <div class="tile-label">Brilho</div>
+                        <div id="vision-brightness" class="tile-value">-</div>
+                    </div>
 
-            <div class="stat-row">
-                <div class="stat-label">Events</div>
-                <div id="database-events" class="stat-value">0</div>
-            </div>
+                    <div class="tile">
+                        <div class="tile-label">Resolução</div>
+                        <div id="vision-resolution" class="tile-value">-</div>
+                    </div>
+                </div>
 
-            <div class="stat-row">
-                <div class="stat-label">Logs</div>
-                <div id="database-logs" class="stat-value">0</div>
-            </div>
+                <div id="vision-error" class="compact-status">
+                    Sem erros na visão.
+                </div>
+            </article>
 
-            <div class="stat-row">
-                <div class="stat-label">Last event</div>
-                <div id="database-last-event" class="stat-value">-</div>
-            </div>
+            <article class="card">
+                <div class="card-head">
+                    <h3>Presença</h3>
+                </div>
+
+                <div
+                    id="behavior-presence"
+                    class="presence-big presence-unknown"
+                >
+                    -
+                </div>
+            </article>
         </div>
-    </div>
+    </section>
 
-    <div class="card">
-        <h2>Behavior</h2>
+    <!-- 5. LLM e sistema -->
+    <section class="dash-group" aria-labelledby="group-system">
+        <header class="group-head">
+            <h2 id="group-system">LLM e sistema</h2>
+            <p>Máquina, processo do Cosmo, barramento de eventos e banco de dados.</p>
+        </header>
 
-        <div class="stats-list">
-            <div class="stat-row">
-                <div class="stat-label">Energy</div>
-                <div id="behavior-energy" class="stat-value">-</div>
-            </div>
+        <div class="dash-grid dash-grid-4">
+            <article class="card">
+                <div class="card-head">
+                    <h3>Máquina</h3>
+                </div>
 
-            <div class="stat-row">
-                <div class="stat-label">Boredom</div>
-                <div id="behavior-boredom" class="stat-value">-</div>
-            </div>
+                <div class="meters">
+                    <div class="meter-row">
+                        <span class="meter-label">CPU</span>
+                        <span id="system-cpu" class="meter-value">0%</span>
+                        <div class="meter"><span id="system-cpu-bar"></span></div>
+                    </div>
 
-            <div class="stat-row">
-                <div class="stat-label">Curiosity</div>
-                <div id="behavior-curiosity" class="stat-value">-</div>
-            </div>
+                    <div class="meter-row">
+                        <span class="meter-label">RAM</span>
+                        <span id="system-ram" class="meter-value">0%</span>
+                        <div class="meter"><span id="system-ram-bar"></span></div>
+                    </div>
 
-            <div class="stat-row">
-                <div class="stat-label">Sociability</div>
-                <div id="behavior-sociability" class="stat-value">-</div>
-            </div>
+                    <div class="meter-row">
+                        <span class="meter-label">Disco</span>
+                        <span id="system-disk" class="meter-value">0%</span>
+                        <div class="meter"><span id="system-disk-bar"></span></div>
+                    </div>
+                </div>
 
-            <div class="stat-row">
-                <div class="stat-label">Presence</div>
-                <div id="behavior-presence" class="stat-value">-</div>
-            </div>
+                <div class="tiles tiles-3 tiles-gap-top">
+                    <div class="tile">
+                        <div class="tile-label">Temp.</div>
+                        <div id="system-temperature" class="tile-value">-</div>
+                    </div>
 
-            <div class="stat-row">
-                <div class="stat-label">Spoken / hour</div>
-                <div id="behavior-spoken" class="stat-value">0</div>
-            </div>
+                    <div class="tile">
+                        <div class="tile-label">Download</div>
+                        <div id="system-download" class="tile-value">0 B/s</div>
+                    </div>
 
-            <div class="stat-row">
-                <div class="stat-label">State</div>
-                <div id="behavior-state" class="stat-value">-</div>
-            </div>
+                    <div class="tile">
+                        <div class="tile-label">Upload</div>
+                        <div id="system-upload" class="tile-value">0 B/s</div>
+                    </div>
+                </div>
+            </article>
 
-            <div class="stat-row">
-                <div class="stat-label">Last initiative</div>
-                <div id="behavior-last" class="stat-value">-</div>
-            </div>
+            <article class="card">
+                <div class="card-head">
+                    <h3>Processo do Cosmo</h3>
+                    <span class="card-hint">PID <strong id="process-pid" class="num">-</strong></span>
+                </div>
+
+                <div class="tiles tiles-2">
+                    <div class="tile">
+                        <div class="tile-label">Situação</div>
+                        <div id="process-status" class="tile-value tile-text">-</div>
+                    </div>
+
+                    <div class="tile">
+                        <div class="tile-label">CPU</div>
+                        <div id="process-cpu" class="tile-value">0%</div>
+                    </div>
+
+                    <div class="tile">
+                        <div class="tile-label">RAM (RSS)</div>
+                        <div id="process-memory-rss" class="tile-value">0 MB</div>
+                    </div>
+
+                    <div class="tile">
+                        <div class="tile-label">RAM %</div>
+                        <div id="process-memory-percent" class="tile-value">0%</div>
+                    </div>
+
+                    <div class="tile">
+                        <div class="tile-label">Threads</div>
+                        <div id="process-threads" class="tile-value">0</div>
+                    </div>
+
+                    <div class="tile">
+                        <div class="tile-label">Arquivos abertos</div>
+                        <div id="process-open-files" class="tile-value">0</div>
+                    </div>
+                </div>
+            </article>
+
+            <article class="card">
+                <div class="card-head">
+                    <h3>Barramento de eventos</h3>
+                    <span class="card-hint">fila <strong id="queue-size" class="num">0</strong></span>
+                </div>
+
+                <div class="tiles tiles-2">
+                    <div class="tile">
+                        <div class="tile-label">Recebidos</div>
+                        <div id="events-received" class="tile-value">0</div>
+                    </div>
+
+                    <div class="tile">
+                        <div class="tile-label">Concluídos</div>
+                        <div id="events-completed" class="tile-value">0</div>
+                    </div>
+
+                    <div class="tile">
+                        <div class="tile-label">Sem ouvinte</div>
+                        <div id="events-no-listeners" class="tile-value">0</div>
+                    </div>
+
+                    <div class="tile" data-bad-when-positive>
+                        <div class="tile-label">Falharam</div>
+                        <div id="events-failed" class="tile-value">0</div>
+                    </div>
+
+                    <div class="tile" data-bad-when-positive>
+                        <div class="tile-label">Timeouts</div>
+                        <div id="listener-timeouts" class="tile-value">0</div>
+                    </div>
+
+                    <div class="tile" data-bad-when-positive>
+                        <div class="tile-label">Erros de ouvinte</div>
+                        <div id="listener-errors" class="tile-value">0</div>
+                    </div>
+
+                    <div class="tile">
+                        <div class="tile-label">Batimentos</div>
+                        <div id="heartbeat-count" class="tile-value">0</div>
+                    </div>
+
+                    <div class="tile">
+                        <div class="tile-label">Batimento</div>
+                        <div id="heartbeat-alive" class="tile-value tile-text">-</div>
+                    </div>
+                </div>
+            </article>
+
+            <article class="card">
+                <div class="card-head">
+                    <h3>Banco de dados</h3>
+                    <span class="card-hint"><strong id="database-size" class="num">0 B</strong></span>
+                </div>
+
+                <div class="tiles tiles-2">
+                    <div class="tile">
+                        <div class="tile-label">Usuários</div>
+                        <div id="database-users" class="tile-value">0</div>
+                    </div>
+
+                    <div class="tile">
+                        <div class="tile-label">Memórias</div>
+                        <div id="database-memories" class="tile-value">0</div>
+                    </div>
+
+                    <div class="tile">
+                        <div class="tile-label">Conversas</div>
+                        <div id="database-conversations" class="tile-value">0</div>
+                    </div>
+
+                    <div class="tile">
+                        <div class="tile-label">Eventos</div>
+                        <div id="database-events" class="tile-value">0</div>
+                    </div>
+
+                    <div class="tile">
+                        <div class="tile-label">Logs</div>
+                        <div id="database-logs" class="tile-value">0</div>
+                    </div>
+
+                    <div class="tile">
+                        <div class="tile-label">Último evento</div>
+                        <div id="database-last-event" class="tile-value tile-text">-</div>
+                    </div>
+                </div>
+            </article>
         </div>
-    </div>
-
-    <div class="card">
-        <h2>Personalidade</h2>
-
-        <div id="personality-traits" class="stats-list">
-            <div class="stat-row">
-                <div class="stat-label">-</div>
-                <div class="stat-value">-</div>
-            </div>
-        </div>
-
-        <div class="stats-list" style="margin-top: 10px;">
-            <div class="stat-row">
-                <div class="stat-label">Última reflexão</div>
-                <div id="personality-reflection" class="stat-value">-</div>
-            </div>
-        </div>
-
-        <div
-            id="personality-changes"
-            class="stats-list"
-            style="margin-top: 10px; font-size: 0.85rem;"
-        ></div>
-    </div>
-</section>
-
-<section
-    id="alerts-card"
-    class="card alerts-strip"
->
-    <div class="alerts-header">
-        <h2>Alerts</h2>
-        <span id="alerts-count" class="alerts-count">0</span>
-    </div>
-
-    <div
-        id="alerts-list"
-        class="alert-list compact-alert-list"
-    >
-        <div class="alert-item alert-ok">
-            No alerts detected.
-        </div>
-    </div>
-</section>
+    </section>
+</div>
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/dashboard.js"></script>
+<script src="/static/js/dashboard.js?v=20261206-layout"></script>
 {% endblock %}

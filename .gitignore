@@ -20,3 +20,9 @@ __pycache__/
 data/logs/
 data/state/drives.json
 data/state/drives.json.tmp
+data/state/personality_evolution.json
+data/state/personality_evolution.json.tmp
+data/state/personality_signals.jsonl
+data/state/personality_reflections.jsonl
+data/state/recent_phrases.json
+data/state/recent_phrases.json.tmp

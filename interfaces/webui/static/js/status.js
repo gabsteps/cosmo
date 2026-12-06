@@ -42,12 +42,12 @@ function connectStatusStream() {
     );
 
     statusEventSource.onopen = () => {
-        setText("topbar-status", "Connected");
+        setText("topbar-status", "Conectado");
         setText("status-state", "Live");
     };
 
     statusEventSource.onerror = () => {
-        setText("topbar-status", "Disconnected");
+        setText("topbar-status", "Desconectado");
         setText("status-state", "Stream error");
     };
 

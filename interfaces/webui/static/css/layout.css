@@ -1,6 +1,6 @@
 .app-shell {
     display: grid;
-    grid-template-columns: 260px 1fr;
+    grid-template-columns: 232px 1fr;
     min-height: 100vh;
 }
 
@@ -8,8 +8,8 @@
     position: sticky;
     top: 0;
     height: 100vh;
-    padding: 22px;
-    background: rgba(8, 13, 22, 0.96);
+    padding: 22px 16px;
+    background: #080c13;
     border-right: 1px solid var(--border);
 }
 
@@ -17,55 +17,58 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    margin-bottom: 28px;
+    margin: 0 6px 26px;
 }
 
 .brand-mark {
-    width: 42px;
-    height: 42px;
+    width: 40px;
+    height: 40px;
+    flex: none;
     border-radius: 12px;
-    background: rgba(59, 130, 246, 0.16);
-    border: 1px solid rgba(59, 130, 246, 0.35);
+    background: var(--accent-soft);
+    border: 1px solid rgba(91, 156, 246, 0.35);
     display: flex;
     align-items: center;
     justify-content: center;
     font-weight: 800;
-    color: #bfdbfe;
+    color: #cfe0fd;
 }
 
 .brand-title {
-    font-weight: 800;
-    font-size: 1.05rem;
+    font-weight: 700;
+    font-size: 1.02rem;
 }
 
 .brand-subtitle {
-    margin-top: 2px;
+    margin-top: 1px;
     color: var(--muted);
-    font-size: 0.82rem;
+    font-size: 0.8rem;
 }
 
 .nav {
     display: grid;
-    gap: 8px;
+    gap: 4px;
 }
 
 .nav-link {
     color: var(--muted);
     text-decoration: none;
-    padding: 11px 12px;
-    border-radius: 10px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
     border: 1px solid transparent;
+    font-weight: 500;
+    white-space: nowrap;
 }
 
 .nav-link:hover {
     color: var(--text);
-    background: rgba(255,255,255,0.04);
+    background: rgba(255, 255, 255, 0.04);
 }
 
 .nav-link.active {
-    color: #dbeafe;
-    background: rgba(59, 130, 246, 0.14);
-    border-color: rgba(59, 130, 246, 0.30);
+    color: #dbe8fe;
+    background: var(--accent-soft);
+    border-color: rgba(91, 156, 246, 0.30);
 }
 
 .sidebar-footer {
@@ -73,12 +76,12 @@
     bottom: 22px;
     left: 22px;
     right: 22px;
-    color: var(--muted);
-    font-size: 0.82rem;
+    color: var(--faint);
+    font-size: 0.8rem;
 }
 
 .main {
-    padding: 26px;
+    padding: 26px 28px 40px;
     min-width: 0;
 }
 
@@ -87,36 +90,106 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: 18px;
-    margin-bottom: 22px;
+    margin-bottom: 24px;
+}
+
+.page-dashboard .topbar {
+    max-width: 1480px;
+    margin-inline: auto;
 }
 
 .topbar-status {
-    padding: 8px 11px;
+    flex: none;
+    padding: 6px 12px;
     border-radius: 999px;
-    border: 1px solid rgba(34, 197, 94, 0.25);
-    background: rgba(34, 197, 94, 0.08);
+    border: 1px solid rgba(74, 222, 128, 0.25);
+    background: rgba(74, 222, 128, 0.08);
     color: #86efac;
-    font-size: 0.9rem;
+    font-size: 0.85rem;
+    font-weight: 600;
 }
 
+.topbar-status.is-off {
+    color: #fecaca;
+    border-color: rgba(248, 113, 113, 0.30);
+    background: rgba(248, 113, 113, 0.10);
+}
+
+/* Tablet e celular: barra lateral vira faixa no topo com navegação rolável. */
 @media (max-width: 1100px) {
     .app-shell {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto 1fr;
     }
 
     .sidebar {
-        position: static;
+        position: sticky;
+        z-index: 10;
         height: auto;
+        padding: 10px 14px;
         border-right: none;
         border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        gap: 14px;
     }
 
+    .brand {
+        margin: 0;
+    }
+
+    .brand-subtitle,
     .sidebar-footer {
-        position: static;
-        margin-top: 18px;
+        display: none;
     }
 
     .nav {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        display: flex;
+        min-width: 0;
+        gap: 4px;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .nav::-webkit-scrollbar {
+        display: none;
+    }
+
+    .nav-link {
+        padding: 8px 11px;
+    }
+
+    .main {
+        padding: 20px 18px 32px;
+    }
+}
+
+@media (max-width: 640px) {
+    .sidebar {
+        padding: 8px 10px;
+        gap: 10px;
+    }
+
+    .brand-mark {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        font-size: 0.85rem;
+    }
+
+    .brand-title {
+        display: none;
+    }
+
+    .main {
+        padding: 16px 12px 28px;
+    }
+
+    h1 {
+        font-size: 1.4rem;
+    }
+
+    .topbar {
+        margin-bottom: 18px;
     }
 }

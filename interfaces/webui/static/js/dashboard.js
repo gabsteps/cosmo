@@ -9,13 +9,16 @@ document.addEventListener(
 
 function connectStatusStream() {
     const source = new EventSource("/api/status/stream");
+    const topbar = document.getElementById("topbar-status");
 
     source.onopen = () => {
-        setText("topbar-status", "Connected");
+        setText("topbar-status", "Conectado");
+        topbar?.classList.remove("is-off");
     };
 
     source.onerror = () => {
-        setText("topbar-status", "Disconnected");
+        setText("topbar-status", "Desconectado");
+        topbar?.classList.add("is-off");
     };
 
     source.onmessage = event => {
@@ -37,6 +40,45 @@ function updateDashboard(status) {
     updateAlerts(status);
 }
 
+// Barra de 0 a 100. level=true colore por faixa (uso de máquina).
+function setMeter(id, value, level = false) {
+    const bar = document.getElementById(id);
+
+    if (!bar) {
+        return;
+    }
+
+    const number = Number(value);
+    const pct = Number.isFinite(number) ? Math.max(0, Math.min(100, number)) : 0;
+
+    bar.style.width = `${pct}%`;
+
+    if (level) {
+        bar.classList.remove("level-ok", "level-warn", "level-bad");
+        bar.classList.add(pct >= 90 ? "level-bad" : pct >= 75 ? "level-warn" : "level-ok");
+    }
+}
+
+function setFlag(id, value) {
+    const element = document.getElementById(id);
+
+    if (!element) {
+        return;
+    }
+
+    element.textContent = value ? "sim" : "não";
+    element.closest(".flag")?.classList.toggle("is-on", Boolean(value));
+}
+
+// Contadores de falha ficam vermelhos quando passam de zero.
+function setCounter(id, value) {
+    setText(id, value ?? 0);
+
+    const tile = document.getElementById(id)?.closest("[data-bad-when-positive]");
+
+    tile?.classList.toggle("is-bad", Number(value ?? 0) > 0);
+}
+
 function updateRuntime(status) {
     const mode = status.mode ?? "unknown";
     const runtimeMode = document.getElementById("runtime-mode");
@@ -48,9 +90,9 @@ function updateRuntime(status) {
 
     setText("previous-mode", status.previous_mode ?? "-");
     setText("system-uptime", status.uptime_human ?? "00:00:00");
-    setText("tts-active", formatBoolean(status.tts_active));
-    setText("llm-active", formatBoolean(status.llm_active));
-    setText("capture-active", formatBoolean(status.capture_active));
+    setFlag("tts-active", status.tts_active);
+    setFlag("llm-active", status.llm_active);
+    setFlag("capture-active", status.capture_active);
 
     updateHeartbeat(status);
 }
@@ -70,8 +112,8 @@ function updateHeartbeat(status) {
     heart.classList.toggle("dead", !alive);
 
     sub.textContent = alive
-        ? `Last beat registered. Count: ${count}`
-        : "Heartbeat unavailable.";
+        ? `Batendo normal. Contagem: ${count}`
+        : "Batimento indisponível.";
 
     if (
         lastHeartbeatCount !== null &&
@@ -92,11 +134,11 @@ function updateEventBus(status) {
     setText("events-received", status.events_received ?? 0);
     setText("events-completed", status.events_completed ?? 0);
     setText("events-no-listeners", status.events_no_listeners ?? 0);
-    setText("events-failed", status.events_failed ?? 0);
-    setText("listener-timeouts", status.listener_timeouts ?? 0);
-    setText("listener-errors", status.listener_errors ?? 0);
+    setCounter("events-failed", status.events_failed);
+    setCounter("listener-timeouts", status.listener_timeouts);
+    setCounter("listener-errors", status.listener_errors);
     setText("heartbeat-count", status.heartbeat_count ?? 0);
-    setText("heartbeat-alive", status.heartbeat_alive ? "alive" : "stale");
+    setText("heartbeat-alive", status.heartbeat_alive ? "vivo" : "parado");
 }
 
 function updateSystem(status) {
@@ -105,6 +147,9 @@ function updateSystem(status) {
     setText("system-cpu", `${system.cpu_percent ?? 0}%`);
     setText("system-ram", `${system.memory_percent ?? 0}%`);
     setText("system-disk", `${system.disk_percent ?? 0}%`);
+    setMeter("system-cpu-bar", system.cpu_percent, true);
+    setMeter("system-ram-bar", system.memory_percent, true);
+    setMeter("system-disk-bar", system.disk_percent, true);
 
     setText(
         "system-temperature",
@@ -136,17 +181,29 @@ function updateVision(status) {
     const cameraStatus = vision.camera_active
         ? (
             vision.camera_available
-                ? "active"
-                : "unavailable"
+                ? "ativa"
+                : "indisponível"
         )
-        : "inactive";
+        : "inativa";
 
-    setText("vision-camera-status", cameraStatus);
+    setText(
+        "vision-camera-status",
+        vision.auto_capture
+            ? `${cameraStatus} / auto`
+            : cameraStatus
+    );
+
+    const pill = document.getElementById("vision-camera-status")?.parentElement;
+
+    if (pill) {
+        pill.classList.toggle("is-on", Boolean(vision.camera_active && vision.camera_available));
+        pill.classList.toggle("is-bad", Boolean(vision.camera_active && !vision.camera_available));
+    }
 
     setText(
         "vision-resolution",
         vision.width && vision.height
-            ? `${vision.width}x${vision.height}`
+            ? `${vision.width}×${vision.height}`
             : "-"
     );
 
@@ -163,7 +220,7 @@ function updateVision(status) {
 
     if (qualityElement) {
         qualityElement.textContent = quality;
-        qualityElement.className = "mini-value";
+        qualityElement.className = "tile-value tile-text";
         qualityElement.classList.add(`vision-quality-${quality}`);
     }
 
@@ -174,17 +231,10 @@ function updateVision(status) {
             errorElement.textContent = vision.last_error;
             errorElement.classList.add("has-error");
         } else {
-            errorElement.textContent = "No vision errors.";
+            errorElement.textContent = "Sem erros na visão.";
             errorElement.classList.remove("has-error");
         }
     }
-
-    setText(
-        "vision-camera-status",
-        vision.auto_capture
-            ? `${cameraStatus} / auto`
-            : cameraStatus
-    );
 }
 
 function updateDatabase(status) {
@@ -199,37 +249,50 @@ function updateDatabase(status) {
     setText("database-last-event", database.last_event_type ?? "-");
 }
 
+const PRESENCE_LABELS = {
+    present: "tem gente por perto",
+    absent: "ninguém por perto",
+    unknown: "não sei ainda",
+};
+
 function updateBehavior(status) {
     const behavior = status.behavior ?? {};
     const drives = behavior.drives ?? {};
 
-    setText("behavior-energy", drives.energy ?? "-");
-    setText("behavior-boredom", drives.boredom ?? "-");
-    setText("behavior-curiosity", drives.curiosity ?? "-");
-    setText("behavior-sociability", drives.sociability ?? "-");
-    setText("behavior-presence", behavior.presence ?? "-");
+    for (const key of ["energy", "boredom", "curiosity", "sociability"]) {
+        setText(`behavior-${key}`, drives[key] ?? "-");
+        setMeter(`behavior-${key}-bar`, drives[key]);
+    }
+
+    const presence = behavior.presence ?? "unknown";
+    const presenceElement = document.getElementById("behavior-presence");
+
+    if (presenceElement) {
+        presenceElement.textContent = PRESENCE_LABELS[presence]
+            ? `${PRESENCE_LABELS[presence]} (${presence})`
+            : presence;
+        presenceElement.className = `presence-big presence-${presence}`;
+    }
+
     setText(
         "behavior-spoken",
         `${behavior.spoken_last_hour ?? 0} / ${behavior.max_per_hour ?? "-"}`
     );
 
-    let state = "active";
+    let state = "ativo";
 
     if (behavior.enabled === false) {
-        state = "disabled";
+        state = "desligado";
     } else if (behavior.paused) {
-        state = `paused (${behavior.paused_minutes_left} min)`;
+        state = `pausado (${behavior.paused_minutes_left} min)`;
     } else if (behavior.quiet_now) {
-        state = "quiet hours";
+        state = "horário de silêncio";
     } else if (behavior.blocked_by) {
-        state = `waiting: ${behavior.blocked_by}`;
-    }
-
-    if (behavior.mood) {
-        state += ` / ${behavior.mood}`;
+        state = `esperando: ${behavior.blocked_by}`;
     }
 
     setText("behavior-state", state);
+    setText("behavior-mood", behavior.mood ?? "-");
     setText("behavior-last", behavior.last_behavior ?? "-");
 }
 
@@ -251,14 +314,26 @@ function updatePersonality(status) {
     if (traits && Array.isArray(personality.traits)) {
         traits.innerHTML = personality.traits.map(trait => {
             const trend = trait.trend_7d ?? 0;
-            const arrow = trend > 0 ? `▲ +${trend}` : trend < 0 ? `▼ ${trend}` : "=";
+            const arrow = trend > 0
+                ? `<span class="trend trend-up">▲ +${escapeHtml(trend)}</span>`
+                : trend < 0
+                    ? `<span class="trend trend-down">▼ ${escapeHtml(trend)}</span>`
+                    : `<span class="trend">=</span>`;
+            const value = Number(trait.value);
+            const base = Number(trait.base);
+            const width = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
+            const mark = Number.isFinite(base)
+                ? `<i class="meter-mark" style="left: ${Math.max(0, Math.min(100, base))}%"></i>`
+                : "";
 
             return `
-                <div class="stat-row">
-                    <div class="stat-label">${escapeHtml(trait.label)}</div>
-                    <div class="stat-value">
-                        ${escapeHtml(trait.value ?? "-")}
-                        <span class="stat-label">(partida ${escapeHtml(trait.base ?? "-")}, 7 dias: ${arrow})</span>
+                <div class="meter-row">
+                    <span class="meter-label">${escapeHtml(trait.label)}</span>
+                    <span class="meter-value">${escapeHtml(trait.value ?? "-")}</span>
+                    <div class="meter"><span style="width: ${width}%"></span>${mark}</div>
+                    <div class="meter-extra">
+                        <span>partida ${escapeHtml(trait.base ?? "-")}</span>
+                        <span>7 dias: ${arrow}</span>
                     </div>
                 </div>
             `;
@@ -281,15 +356,18 @@ function updatePersonality(status) {
 
         changes.innerHTML = items.length
             ? items.map(change => `
-                <div class="stat-row">
-                    <div class="stat-label">
-                        ${escapeHtml(String(change.at ?? "").slice(0, 10))}
-                        ${escapeHtml(change.label ?? change.parameter)} ${escapeHtml(change.from)} → ${escapeHtml(change.to)}
+                <div class="change-item">
+                    <div class="change-top">
+                        <span class="change-what">
+                            ${escapeHtml(change.label ?? change.parameter)}
+                            ${escapeHtml(change.from)} → ${escapeHtml(change.to)}
+                        </span>
+                        <span class="change-date">${escapeHtml(String(change.at ?? "").slice(0, 10))}</span>
                     </div>
-                    <div class="stat-value">${escapeHtml(change.reason ?? "")}</div>
+                    ${change.reason ? `<div class="change-reason">${escapeHtml(change.reason)}</div>` : ""}
                 </div>
             `).join("")
-            : `<div class="stat-label">Nenhuma mudança ainda.</div>`;
+            : `<div class="empty-note">Nenhuma mudança ainda.</div>`;
     }
 }
 
@@ -302,49 +380,49 @@ function updateAlerts(status) {
     if (!status.heartbeat_alive) {
         alerts.push({
             level: "error",
-            text: "Heartbeat stalled or unavailable."
+            text: "Batimento parado ou indisponível."
         });
     }
 
     if ((status.events_failed ?? 0) > 0) {
         alerts.push({
             level: "warning",
-            text: `Event bus has ${status.events_failed} failed event(s).`
+            text: `Barramento com ${status.events_failed} evento(s) que falharam.`
         });
     }
 
     if ((status.listener_errors ?? 0) > 0) {
         alerts.push({
             level: "warning",
-            text: `Detected ${status.listener_errors} listener error(s).`
+            text: `${status.listener_errors} erro(s) de ouvinte.`
         });
     }
 
     if ((status.listener_timeouts ?? 0) > 0) {
         alerts.push({
             level: "warning",
-            text: `Detected ${status.listener_timeouts} listener timeout(s).`
+            text: `${status.listener_timeouts} timeout(s) de ouvinte.`
         });
     }
 
     if (status.last_error) {
         alerts.push({
             level: "error",
-            text: `Runtime error: ${status.last_error}`
+            text: `Erro no runtime: ${status.last_error}`
         });
     }
 
     if ((system.memory_percent ?? 0) >= 85) {
         alerts.push({
             level: "warning",
-            text: `High RAM usage: ${system.memory_percent}%.`
+            text: `RAM alta: ${system.memory_percent}%.`
         });
     }
 
     if ((system.disk_percent ?? 0) >= 90) {
         alerts.push({
             level: "warning",
-            text: `High disk usage: ${system.disk_percent}%.`
+            text: `Disco quase cheio: ${system.disk_percent}%.`
         });
     }
 
@@ -355,14 +433,14 @@ function updateAlerts(status) {
     ) {
         alerts.push({
             level: "warning",
-            text: `High temperature: ${system.temperature_celsius} °C.`
+            text: `Temperatura alta: ${system.temperature_celsius} °C.`
         });
     }
 
     if ((process.cpu_percent ?? 0) >= 40) {
         alerts.push({
             level: "warning",
-            text: `High Cosmo CPU usage: ${process.cpu_percent}%.`
+            text: `CPU do Cosmo alta: ${process.cpu_percent}%.`
         });
     }
 
@@ -373,7 +451,7 @@ function updateAlerts(status) {
     ) {
         alerts.push({
             level: "warning",
-            text: "Vision image is too dark."
+            text: "Imagem da câmera escura demais."
         });
     }
 
@@ -384,14 +462,14 @@ function updateAlerts(status) {
     ) {
         alerts.push({
             level: "warning",
-            text: "Vision image has low light."
+            text: "Pouca luz na imagem da câmera."
         });
     }
 
     if (vision.last_error) {
         alerts.push({
             level: "warning",
-            text: `Vision error: ${vision.last_error}`
+            text: `Erro na visão: ${vision.last_error}`
         });
     }
 
@@ -404,11 +482,12 @@ function updateAlerts(status) {
     }
 
     count.textContent = alerts.length;
+    count.classList.toggle("has-alerts", alerts.length > 0);
 
     if (!alerts.length) {
         container.innerHTML = `
             <div class="alert-item alert-ok">
-                No alerts detected.
+                Nenhum alerta.
             </div>
         `;
 

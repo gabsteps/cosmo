@@ -1,7 +1,7 @@
-@import url("./base.css");
-@import url("./layout.css");
-@import url("./components.css");
-@import url("./tables.css");
-@import url("./dashboard.css");
-@import url("./inspectors.css");
-@import url("./vision.css");
+@import url("./base.css?v=20261206");
+@import url("./layout.css?v=20261206");
+@import url("./components.css?v=20261206");
+@import url("./tables.css?v=20261206");
+@import url("./dashboard.css?v=20261206");
+@import url("./inspectors.css?v=20261206");
+@import url("./vision.css?v=20261206");

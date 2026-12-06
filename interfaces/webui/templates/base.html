@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
 
@@ -12,13 +12,13 @@
 
     <link
         rel="stylesheet"
-        href="/static/css/webui.css?v=20260616-css-split"
+        href="/static/css/webui.css?v=20261206-layout"
     >
 
     {% block styles %}{% endblock %}
 </head>
 
-<body>
+<body class="page-{{ active_page or 'other' }}">
     <div class="app-shell">
         <aside class="sidebar">
             <div class="brand">
@@ -26,7 +26,7 @@
 
                 <div>
                     <div class="brand-title">Zenith Cosmo</div>
-                    <div class="brand-subtitle">Observability</div>
+                    <div class="brand-subtitle">Observabilidade</div>
                 </div>
             </div>
 
@@ -35,14 +35,14 @@
                     href="/"
                     class="nav-link {% if active_page == 'dashboard' %}active{% endif %}"
                 >
-                    Dashboard
+                    Painel
                 </a>
 
                 <a
                     href="/vision"
                     class="nav-link {% if active_page == 'vision' %}active{% endif %}"
                 >
-                    Vision
+                    Visão
                 </a>
 
                 <a
@@ -56,21 +56,21 @@
                     href="/events"
                     class="nav-link {% if active_page == 'events' %}active{% endif %}"
                 >
-                    Events
+                    Eventos
                 </a>
 
                 <a
                     href="/memory"
                     class="nav-link {% if active_page == 'memory' %}active{% endif %}"
                 >
-                    Memory
+                    Memória
                 </a>
 
                 <a
                     href="/conversations"
                     class="nav-link {% if active_page == 'conversations' %}active{% endif %}"
                 >
-                    Conversations
+                    Conversas
                 </a>
 
                 <a
@@ -82,7 +82,7 @@
             </nav>
 
             <div class="sidebar-footer">
-                Read-only interface
+                Somente leitura
             </div>
         </aside>
 
@@ -99,7 +99,7 @@
                     id="topbar-status"
                     class="topbar-status"
                 >
-                    Connecting...
+                    Conectando...
                 </div>
             </header>
 

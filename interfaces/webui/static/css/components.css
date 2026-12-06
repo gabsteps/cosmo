@@ -1,14 +1,15 @@
 .card {
-    background: rgba(20, 27, 39, 0.96);
+    background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 18px;
-    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22);
+    border-radius: var(--radius);
+    padding: var(--pad);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
 }
 
 .card h2 {
     margin: 0 0 16px 0;
-    font-size: 1.2rem;
+    font-size: 1.1rem;
+    font-weight: 650;
 }
 
 .stats-list {
@@ -20,7 +21,7 @@
     display: flex;
     justify-content: space-between;
     gap: 12px;
-    border-bottom: 1px solid rgba(255,255,255,0.05);
+    border-bottom: 1px solid var(--border-soft);
     padding-bottom: 8px;
 }
 
@@ -31,6 +32,7 @@
 .stat-value {
     font-weight: 600;
     text-align: right;
+    font-variant-numeric: tabular-nums;
 }
 
 .button-row {

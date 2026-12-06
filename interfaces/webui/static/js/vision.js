@@ -23,14 +23,14 @@ function connectVisionStream() {
     source.onopen = () => {
         setText(
             "topbar-status",
-            "Connected"
+            "Conectado"
         );
     };
 
     source.onerror = () => {
         setText(
             "topbar-status",
-            "Disconnected"
+            "Desconectado"
         );
     };
 
