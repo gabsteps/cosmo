@@ -8,6 +8,7 @@ Lê mensagens JSON (uma por linha) no stdin:
     {"activity": "presence"}          interação (ex.: rosto na câmera)
     {"speech": {"t0", "dt", "env"}}   envelope da fala (0..99)
     {"speech_stop": true}
+    {"emotion": "feliz"}              expressão da resposta (F1.6)
     {"quit": true}                    fecha os olhos e sai
 
 EOF no stdin (o Cosmo morreu) ou SIGTERM também fecham os olhos e saem.
@@ -131,6 +132,9 @@ def _handle(
 
     if message.get("speech_stop"):
         model.speech_stop()
+
+    if "emotion" in message:
+        model.set_emotion(message["emotion"], now)
 
     if message.get("quit"):
         model.close(now)

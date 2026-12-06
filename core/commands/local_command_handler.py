@@ -21,6 +21,12 @@ from cosmo.core.runtime.system_control import (
     system_control
 )
 
+from cosmo.core.commands.clock_answers import (
+    date_answer,
+    time_answer,
+    weekday_answer
+)
+
 
 # Temperatura (°C) -> como a "cabeça" está.
 HEAD_TEMPERATURE_WORDS = (
@@ -100,6 +106,16 @@ class LocalCommandHandler:
 
         if command == "system_restart":
             return self._system_restart()
+
+        # Perguntas factuais sem LLM (F1.8).
+        if command == "time_now":
+            return time_answer()
+
+        if command == "date_today":
+            return date_answer()
+
+        if command == "weekday_today":
+            return weekday_answer()
 
         return None
 

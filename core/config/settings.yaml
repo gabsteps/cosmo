@@ -23,6 +23,9 @@ personality:
 llm:
   temperature: 0.4
   max_tokens: 512
+  # F1.5: resposta em streaming, falada frase a frase (a 1ª toca
+  # enquanto o resto chega). false = resposta inteira, como antes.
+  streaming: true
   # Orçamento total de uma resposta (deve ser < 30 s do pipeline).
   total_timeout_seconds: 24
   # Tempo guardado para a camada local quando os remotos falham.
@@ -68,17 +71,18 @@ llm:
           extra_body:
             reasoning_effort: low
             include_reasoning: false
+        # Ordem do benchmark F1.10 (prompt real com a [emoção]).
+        - name: qwen/qwen3.8-27b              # preview
+          daily_requests: 1000
+          daily_tokens: 200000
+          extra_body:
+            reasoning_effort: none
         - name: openai/gpt-oss-20b
           daily_requests: 1000
           daily_tokens: 200000
           extra_body:
             reasoning_effort: low
             include_reasoning: false
-        - name: qwen/qwen3.8-27b              # preview
-          daily_requests: 1000
-          daily_tokens: 200000
-          extra_body:
-            reasoning_effort: none
       timeout: 7
       reset_timezone: UTC
       rate_limit_scope: model
@@ -133,10 +137,14 @@ llm:
         X-Title: Zenith Cosmo
       # Candidatos preferidos; os ausentes da lista de grátis são
       # pulados sem gastar chamada.
+      # Ordem do benchmark F1.10; o nemotron sem raciocínio.
       models:
-        - google/gemma-4-26b-a4b-it:free
         - google/gemma-4-31b-it:free
-        - nvidia/nemotron-3.5-lightning:free
+        - google/gemma-4-26b-a4b-it:free
+        - name: nvidia/nemotron-3.5-lightning:free
+          extra_body:
+            reasoning:
+              enabled: false
       discovery:
         enabled: true
         url: ${base}/models?max_price=0
@@ -393,6 +401,8 @@ face:
   # Brilho do desenho (0..1) sonolento / dormindo.
   drowsy_brightness: 0.75
   asleep_brightness: 0.16
+  # Expressão da emoção da resposta (F1.6): dura a fala e mais isto.
+  emotion_hold_seconds: 4
   # Dormindo, baixa o backlight do painel (só se o /sys permitir escrita;
   # senão, apenas escurece o desenho).
   backlight_dim: true

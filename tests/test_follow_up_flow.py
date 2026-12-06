@@ -417,7 +417,7 @@ async def case_two_turns(stream):
         "Pergunta -> resposta -> janela com fala -> resposta -> janela "
         "sem fala -> idle",
         [SPEECH, WINDOW_SPEECH, NOTHING],
-        ["que horas são", "e amanhã vai chover"],
+        ["o que é um cometa", "e amanhã vai chover"],
         ["Resposta um.", "Resposta dois."]
     )
 
@@ -434,7 +434,7 @@ async def case_two_turns(stream):
     check(payload["windows"] == 2, payload)
     check(
         payload["exchanges"] == [
-            {"user": "que horas são", "cosmo": "Resposta um."},
+            {"user": "o que é um cometa", "cosmo": "Resposta um."},
             {"user": "e amanhã vai chover", "cosmo": "Resposta dois."},
         ],
         payload["exchanges"]
@@ -593,11 +593,11 @@ async def case_wake_word_stripped(stream):
         stream,
         "Só 'cosmo' na janela -> 'Oi?' e nova janela",
         [SPEECH, WINDOW_SPEECH, WINDOW_SPEECH, NOTHING],
-        ["oi", "cosmo", "que dia é hoje"],
-        ["Oi!", "Sábado!"]
+        ["oi", "cosmo", "que dia é o natal"],
+        ["Oi!", "Vinte e cinco!"]
     )
 
-    check(spoken == ["Oi?", "Oi!", "Oi?", "Sábado!"], spoken)
+    check(spoken == ["Oi?", "Oi!", "Oi?", "Vinte e cinco!"], spoken)
     check(payload["turns"] == 2 and payload["windows"] == 3, payload)
 
 

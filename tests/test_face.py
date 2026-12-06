@@ -359,6 +359,123 @@ async def test_controller_failures() -> None:
     print("[OK] controlador: desligado, sem tela (WARNING) e dummy com fim limpo")
 
 
+def _eye_stats(frame, x0, x1):
+
+    """Pixels acesos, altura e topo do olho na faixa de colunas."""
+
+    # Só a faixa dos olhos (a boca fica abaixo da linha 525).
+    lit = frame[:525, x0:x1, 1] > 100
+    rows = lit.any(axis=1).nonzero()[0]
+    cols = lit.any(axis=0).nonzero()[0]
+
+    if not len(rows):
+        return 0, 0, 0, 0, 0
+
+    return (
+        int(lit.sum()),
+        int(rows[-1] - rows[0]),
+        int(rows[0]),
+        int(cols[0] + x0),
+        int(cols[-1] + x0),
+    )
+
+
+def _emotion_frame(emotion: str):
+
+    model = _model()
+    model.next_blink = 1e9
+    model.next_look = 1e9
+    model.set_mode("speaking", 0.0)
+    model.set_emotion(emotion, 0.0)
+    pose = _run(model, 0.0, 1.5)
+
+    renderer = FaceRenderer(1366, 768)
+    renderer.render(pose)
+
+    return renderer.frame, pose
+
+
+def test_emotions() -> None:
+
+    """F1.6: expressões da resposta (render em buffer)."""
+
+    import numpy as np
+
+    neutral, _ = _emotion_frame("neutro")
+    n_left = _eye_stats(neutral, 0, 683)
+    n_right = _eye_stats(neutral, 683, 1366)
+
+    # Olho em quadrantes: canto interno x externo (só a metade de cima).
+    def top_half_corners(frame, left_eye=True):
+        x0, x1 = (0, 683) if left_eye else (683, 1366)
+        _, _, top, c0, c1 = _eye_stats(frame, x0, x1)
+        mid = (c0 + c1) // 2
+        band = frame[top: top + 60, :, 1] > 100
+        left_part = int(band[:, c0:mid].sum())
+        right_part = int(band[:, mid:c1].sum())
+        # Olho esquerdo: o canto interno fica à direita.
+        return (right_part, left_part) if left_eye else (left_part, right_part)
+
+    feliz, pose = _emotion_frame("feliz")
+    f_left = _eye_stats(feliz, 0, 683)
+    assert pose["arc"] > 0.9, pose
+    assert f_left[0] < n_left[0] * 0.6, (f_left, n_left)
+    # Arco: o centro do olho fica vazio embaixo ("^").
+    cx = (f_left[3] + f_left[4]) // 2
+    column = feliz[:525, cx, 1] > 100
+    assert column.sum() < n_left[1] * 0.5, column.sum()
+
+    curioso, _ = _emotion_frame("curioso")
+    c_left = _eye_stats(curioso, 0, 683)
+    c_right = _eye_stats(curioso, 683, 1366)
+    assert c_right[1] > c_left[1] * 1.2, (c_left, c_right)
+
+    surpreso, _ = _emotion_frame("surpreso")
+    s_left = _eye_stats(surpreso, 0, 683)
+    assert s_left[1] > n_left[1] * 1.2 and s_left[0] > n_left[0] * 1.3, (s_left, n_left)
+
+    triste, _ = _emotion_frame("triste")
+    inner, outer = top_half_corners(triste, left_eye=True)
+    assert outer < inner * 0.8, ("triste: canto externo caído", inner, outer)
+
+    bravo, _ = _emotion_frame("bravo")
+    inner, outer = top_half_corners(bravo, left_eye=True)
+    assert inner < outer * 0.8, ("bravo: canto interno caído", inner, outer)
+
+    sem_graca, _ = _emotion_frame("sem_graca")
+    g_left = _eye_stats(sem_graca, 0, 683)
+    assert g_left[3] > n_left[3] + 40, ("olhar de lado", g_left, n_left)
+    assert g_left[0] < n_left[0] * 0.8, ("olhos menores", g_left, n_left)
+
+    sono, pose = _emotion_frame("sonolento")
+    z_left = _eye_stats(sono, 0, 683)
+    assert pose["lid_top"] > 0.3 and z_left[1] < n_left[1] * 0.75, (pose, z_left)
+
+    assert np.array_equal(n_left[:2], n_right[:2]) or abs(n_left[0] - n_right[0]) < 200
+
+    # Dura a fala + emotion_hold_seconds; novo turno limpa na hora.
+    model = _model(emotion_hold_seconds=3)
+    model.set_mode("speaking", 0.0)
+    model.set_emotion("feliz", 0.0)
+    _run(model, 0.0, 10.0)
+    assert model.active_emotion(10.0) == "feliz", "vale a fala inteira"
+    model.set_mode("follow_up", 10.0)
+    _run(model, 10.0, 12.0)
+    assert model.active_emotion(12.0) == "feliz"
+    pose = _run(model, 12.0, 14.0)
+    assert model.active_emotion(14.0) is None and pose["arc"] < 0.05, pose
+
+    model.set_mode("speaking", 20.0)
+    model.set_emotion("bravo", 20.0)
+    model.set_mode("listening", 21.0)
+    assert model.active_emotion(21.0) is None, "novo turno limpa a emoção"
+
+    model.set_emotion("xpto", 22.0)
+    assert model.emotion is None, "emoção desconhecida = neutro"
+
+    print("[OK] expressões: feliz, curioso, surpreso, triste, sem_graca, bravo, sonolento")
+
+
 def main() -> None:
 
     test_sleep_cycle_day()
@@ -367,6 +484,7 @@ def main() -> None:
     test_close()
     test_render()
     test_envelope()
+    test_emotions()
     test_process_dummy()
     asyncio.run(test_controller_failures())
 

@@ -33,10 +33,35 @@ async def on_response_generated(
     payload
 ):
 
-    text = payload.get(
+    stream = payload.get(
+        "stream"
+    )
+
+    if stream is not None:
+
+        # Fala em partes (F1.5): as frases chegam enquanto o LLM escreve.
+        logger.info(
+            "TTS em partes será executado em background"
+        )
+
+        task = async_runtime.spawn(
+            tts_pipeline.speak_stream(
+                stream,
+                follow_up=follow_up_manager
+            ),
+            name="TTSResponse"
+        )
+
+        task.add_done_callback(
+            _handle_tts_task_result
+        )
+
+        return
+
+    text = (payload.get(
         "text",
         ""
-    ).strip()
+    ) or "").strip()
 
     if not text:
         logger.warning(
@@ -61,7 +86,8 @@ async def on_response_generated(
     task = async_runtime.spawn(
         tts_pipeline.speak_response(
             text,
-            follow_up=follow_up_manager
+            follow_up=follow_up_manager,
+            emotion=payload.get("emotion")
         ),
         name="TTSResponse"
     )

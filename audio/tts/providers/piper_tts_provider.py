@@ -451,6 +451,122 @@ class PiperTTSProvider(BaseTTSProvider):
                     f"TTS encerrado em {time.time() - started_at:.2f}s"
                 )
 
+    async def speak_parts(
+        self,
+        parts
+    ) -> None:
+
+        """
+        Fala frases que chegam aos poucos (stream do LLM, F1.5): enquanto
+        uma toca, a seguinte já é sintetizada. Cada frase manda o seu
+        envelope de volume ao rosto.
+        """
+
+        iterator = parts.__aiter__()
+
+        async def next_audio():
+
+            try:
+                sentence = await iterator.__anext__()
+
+            except StopAsyncIteration:
+                return None
+
+            sentence = (sentence or "").strip()
+
+            if (
+                not sentence
+                or not self.inprocess_enabled
+                or self._inprocess_error is not None
+                or self._stuck_synthesis is not None
+            ):
+                return sentence, None
+
+            try:
+                return sentence, await self.synthesize_pcm(sentence)
+
+            except PiperInProcessUnavailable:
+                return sentence, None
+
+            except RuntimeError as error:
+
+                # Ex.: timeout da síntese desta frase: ela vai pelo
+                # fallback e o resto da resposta segue.
+                logger.warning(
+                    f"Síntese da frase falhou ({error}); usando fallback"
+                )
+
+                return sentence, None
+
+        async with self._speak_lock:
+
+            started_at = time.time()
+            count = 0
+
+            pending = asyncio.ensure_future(next_audio())
+
+            try:
+
+                while True:
+
+                    item = await pending
+
+                    if item is None:
+                        break
+
+                    pending = asyncio.ensure_future(next_audio())
+
+                    sentence, pcm = item
+
+                    if not sentence:
+                        continue
+
+                    count += 1
+
+                    logger.info(
+                        f"TTS frase {count} ({len(sentence)} caracteres)"
+                    )
+
+                    if pcm is None:
+
+                        await self._speak_fallback(
+                            sentence
+                        )
+
+                    elif pcm:
+
+                        await self._play_pcm(
+                            pcm
+                        )
+
+            except asyncio.CancelledError:
+
+                logger.info(
+                    "TTS cancelado"
+                )
+
+                raise
+
+            finally:
+
+                if not pending.done():
+
+                    pending.cancel()
+
+                    try:
+                        await pending
+
+                    except BaseException:
+                        pass
+
+                else:
+                    _consume_future_exception(pending)
+
+                logger.info(
+                    f"TTS em partes encerrado em "
+                    f"{time.time() - started_at:.2f}s ({count} frase(s))"
+                )
+
     # ------------------------------------------------------------------
     # Voz no processo
     # ------------------------------------------------------------------

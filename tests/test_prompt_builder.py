@@ -41,8 +41,9 @@ FORBIDDEN = (
 )
 
 # F1.7: +15 (hora no fim + regra de ouvir errado/não repetir).
-MAX_SYSTEM_TOKENS = 485          # perfil padrão (meta ~450)
-MAX_SYSTEM_TOKENS_EXTREME = 600  # todos os parâmetros nos extremos
+# F1.6: +20 (+80 caracteres: "Comece com [emoção]: ...").
+MAX_SYSTEM_TOKENS = 505          # perfil padrão (meta ~450)
+MAX_SYSTEM_TOKENS_EXTREME = 620  # todos os parâmetros nos extremos
 MAX_COMPACT_TOKENS = 160
 
 

@@ -36,6 +36,8 @@ DEFAULTS = {
     "drowsy_brightness": 0.75,
     "asleep_brightness": 0.16,
     "mouth": True,
+    # Emoção da resposta (F1.6): dura a fala e mais estes segundos.
+    "emotion_hold_seconds": 4.0,
 }
 
 # Pose neutra (escalas relativas; deslocamentos em fração da altura da tela).
@@ -50,6 +52,8 @@ NEUTRAL = {
     "bright": 1.0,
     "mouth": 0.0,     # abertura da boca (0..1)
     "mouth_vis": 1.0,
+    "arc": 0.0,       # olho em arco "^" (0..1): feliz
+    "asym": 0.0,      # olho direito maior que o esquerdo (curioso)
 }
 
 # Velocidade da interpolação (1/s): maior = mais rápido.
@@ -64,7 +68,23 @@ SPEED = {
     "bright": 2.5,
     "mouth": 22.0,
     "mouth_vis": 3.0,
+    "arc": 7.0,
+    "asym": 6.0,
 }
+
+# Expressões da resposta (F1.6), por cima do modo. "sonolento" usa o
+# estado sonolento que já existe (ver _targets).
+EMOTION_POSES = {
+    "feliz": {"arc": 1.0, "sh": 0.95, "sw": 1.06, "gy": -0.01},
+    "curioso": {"asym": 0.16, "gy": -0.015},
+    "surpreso": {"sw": 1.14, "sh": 1.32},
+    "triste": {"tilt": -0.42, "lid_top": 0.14, "gy": 0.035, "sh": 0.92},
+    "sem_graca": {"gx": 0.085, "gy": 0.035, "sw": 0.84, "sh": 0.78,
+                  "lid_bot": 0.08},
+    "bravo": {"tilt": 0.48, "lid_top": 0.12, "sh": 0.9},
+}
+
+EMOTIONS = (*EMOTION_POSES, "sonolento", "neutro")
 
 BLINK_MIN = 0.06
 JUMP_SECONDS = 0.45
@@ -135,6 +155,10 @@ class FaceModel:
         self.speech_env: list = []
         self.level = 0.0
 
+        # Emoção da resposta: vale durante a fala e até emotion_until.
+        self.emotion = None
+        self.emotion_until = None
+
         # Desligamento
         self.closing_since = None
 
@@ -190,6 +214,21 @@ class FaceModel:
         # conta: o tempo sem interação começa daí).
         self.activity(now)
 
+        if mode == "speaking":
+            # A emoção vale a fala inteira (todas as frases).
+            self.emotion_until = None
+
+        elif self.emotion is not None:
+
+            if mode in ("wake_detected", "listening", "thinking", "transcribing"):
+                # Novo turno: a expressão da resposta anterior sai.
+                self.emotion = None
+
+            elif self.emotion_until is None:
+                self.emotion_until = now + float(
+                    self.cfg["emotion_hold_seconds"]
+                )
+
         if mode == "wake_detected":
             self.jump_start = now
             self.blink_start = None
@@ -215,6 +254,43 @@ class FaceModel:
     def speech_stop(self) -> None:
 
         self.speech_env = []
+
+    def set_emotion(
+        self,
+        emotion: str | None,
+        now: float | None = None
+    ) -> None:
+
+        now = time.time() if now is None else now
+
+        if emotion not in EMOTIONS or emotion == "neutro":
+            self.emotion = None
+            return
+
+        self.emotion = emotion
+        self.activity(now)
+
+        # Fora da fala (ex.: chegou depois): vale só o tempo de espera.
+        self.emotion_until = (
+            None
+            if self.mode == "speaking"
+            else now + float(self.cfg["emotion_hold_seconds"])
+        )
+
+    def active_emotion(
+        self,
+        now: float
+    ) -> str | None:
+
+        if self.emotion is None:
+            return None
+
+        if self.emotion_until is not None and now >= self.emotion_until:
+            self.emotion = None
+            self.emotion_until = None
+            return None
+
+        return self.emotion
 
     def close(
         self,
@@ -371,7 +447,9 @@ class FaceModel:
 
             return target
 
-        if self.sleep_state == DROWSY:
+        emotion = self.active_emotion(now)
+
+        if self.sleep_state == DROWSY or emotion == "sonolento":
 
             droop = 0.5 + 0.5 * math.sin(2 * math.pi * now / 7.0)
 
@@ -381,7 +459,8 @@ class FaceModel:
                 bright=self.cfg["drowsy_brightness"],
             )
 
-            return target
+            if self.sleep_state == DROWSY:
+                return target
 
         if mode == "wake_detected" or mode in ("listening", "follow_up"):
 
@@ -422,6 +501,9 @@ class FaceModel:
                 self.next_look = now + self.rng.uniform(2.5, 7.0)
 
             target["gx"], target["gy"] = self.look_target
+
+        if emotion in EMOTION_POSES:
+            target.update(EMOTION_POSES[emotion])
 
         if level > 0.0:
 

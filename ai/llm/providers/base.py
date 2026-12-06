@@ -491,29 +491,58 @@ class BaseProvider:
                 timeout=timeout + 0.5
             )
 
-        except (httpx.TimeoutException, asyncio.TimeoutError, TimeoutError) as error:
+        except (
+            httpx.TimeoutException,
+            httpx.TransportError,
+            asyncio.TimeoutError,
+            TimeoutError
+        ) as error:
 
-            # Timeout ao conectar não chegou ao servidor; depois de
-            # conectado, o pedido pode ter sido processado (conta).
-            raise ProviderError(
-                ERR_TIMEOUT,
-                f"timeout após {timeout:.1f}s ({type(error).__name__})",
-                reached_server=not isinstance(
-                    error,
-                    (httpx.ConnectTimeout, httpx.PoolTimeout)
-                )
-            ) from error
+            raise transport_error(error, timeout) from error
 
-        except httpx.TransportError as error:
+    async def _stream_lines(
+        self,
+        method: str,
+        url: str,
+        timeout: float,
+        daily_reset_in: float | None = None,
+        **kwargs
+    ):
 
-            raise ProviderError(
-                ERR_NETWORK,
-                f"{type(error).__name__}: {error}",
-                reached_server=isinstance(
-                    error,
-                    (httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError)
-                )
-            ) from error
+        """
+        Linhas de uma resposta em streaming (SSE ou NDJSON). O timeout
+        de leitura vale entre pedaços; o tempo total fica com o roteador.
+        """
+
+        try:
+
+            async with self._client().stream(
+                method,
+                url,
+                timeout=self._timeout(timeout),
+                **kwargs
+            ) as response:
+
+                if response.status_code != 200:
+
+                    await response.aread()
+
+                    raise self.classify_http_error(
+                        response,
+                        daily_reset_in=daily_reset_in
+                    )
+
+                async for line in response.aiter_lines():
+                    yield line
+
+        except (
+            httpx.TimeoutException,
+            httpx.TransportError,
+            asyncio.TimeoutError,
+            TimeoutError
+        ) as error:
+
+            raise transport_error(error, timeout) from error
 
     async def aclose(self) -> None:
 
@@ -666,6 +695,155 @@ class BaseProvider:
     ) -> ProviderResponse:
 
         raise NotImplementedError
+
+    async def stream(
+        self,
+        model: str,
+        messages: list[dict],
+        max_tokens: int | None,
+        timeout: float,
+        meta: dict,
+        daily_reset_in: float | None = None,
+        purpose: str = "chat"
+    ):
+
+        """
+        Texto em pedaços (F1.5). Padrão: resposta inteira de uma vez,
+        para providers sem streaming. meta recebe model e tokens.
+        """
+
+        response = await self.complete(
+            model,
+            messages,
+            max_tokens,
+            timeout,
+            daily_reset_in=daily_reset_in,
+            purpose=purpose
+        )
+
+        meta.update(
+            model=response.model,
+            prompt_tokens=response.prompt_tokens,
+            completion_tokens=response.completion_tokens,
+            total_tokens=response.total_tokens,
+        )
+
+        yield response.text
+
+
+def transport_error(
+    error: Exception,
+    timeout: float
+) -> ProviderError:
+
+    """Erro de rede/timeout do httpx -> ProviderError."""
+
+    if isinstance(
+        error,
+        (httpx.TimeoutException, asyncio.TimeoutError, TimeoutError)
+    ):
+
+        # Timeout ao conectar não chegou ao servidor; depois de
+        # conectado, o pedido pode ter sido processado (conta).
+        return ProviderError(
+            ERR_TIMEOUT,
+            f"timeout após {timeout:.1f}s ({type(error).__name__})",
+            reached_server=not isinstance(
+                error,
+                (httpx.ConnectTimeout, httpx.PoolTimeout)
+            )
+        )
+
+    return ProviderError(
+        ERR_NETWORK,
+        f"{type(error).__name__}: {error}",
+        reached_server=isinstance(
+            error,
+            (httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError)
+        )
+    )
+
+
+class ThinkFilter:
+
+    """
+    Versão em streaming do clean_text: some com <think>...</think>
+    (mesmo partido entre pedaços) e com </think> órfão.
+    """
+
+    OPEN = "<think>"
+    CLOSE = "</think>"
+
+    def __init__(self):
+
+        self.buffer = ""
+        self.inside = False
+        self.dropped = 0
+
+    def feed(
+        self,
+        chunk: str
+    ) -> str:
+
+        self.buffer += chunk or ""
+
+        visible = []
+
+        while self.buffer:
+
+            lowered = self.buffer.lower()
+
+            if self.inside:
+
+                end = lowered.find(self.CLOSE)
+
+                if end == -1:
+                    # Guarda só o que pode ser o começo de "</think>".
+                    keep = len(self.CLOSE) - 1
+                    self.dropped += max(0, len(self.buffer) - keep)
+                    self.buffer = self.buffer[-keep:]
+                    break
+
+                self.dropped += end
+                self.buffer = self.buffer[end + len(self.CLOSE):]
+                self.inside = False
+                continue
+
+            start = lowered.find(self.OPEN)
+            orphan = lowered.find(self.CLOSE)
+
+            if orphan != -1 and (start == -1 or orphan < start):
+                visible.append(self.buffer[:orphan])
+                self.buffer = self.buffer[orphan + len(self.CLOSE):]
+                continue
+
+            if start != -1:
+                visible.append(self.buffer[:start])
+                self.buffer = self.buffer[start + len(self.OPEN):]
+                self.inside = True
+                continue
+
+            # Pode ser o começo de uma tag: segura o "<..." do fim.
+            cut = self.buffer.rfind("<")
+
+            if cut != -1 and len(self.buffer) - cut < len(self.CLOSE):
+                visible.append(self.buffer[:cut])
+                self.buffer = self.buffer[cut:]
+
+            else:
+                visible.append(self.buffer)
+                self.buffer = ""
+
+            break
+
+        return "".join(visible)
+
+    def flush(self) -> str:
+
+        rest = "" if self.inside else self.buffer
+        self.buffer = ""
+
+        return rest
 
 
 def clean_text(text) -> str:

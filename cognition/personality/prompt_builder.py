@@ -187,6 +187,15 @@ def context_line(
     )
 
 
+# F1.6: a resposta começa com a emoção (vira a expressão do rosto e
+# nunca é falada; ver cognition/response/speech_stream.py). Os exemplos
+# do perfil já mostram [surpreso], [feliz] e [curioso]; a regra lista
+# as outras (cabe nos +80 caracteres do teto do prompt). Só no prompt
+# da conversa: o modelo local pequeno quebra com ela.
+EMOTION_RULE = (
+    "Abra com [emoção]; ou neutro, triste, sem_graca, bravo, sonolento."
+)
+
 # Frase do limite que nomeia o que ele nunca diz ser (os testes de
 # termos proibidos ignoram só esta frase).
 MACHINE_RULE_PREFIX = "Nunca diga que é"
@@ -272,6 +281,7 @@ class PromptBuilder:
             self._labeled("Jeito de falar", persona.speech_style),
             self._labeled("Limites", " ".join(persona.boundaries)),
             f"Exemplos:\n{examples}" if examples else "",
+            EMOTION_RULE,
         ]
 
         return "\n\n".join(
@@ -314,6 +324,8 @@ class PromptBuilder:
                 header="Seu jeito agora",
                 limit=rules_count
             ),
+            # Sem a regra da [emoção]: o modelo local pequeno quebra
+            # (responde só "[feliz]"); sem tag = neutro.
             context_line(now, since_last_seconds),
         ]
 

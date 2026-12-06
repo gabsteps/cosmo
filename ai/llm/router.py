@@ -16,6 +16,7 @@ por tentativa e uma reserva de tempo para a camada local.
 """
 
 import asyncio
+import contextlib
 import time
 
 from cosmo.core.config.settings_manager import config
@@ -29,6 +30,7 @@ from cosmo.ai.llm.offline_responses import (
     last_user_text,
 )
 
+from cosmo.ai.llm.providers.base import ThinkFilter
 from cosmo.ai.llm.providers.ollama import OllamaProvider
 from cosmo.ai.llm.providers.openai_compatible import OpenAICompatibleProvider
 
@@ -37,6 +39,7 @@ from cosmo.ai.llm.types import (
     ERR_MODEL_GONE,
     ERR_MODERATION,
     ERR_TIMEOUT,
+    ProviderResponse,
     LAYER_LOCAL,
     LAYER_REMOTE,
     LAYER_TEMPLATE,
@@ -88,6 +91,9 @@ class LLMRouter:
 
     # Sinaliza ao ResponseGenerator que generate() aceita purpose.
     supports_purpose = True
+
+    # generate(..., sink=SpeechStream) fala em partes (F1.5).
+    supports_stream = True
 
     def __init__(
         self,
@@ -176,8 +182,17 @@ class LLMRouter:
         messages,
         purpose: str = PURPOSE_CHAT,
         max_tokens: int | None = None,
-        timeout: float | None = None
+        timeout: float | None = None,
+        sink=None
     ) -> LLMResult:
+
+        """
+        Com sink (ex.: SpeechStream), pede streaming: o texto vai para
+        sink.feed() aos pedaços. Falha antes de o sink entregar a 1ª
+        frase à fala (sink.committed) segue para o próximo provider,
+        como sem streaming; falha depois termina com o que já foi
+        falado (WARNING), sem repetir a resposta por outro provider.
+        """
 
         if isinstance(messages, str):
             messages = [{"role": "user", "content": messages}]
@@ -213,6 +228,13 @@ class LLMRouter:
 
         result = None
 
+        # Só com sink: a assinatura antiga de _run_tier segue valendo.
+        stream_args = (
+            {"sink": sink, "hard_deadline": deadline}
+            if sink is not None
+            else {}
+        )
+
         if remote:
 
             result = await self._run_tier(
@@ -223,7 +245,8 @@ class LLMRouter:
                 max_tokens,
                 deadline - reserve,
                 attempts,
-                started
+                started,
+                **stream_args
             )
 
         if result is None and local:
@@ -242,11 +265,16 @@ class LLMRouter:
                 max_tokens,
                 deadline,
                 attempts,
-                started
+                started,
+                **stream_args
             )
 
         if result is None:
+
             result = self._template(messages, purpose, attempts, started)
+
+            if sink is not None:
+                await sink.feed(result.text)
 
         self.layer_counts[result.layer] = self.layer_counts.get(result.layer, 0) + 1
 
@@ -467,7 +495,9 @@ class LLMRouter:
         max_tokens,
         tier_deadline: float,
         attempts: list,
-        started: float
+        started: float,
+        sink=None,
+        hard_deadline: float | None = None
     ) -> LLMResult | None:
 
         # Limite de tentativas por camada (a local não fica sem vez).
@@ -556,7 +586,9 @@ class LLMRouter:
                     max_tokens,
                     attempt_timeout,
                     attempts,
-                    started
+                    started,
+                    sink=sink,
+                    hard_deadline=hard_deadline
                 )
 
                 if result is not None:
@@ -589,26 +621,269 @@ class LLMRouter:
         max_tokens,
         attempt_timeout: float,
         attempts: list,
-        started: float
+        started: float,
+        sink=None,
+        hard_deadline: float | None = None
     ) -> LLMResult | None:
 
         attempt_started = self.clock()
+        streamed: list[str] = []
 
         try:
 
-            response = await provider.complete(
-                model,
-                messages,
-                max_tokens,
-                attempt_timeout,
-                daily_reset_in=self.budget.seconds_until_reset(provider.name),
-                purpose=purpose
-            )
+            if sink is None:
+
+                response = await provider.complete(
+                    model,
+                    messages,
+                    max_tokens,
+                    attempt_timeout,
+                    daily_reset_in=self.budget.seconds_until_reset(provider.name),
+                    purpose=purpose
+                )
+
+            else:
+
+                response = await self._stream(
+                    provider,
+                    model,
+                    messages,
+                    purpose,
+                    max_tokens,
+                    attempt_timeout,
+                    hard_deadline,
+                    sink,
+                    streamed
+                )
 
         except asyncio.CancelledError:
             raise
 
-        except ProviderError as error:
+        except Exception as error:
+
+            if sink is not None and sink.committed:
+
+                # A fala já começou: fica o que foi dito.
+                return self._partial(
+                    provider,
+                    model,
+                    layer,
+                    purpose,
+                    error,
+                    streamed,
+                    attempts,
+                    attempt_started,
+                    started
+                )
+
+            if sink is not None:
+                sink.reset()
+
+            return self._failed(
+                provider,
+                model,
+                purpose,
+                error,
+                attempts,
+                attempt_started
+            )
+
+        return self._succeeded(
+            provider,
+            layer,
+            purpose,
+            model,
+            response,
+            attempts,
+            attempt_started,
+            started
+        )
+
+    async def _stream(
+        self,
+        provider,
+        model: str,
+        messages,
+        purpose: str,
+        max_tokens,
+        attempt_timeout: float,
+        hard_deadline: float | None,
+        sink,
+        streamed: list
+    ) -> ProviderResponse:
+
+        """
+        Consome o stream do provider e repassa o texto visível ao sink.
+        Até a 1ª frase ir para a fala vale o timeout da tentativa;
+        depois, o prazo total do pedido (o timeout de leitura do
+        provider continua valendo entre pedaços).
+        """
+
+        loop = asyncio.get_running_loop()
+        stream_started = loop.time()
+        meta: dict = {}
+        think = ThinkFilter()
+        extended = False
+
+        try:
+
+            async with (
+                asyncio.timeout(attempt_timeout) as guard,
+                # Fecha a conexão já no cancelamento/timeout.
+                contextlib.aclosing(
+                    provider.stream(
+                        model,
+                        messages,
+                        max_tokens,
+                        attempt_timeout,
+                        meta,
+                        daily_reset_in=self.budget.seconds_until_reset(provider.name),
+                        purpose=purpose
+                    )
+                ) as chunks
+            ):
+
+                async for delta in chunks:
+
+                    visible = think.feed(delta)
+
+                    if visible:
+                        streamed.append(visible)
+                        await sink.feed(visible)
+
+                    if sink.committed and not extended:
+
+                        extended = True
+
+                        logger.info(
+                            f"LLM {provider.name}/{model}: 1ª frase para a "
+                            f"fala em {int((loop.time() - stream_started) * 1000)} ms"
+                        )
+
+                        if hard_deadline is not None:
+                            guard.reschedule(
+                                loop.time()
+                                + max(0.5, hard_deadline - self.clock())
+                            )
+
+                tail = think.flush()
+
+                if tail:
+                    streamed.append(tail)
+                    await sink.feed(tail)
+
+        except TimeoutError as error:
+
+            raise ProviderError(
+                ERR_TIMEOUT,
+                f"timeout do stream após {attempt_timeout:.1f}s"
+                + (" (depois da 1ª frase)" if extended else ""),
+                reached_server=True
+            ) from error
+
+        if think.dropped:
+
+            logger.info(
+                f"LLM {provider.name}/{model}: {think.dropped} caractere(s) "
+                f"de <think> descartados do stream"
+            )
+
+        if meta.get("reasoning_chunks"):
+
+            logger.info(
+                f"LLM {provider.name}/{model}: {meta['reasoning_chunks']} "
+                f"pedaço(s) de raciocínio descartados do stream"
+            )
+
+        text = "".join(streamed).strip()
+
+        if not text:
+
+            raise ProviderError(
+                ERR_BAD_RESPONSE,
+                f"stream sem texto (finish_reason="
+                f"{meta.get('finish_reason')}, "
+                f"raciocínio={bool(meta.get('reasoning_chunks'))})",
+                status=200
+            )
+
+        return ProviderResponse(
+            text=text,
+            model=str(meta.get("model") or model),
+            prompt_tokens=meta.get("prompt_tokens"),
+            completion_tokens=meta.get("completion_tokens"),
+            total_tokens=meta.get("total_tokens"),
+        )
+
+    def _partial(
+        self,
+        provider,
+        model: str,
+        layer: str,
+        purpose: str,
+        error: Exception,
+        streamed: list,
+        attempts: list,
+        attempt_started: float,
+        started: float
+    ) -> LLMResult:
+
+        if not isinstance(error, ProviderError):
+            error = ProviderError(
+                ERR_BAD_RESPONSE,
+                f"{type(error).__name__}: {error}"
+            )
+
+        elapsed_ms = int((self.clock() - attempt_started) * 1000)
+        total_ms = int((self.clock() - started) * 1000)
+
+        self.budget.record(provider.name, model, purpose)
+
+        self.breakers.record_failure(
+            provider.name,
+            model,
+            error,
+            failure_scope=provider.cfg.get("failure_scope", "provider")
+        )
+
+        attempts.append(
+            {
+                "provider": provider.name,
+                "model": model,
+                "ok": False,
+                "partial": True,
+                "error": error.kind,
+                "status": error.status,
+                "latency_ms": elapsed_ms,
+            }
+        )
+
+        logger.warning(
+            f"LLM {provider.name}/{model}: stream caiu depois do início "
+            f"da fala ({error.short()}); fica o que já foi falado"
+        )
+
+        return LLMResult(
+            text="".join(streamed).strip(),
+            provider=provider.name,
+            model=model,
+            layer=layer,
+            latency_ms=total_ms,
+            attempts=list(attempts),
+            truncated=True,
+        )
+
+    def _failed(
+        self,
+        provider,
+        model: str,
+        purpose: str,
+        error: Exception,
+        attempts: list,
+        attempt_started: float
+    ) -> None:
+
+        if isinstance(error, ProviderError):
 
             elapsed_ms = int((self.clock() - attempt_started) * 1000)
 
@@ -645,33 +920,43 @@ class LLMRouter:
 
             return None
 
-        except Exception as error:
+        elapsed_ms = int((self.clock() - attempt_started) * 1000)
 
-            elapsed_ms = int((self.clock() - attempt_started) * 1000)
+        wrapped = ProviderError(
+            ERR_BAD_RESPONSE,
+            f"{type(error).__name__}: {error}"
+        )
 
-            wrapped = ProviderError(
-                ERR_BAD_RESPONSE,
-                f"{type(error).__name__}: {error}"
-            )
+        self.breakers.record_failure(provider.name, model, wrapped)
 
-            self.breakers.record_failure(provider.name, model, wrapped)
+        attempts.append(
+            {
+                "provider": provider.name,
+                "model": model,
+                "ok": False,
+                "error": "unexpected",
+                "latency_ms": elapsed_ms,
+            }
+        )
 
-            attempts.append(
-                {
-                    "provider": provider.name,
-                    "model": model,
-                    "ok": False,
-                    "error": "unexpected",
-                    "latency_ms": elapsed_ms,
-                }
-            )
+        logger.error(
+            f"LLM {provider.name}/{model}: erro inesperado: "
+            f"{type(error).__name__}: {mask_secrets(error)}"
+        )
 
-            logger.error(
-                f"LLM {provider.name}/{model}: erro inesperado: "
-                f"{type(error).__name__}: {mask_secrets(error)}"
-            )
+        return None
 
-            return None
+    def _succeeded(
+        self,
+        provider,
+        layer: str,
+        purpose: str,
+        model: str,
+        response: ProviderResponse,
+        attempts: list,
+        attempt_started: float,
+        started: float
+    ) -> LLMResult:
 
         elapsed_ms = int((self.clock() - attempt_started) * 1000)
 

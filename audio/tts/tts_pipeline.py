@@ -47,7 +47,8 @@ class TTSPipeline:
     async def speak_response(
         self,
         text: str,
-        follow_up=None
+        follow_up=None,
+        emotion: str | None = None
     ) -> None:
 
         """
@@ -65,7 +66,39 @@ class TTSPipeline:
 
             return
 
-        text = text.strip()
+        await self._speak(
+            text.strip(),
+            None,
+            follow_up,
+            emotion
+        )
+
+    async def speak_stream(
+        self,
+        stream,
+        follow_up=None
+    ) -> None:
+
+        """
+        Fala em partes (F1.5): uma frase de cada vez, conforme o LLM
+        escreve (stream: SpeechStream). Mesmo fim do speak_response:
+        cooldown ou janela, só depois da ÚLTIMA frase.
+        """
+
+        await self._speak(
+            stream.first_text,
+            stream,
+            follow_up,
+            stream.emotion
+        )
+
+    async def _speak(
+        self,
+        text: str,
+        stream,
+        follow_up,
+        emotion: str | None
+    ) -> None:
 
         cancelled = False
 
@@ -79,6 +112,10 @@ class TTSPipeline:
                 text
             )
 
+            self._show_emotion(
+                emotion
+            )
+
             await async_event_bus.emit(
                 TTS_STARTED,
                 {
@@ -87,9 +124,17 @@ class TTSPipeline:
                 priority=async_event_bus.PRIORITY_AUDIO
             )
 
-            await tts_manager.speak(
-                text
-            )
+            if stream is None:
+
+                await tts_manager.speak(
+                    text
+                )
+
+            else:
+
+                await tts_manager.speak_parts(
+                    stream.sentences()
+                )
 
         except asyncio.CancelledError:
 
@@ -106,6 +151,9 @@ class TTSPipeline:
             )
 
         finally:
+
+            if stream is not None:
+                text = stream.text or text
 
             open_window = self._should_open_window(
                 follow_up,
@@ -177,6 +225,29 @@ class TTSPipeline:
         if open_window:
 
             await follow_up.run_window()
+
+    def _show_emotion(
+        self,
+        emotion: str | None
+    ) -> None:
+
+        """Expressão do rosto durante a fala e um pouco depois (F1.6)."""
+
+        try:
+
+            from cosmo.interfaces.face.face_controller import (
+                face_controller
+            )
+
+            face_controller.set_emotion(
+                emotion or "neutro"
+            )
+
+        except Exception as error:
+
+            logger.debug(
+                f"Rosto: emoção não enviada: {error}"
+            )
 
     def _should_open_window(
         self,

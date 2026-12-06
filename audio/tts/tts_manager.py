@@ -22,6 +22,33 @@ class TTSManager:
             text
         )
 
+    async def speak_parts(
+        self,
+        parts
+    ) -> None:
+
+        """Fala frases que chegam aos poucos (async iterator)."""
+
+        speak_parts = getattr(
+            self.provider,
+            "speak_parts",
+            None
+        )
+
+        if speak_parts is not None:
+
+            await speak_parts(
+                parts
+            )
+
+            return
+
+        async for sentence in parts:
+
+            await self.provider.speak(
+                sentence
+            )
+
     async def warmup(
         self
     ) -> bool:

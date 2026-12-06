@@ -97,7 +97,8 @@ async def main():
     assert messages[0]["role"] == "system"
     assert persona_prompt.startswith("Você é o Cosmo, ")
     # F1.7: +60 (hora no fim + regra de ouvir errado/não repetir).
-    assert len(persona_prompt) <= 1960, len(persona_prompt)
+    # F1.6: +80 (regra da [emoção] no início).
+    assert len(persona_prompt) <= 2040, len(persona_prompt)
     assert persona_prompt.splitlines()[-1].startswith("Agora: ")
     assert messages[-1] == {"role": "user", "content": "qual é o próximo passo?"}
 

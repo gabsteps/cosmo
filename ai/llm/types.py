@@ -35,6 +35,8 @@ class LLMResult:
     completion_tokens: int | None = None
     total_tokens: int | None = None
     attempts: list[dict] = field(default_factory=list)
+    # Stream que caiu depois do início da fala (F1.5).
+    truncated: bool = False
 
     def __str__(self) -> str:
         return self.text

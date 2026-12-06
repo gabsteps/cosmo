@@ -10,6 +10,7 @@ mais na lista é pulado sem gastar chamada.
 """
 
 import asyncio
+import contextlib
 import json
 import time
 from datetime import datetime, timezone
@@ -446,21 +447,20 @@ class OpenAICompatibleProvider(BaseProvider):
     # Chat completions
     # ---------------------------------------------------------
 
-    async def complete(
+    def _chat_request(
         self,
         model: str,
         messages: list[dict],
         max_tokens: int | None,
-        timeout: float,
-        daily_reset_in: float | None = None,
-        purpose: str = "chat"
-    ) -> ProviderResponse:
+        purpose: str,
+        stream: bool
+    ) -> tuple[dict, bytes]:
 
         payload = {
             "model": model,
             "messages": self.prepare_messages(messages, purpose=purpose),
             "temperature": self.temperature,
-            "stream": False,
+            "stream": stream,
         }
 
         max_tokens = self.effective_max_tokens(max_tokens)
@@ -480,12 +480,154 @@ class OpenAICompatibleProvider(BaseProvider):
         if key:
             headers["Authorization"] = f"Bearer {key}"
 
+        return headers, json.dumps(payload).encode("utf-8")
+
+    async def stream(
+        self,
+        model: str,
+        messages: list[dict],
+        max_tokens: int | None,
+        timeout: float,
+        meta: dict,
+        daily_reset_in: float | None = None,
+        purpose: str = "chat"
+    ):
+
+        """
+        Chat completions com stream: true (SSE). Só delta.content vira
+        texto; raciocínio (delta.reasoning*) é contado e descartado.
+        """
+
+        headers, content = self._chat_request(
+            model, messages, max_tokens, purpose, stream=True
+        )
+
+        meta.setdefault("reasoning_chunks", 0)
+
+        # Servidor que ignora stream: true e manda o JSON inteiro.
+        plain: list[str] = []
+        sse = False
+
+        async with contextlib.aclosing(
+            self._stream_lines(
+                "POST",
+                f"{self.base_url}/chat/completions",
+                timeout=timeout,
+                daily_reset_in=daily_reset_in,
+                headers=headers,
+                content=content
+            )
+        ) as lines:
+
+            async for line in lines:
+
+                if not line.strip().startswith("data:"):
+
+                    if not sse and len(plain) < 2000:
+                        plain.append(line)
+
+                    continue
+
+                sse = True
+                line = line.strip()
+                data = line[5:].strip()
+
+                if data == "[DONE]":
+                    break
+
+                try:
+                    chunk = json.loads(data)
+
+                except ValueError as error:
+
+                    raise ProviderError(
+                        ERR_BAD_RESPONSE,
+                        "JSON inválido no stream",
+                        status=200
+                    ) from error
+
+                if not isinstance(chunk, dict):
+                    continue
+
+                if chunk.get("error") and not chunk.get("choices"):
+
+                    raise ProviderError(
+                        ERR_BAD_RESPONSE,
+                        f"erro no stream: {str(chunk['error'])[:200]}",
+                        status=200
+                    )
+
+                if chunk.get("model"):
+                    meta["model"] = str(chunk["model"])
+
+                usage = chunk.get("usage") or (
+                    chunk.get("x_groq") or {}
+                ).get("usage")
+
+                if isinstance(usage, dict):
+                    meta["prompt_tokens"] = usage.get("prompt_tokens")
+                    meta["completion_tokens"] = usage.get("completion_tokens")
+                    meta["total_tokens"] = usage.get("total_tokens")
+
+                for choice in chunk.get("choices") or []:
+
+                    delta = choice.get("delta") or {}
+
+                    if delta.get("reasoning") or delta.get("reasoning_content"):
+                        meta["reasoning_chunks"] += 1
+
+                    if choice.get("finish_reason"):
+                        meta["finish_reason"] = choice["finish_reason"]
+
+                    text = delta.get("content")
+
+                    if isinstance(text, str) and text:
+                        yield text
+
+        if not sse and "".join(plain).strip():
+
+            try:
+                data = json.loads("\n".join(plain))
+
+            except ValueError as error:
+
+                raise ProviderError(
+                    ERR_BAD_RESPONSE,
+                    "resposta sem stream e sem JSON válido",
+                    status=200
+                ) from error
+
+            response = self._parse_completion(data, model)
+
+            meta.update(
+                model=response.model,
+                prompt_tokens=response.prompt_tokens,
+                completion_tokens=response.completion_tokens,
+                total_tokens=response.total_tokens,
+            )
+
+            yield response.text
+
+    async def complete(
+        self,
+        model: str,
+        messages: list[dict],
+        max_tokens: int | None,
+        timeout: float,
+        daily_reset_in: float | None = None,
+        purpose: str = "chat"
+    ) -> ProviderResponse:
+
+        headers, content = self._chat_request(
+            model, messages, max_tokens, purpose, stream=False
+        )
+
         response = await self._request(
             "POST",
             f"{self.base_url}/chat/completions",
             timeout=timeout,
             headers=headers,
-            content=json.dumps(payload).encode("utf-8")
+            content=content
         )
 
         if response.status_code != 200:
@@ -505,6 +647,14 @@ class OpenAICompatibleProvider(BaseProvider):
                 "JSON inválido na resposta",
                 status=200
             ) from error
+
+        return self._parse_completion(data, model)
+
+    def _parse_completion(
+        self,
+        data,
+        model: str
+    ) -> ProviderResponse:
 
         # Alguns gateways devolvem 200 com {"error": {...}}.
         if isinstance(data, dict) and data.get("error") and not data.get("choices"):

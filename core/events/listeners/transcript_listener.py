@@ -1,5 +1,3 @@
-import asyncio
-
 from cosmo.core.logger.logger_manager import (
     logger
 )
@@ -151,10 +149,12 @@ async def on_transcript_ready(
         text
     )
 
-    asyncio.create_task(
+    # Rastreada: o desligamento cancela a geração (e o stream do LLM).
+    async_runtime.spawn(
         conversation_pipeline.process_text(
             text
-        )
+        ),
+        name="ConversationPipeline"
     )
 
 

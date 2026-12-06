@@ -46,6 +46,11 @@ from cosmo.ai.llm.prompt_sources import (
     register_system_prompt_source
 )
 
+from cosmo.cognition.response.speech_stream import (
+    NEUTRAL,
+    parse_emotion
+)
+
 
 # Emojis e símbolos gráficos: viram ruído na voz (o prompt já proíbe,
 # mas o modelo às vezes escapa; validação real de 05/12: "😜").
@@ -73,6 +78,36 @@ def strip_emojis(text: str) -> str:
     text = re.sub(r"\s+([,.!?])", r"\1", text)
 
     return text.strip()
+
+
+def speech_filter(text: str) -> str:
+
+    """
+    Filtro de cada frase falada: quebras de linha viram espaço
+    ("[triste]\n\nOpa.\n\nTô aqui."), sem emojis nem negrito/itálico.
+    """
+
+    text = re.sub(r"\s*\n+\s*", " ", (text or "").replace("*", ""))
+
+    return strip_emojis(text)
+
+
+class Reply(str):
+
+    """Texto da resposta (sem a tag) com a emoção (F1.6)."""
+
+    emotion = NEUTRAL
+
+    def __new__(
+        cls,
+        text: str,
+        emotion: str = NEUTRAL
+    ):
+
+        reply = super().__new__(cls, text)
+        reply.emotion = emotion or NEUTRAL
+
+        return reply
 
 
 async def call_llm(
@@ -113,7 +148,54 @@ async def call_llm(
             f"LLM devolveu tipo inesperado: {type(result).__name__}"
         )
 
-    return strip_emojis(text)
+    # A tag de emoção do início nunca é falada nem vai ao histórico.
+    emotion, text = parse_emotion(text)
+    text = speech_filter(text)
+
+    if not text:
+        raise ValueError("LLM devolveu só a tag de emoção")
+
+    return Reply(text, emotion)
+
+
+async def stream_llm(
+    llm_provider,
+    messages: list[dict[str, str]],
+    speech,
+    purpose: str = "chat"
+) -> str:
+
+    """
+    Streaming (F1.5): o roteador manda o texto aos pedaços para o
+    SpeechStream, que fala frase por frase. Devolve a resposta inteira
+    (sem a tag); a emoção fica em speech.emotion.
+    """
+
+    result = await llm_provider.generate(
+        messages,
+        purpose=purpose,
+        sink=speech
+    )
+
+    await speech.finish(
+        drop_partial=bool(getattr(result, "truncated", False))
+    )
+
+    if not speech.text:
+        raise ValueError("stream sem nada para falar")
+
+    return Reply(speech.text, speech.emotion)
+
+
+def can_stream(
+    llm_provider,
+    speech
+) -> bool:
+
+    return (
+        speech is not None
+        and bool(getattr(llm_provider, "supports_stream", False))
+    )
 
 
 class ResponseGenerator:
@@ -339,8 +421,16 @@ class ResponseGenerator:
         self,
         user_text: str,
         llm_provider=None,
-        allow_destructive: bool = True
+        allow_destructive: bool = True,
+        speech=None
     ) -> str:
+
+        """
+        Resposta (Reply: texto sem a tag + emoção). Com `speech`
+        (SpeechStream) e um LLM com streaming, as frases vão para a fala
+        enquanto chegam; comandos locais e erros seguem sem streaming
+        (speech.started fica False).
+        """
 
         user_text = user_text.strip()
 
@@ -393,11 +483,28 @@ class ResponseGenerator:
                 user_text
             )
 
-            response_text = await call_llm(
-                llm_provider,
-                messages,
-                purpose="chat"
-            )
+            if llm_provider is None:
+
+                from cosmo.ai.llm.router import get_llm_router
+
+                llm_provider = get_llm_router()
+
+            if can_stream(llm_provider, speech):
+
+                response_text = await stream_llm(
+                    llm_provider,
+                    messages,
+                    speech,
+                    purpose="chat"
+                )
+
+            else:
+
+                response_text = await call_llm(
+                    llm_provider,
+                    messages,
+                    purpose="chat"
+                )
 
             conversation_manager.add_user_message(
                 user_text
@@ -420,6 +527,23 @@ class ResponseGenerator:
             logger.exception(
                 f"Erro ao gerar resposta: {error}"
             )
+
+            if speech is not None and speech.started:
+
+                # A fala já começou: não emenda a frase de erro; o turno
+                # fica no histórico com o que já foi falado.
+                try:
+
+                    conversation_manager.add_user_message(user_text)
+                    conversation_manager.add_assistant_message(speech.text)
+
+                except Exception as history_error:
+
+                    logger.warning(
+                        f"Falha ao guardar o turno interrompido: {history_error}"
+                    )
+
+                return Reply(speech.text, speech.emotion)
 
             return fallback_manager.llm_error()
 

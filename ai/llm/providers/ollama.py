@@ -5,6 +5,7 @@ Pensado para a camada degradada: prompt compacto, poucos tokens
 e timeout curto (configurados em llm.providers[]).
 """
 
+import contextlib
 import json
 
 from cosmo.core.logger.logger_manager import logger
@@ -79,15 +80,14 @@ class OllamaProvider(BaseProvider):
                 f"LLM {self.name}: pré-carga do modelo falhou: {error}"
             )
 
-    async def complete(
+    def _chat_payload(
         self,
         model: str,
         messages: list[dict],
         max_tokens: int | None,
-        timeout: float,
-        daily_reset_in: float | None = None,
-        purpose: str = "chat"
-    ) -> ProviderResponse:
+        purpose: str,
+        stream: bool
+    ) -> bytes:
 
         options = {
             "temperature": self.temperature,
@@ -104,7 +104,7 @@ class OllamaProvider(BaseProvider):
         payload = {
             "model": model,
             "messages": self.prepare_messages(messages, purpose=purpose),
-            "stream": False,
+            "stream": stream,
             "options": options,
         }
 
@@ -113,23 +113,118 @@ class OllamaProvider(BaseProvider):
 
         payload.update(self.model_extra_body(model))
 
+        return json.dumps(payload).encode("utf-8")
+
+    def classify_http_error(
+        self,
+        response,
+        daily_reset_in: float | None = None
+    ) -> ProviderError:
+
+        error = super().classify_http_error(response, daily_reset_in)
+
+        # O Ollama devolve 404 "model ... not found" (precisa de pull).
+        if response.status_code == 404:
+            error.kind = ERR_MODEL_GONE
+
+        return error
+
+    async def stream(
+        self,
+        model: str,
+        messages: list[dict],
+        max_tokens: int | None,
+        timeout: float,
+        meta: dict,
+        daily_reset_in: float | None = None,
+        purpose: str = "chat"
+    ):
+
+        """/api/chat com stream: true (uma linha JSON por pedaço)."""
+
+        async with contextlib.aclosing(
+            self._stream_lines(
+                "POST",
+                f"{self.base_url}/api/chat",
+                timeout=timeout,
+                headers={"Content-Type": "application/json"},
+                content=self._chat_payload(
+                    model, messages, max_tokens, purpose, stream=True
+                )
+            )
+        ) as lines:
+
+            async for line in lines:
+
+                line = line.strip()
+
+                if not line:
+                    continue
+
+                try:
+                    chunk = json.loads(line)
+
+                except ValueError as error:
+
+                    raise ProviderError(
+                        ERR_BAD_RESPONSE,
+                        "JSON inválido no stream do Ollama",
+                        status=200
+                    ) from error
+
+                if chunk.get("error"):
+
+                    raise ProviderError(
+                        ERR_BAD_RESPONSE,
+                        f"erro no stream do Ollama: {str(chunk['error'])[:200]}",
+                        status=200
+                    )
+
+                if chunk.get("model"):
+                    meta["model"] = str(chunk["model"])
+
+                text = (chunk.get("message") or {}).get("content")
+
+                if isinstance(text, str) and text:
+                    yield text
+
+                if chunk.get("done"):
+
+                    prompt_tokens = chunk.get("prompt_eval_count")
+                    completion_tokens = chunk.get("eval_count")
+
+                    meta["prompt_tokens"] = prompt_tokens
+                    meta["completion_tokens"] = completion_tokens
+
+                    if prompt_tokens is not None or completion_tokens is not None:
+                        meta["total_tokens"] = (
+                            (prompt_tokens or 0) + (completion_tokens or 0)
+                        )
+
+                    break
+
+    async def complete(
+        self,
+        model: str,
+        messages: list[dict],
+        max_tokens: int | None,
+        timeout: float,
+        daily_reset_in: float | None = None,
+        purpose: str = "chat"
+    ) -> ProviderResponse:
+
         response = await self._request(
             "POST",
             f"{self.base_url}/api/chat",
             timeout=timeout,
             headers={"Content-Type": "application/json"},
-            content=json.dumps(payload).encode("utf-8")
+            content=self._chat_payload(
+                model, messages, max_tokens, purpose, stream=False
+            )
         )
 
         if response.status_code != 200:
-
-            error = self.classify_http_error(response)
-
-            # O Ollama devolve 404 "model ... not found" (precisa de pull).
-            if response.status_code == 404:
-                error.kind = ERR_MODEL_GONE
-
-            raise error
+            raise self.classify_http_error(response)
 
         try:
 

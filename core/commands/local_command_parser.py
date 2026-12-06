@@ -31,6 +31,28 @@ class LocalCommandParser:
             "esqueça tudo sobre mim": "memory_clear",
         }
 
+        # Perguntas factuais respondidas sem LLM (F1.8). Toda frase tem
+        # "hoje", "agora" ou "são": "que dia é?" ou "horas" soltos podem
+        # ser outra coisa ("que dia é o natal") e vão para o LLM.
+        self.info_commands = {
+            "que horas sao": "time_now",
+            "que horas que sao": "time_now",
+            "quantas horas sao": "time_now",
+            "que hora e agora": "time_now",
+            "que hora que e agora": "time_now",
+            "que horas sao agora": "time_now",
+            "que dia e hoje": "date_today",
+            "que dia que e hoje": "date_today",
+            "hoje e que dia": "date_today",
+            "qual e data de hoje": "date_today",
+            "qual data de hoje": "date_today",
+            "que data e hoje": "date_today",
+            "que dia da semana e hoje": "weekday_today",
+            "hoje e que dia da semana": "weekday_today",
+            "qual e dia da semana hoje": "weekday_today",
+            "qual dia da semana e hoje": "weekday_today",
+        }
+
     # Palavras de cortesia/vocativo aceitas SÓ no início ou no fim
     # ("cosmo, desligar sistema por favor"). Já normalizadas.
     COURTESY_WORDS = (
@@ -49,6 +71,23 @@ class LocalCommandParser:
         "ei",
         "oi",
         "ok",
+    )
+
+    # Cortesias a mais, só para as perguntas factuais ("me diz que
+    # horas são"). Não valem para desligar/apagar ("sabe desligar").
+    INFO_COURTESY_WORDS = (
+        "voce sabe me dizer",
+        "voce pode me dizer",
+        "pode me dizer",
+        "sabe me dizer",
+        "voce sabe",
+        "me diz ai",
+        "me diz",
+        "me diga",
+        "me fala",
+        "diz ai",
+        "sabe",
+        "hein",
     )
 
     # Artigos soltos não mudam o comando ("desligar o sistema" =
@@ -83,6 +122,8 @@ class LocalCommandParser:
             candidates
         ) or self._parse_from_fallback(
             candidates
+        ) or self._parse_info(
+            text
         )
 
         if (
@@ -144,15 +185,35 @@ class LocalCommandParser:
 
         return len(rest.split()) == 1
 
+    def _parse_info(
+        self,
+        text: str
+    ) -> str | None:
+
+        """Hora/data (F1.8): frase inteira, com mais cortesias nas pontas."""
+
+        candidates = self._candidates(
+            self._normalize(text),
+            extra=self.INFO_COURTESY_WORDS
+        )
+
+        for phrase, intent in self.info_commands.items():
+
+            if phrase in candidates:
+                return intent
+
+        return None
+
     def _candidates(
         self,
-        normalized: str
+        normalized: str,
+        extra: tuple = ()
     ) -> set[str]:
 
         """A frase e as versões sem cortesias nas pontas."""
 
         courtesy = sorted(
-            self.COURTESY_WORDS,
+            (*self.COURTESY_WORDS, *extra),
             key=len,
             reverse=True
         )

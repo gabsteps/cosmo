@@ -77,7 +77,7 @@ class FaceRenderer:
 
         """
         Lista de formas (cx, cy, w, h, raio, lid_top, lid_bot, tilt,
-        brilho) para a pose.
+        brilho, arco) para a pose.
         """
 
         H = self.height
@@ -88,23 +88,29 @@ class FaceRenderer:
         w = self.eye_w * pose["sw"]
         h = max(2.0, self.eye_h * pose["sh"])
         r = self.eye_r * min(pose["sw"], 1.2)
+        arc = max(0.0, min(1.0, pose.get("arc", 0.0)))
+        asym = pose.get("asym", 0.0)
 
         result = []
 
         for side in (-1.0, 1.0):
 
+            # Curioso: o olho direito cresce e o esquerdo encolhe.
+            scale = 1.0 + side * asym
+
             result.append(
                 (
                     self.width / 2 + side * self.eye_dx + gx,
                     self.eye_cy + gy,
-                    w,
-                    h,
+                    w * (1.0 + side * asym * 0.3),
+                    max(2.0, h * scale),
                     r,
                     pose["lid_top"],
                     pose["lid_bot"],
                     # Pálpebras espelhadas (inclinação para fora).
                     -side * pose["tilt"],
                     bright,
+                    arc,
                 )
             )
 
@@ -126,6 +132,7 @@ class FaceRenderer:
                     0.0,
                     0.0,
                     mouth_alpha * (0.55 + 0.45 * m),
+                    0.0,
                 )
             )
 
@@ -159,6 +166,7 @@ class FaceRenderer:
         lid_bot = key[4] / 200
         tilt = key[5] / 200
         bright = key[6] / 128
+        arc = key[7] / 100
 
         sw = int(math.ceil(w)) + 4
         sh = int(math.ceil(h)) + 4
@@ -189,6 +197,12 @@ class FaceRenderer:
             bottom = hh - lid_bot * h
             alpha *= np.clip(bottom - ys + 0.5, 0.0, 1.0)
 
+        if arc > 0.001:
+            # Feliz "^": faixa curva, com as pontas caídas.
+            curve = -hh + arc * 0.5 * h * (xs / max(hw, 1.0)) ** 2
+            alpha *= np.clip(ys - curve + 0.5, 0.0, 1.0)
+            alpha *= np.clip(curve + h * (1.0 - 0.64 * arc) - ys + 0.5, 0.0, 1.0)
+
         sprite = (
             alpha[..., None] * (self.color * bright)
         ).astype(np.uint8)
@@ -207,7 +221,7 @@ class FaceRenderer:
 
         """Região na tela (recortada) e a forma; None se invisível."""
 
-        cx, cy, w, h, r, lid_top, lid_bot, tilt, bright = shape
+        cx, cy, w, h, r, lid_top, lid_bot, tilt, bright, arc = shape
 
         if bright <= 0.004:
             return None
@@ -220,6 +234,7 @@ class FaceRenderer:
             round(lid_bot * 200),
             round(tilt * 200),
             round(min(1.0, bright) * 128),
+            round(arc * 100),
         )
 
         sprite = self._sprite(key)

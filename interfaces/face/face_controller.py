@@ -389,6 +389,22 @@ class FaceController:
                 f"Rosto: envelope da fala falhou: {error}"
             )
 
+    def set_emotion(
+        self,
+        emotion: str
+    ) -> None:
+
+        """Expressão da resposta (F1.6): vale a fala e alguns segundos."""
+
+        if self.process is None:
+            return
+
+        self._send(
+            {
+                "emotion": str(emotion or "neutro")
+            }
+        )
+
     def speech_stopped(self) -> None:
 
         if self.process is None:

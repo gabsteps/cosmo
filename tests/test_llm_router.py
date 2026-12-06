@@ -1089,8 +1089,17 @@ async def test_pipeline_uses_router(base):
             super().__init__(llm_provider=router, timeout_seconds=5)
             self.responses = []
 
-        async def _emit_response(self, response_text, source_text):
-            self.responses.append(response_text)
+        async def _emit_response(self, response_text, source_text, emotion=None, stream=None):
+            # F1.5: com llm.streaming, a fala chega como SpeechStream
+            # (o texto inteiro fica em stream.text).
+            self.responses.append(stream if stream is not None else response_text)
+
+        async def process_text(self, text):
+            await super().process_text(text)
+            self.responses = [
+                getattr(item, "text", item) if not isinstance(item, str) else item
+                for item in self.responses
+            ]
 
     from cosmo.data.database.database import db
 
