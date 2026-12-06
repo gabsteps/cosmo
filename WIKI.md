@@ -55,7 +55,7 @@ The system language and command vocabulary are primarily Brazilian Portuguese. T
 - ✅ Conversation/TTS concurrency protection with guard methods
 - ✅ Local fallbacks standardized across error paths
 - ✅ ConversationManager history limit (10 messages)
-- ✅ Safe handling of incomplete personality commands with fallback responses
+- ✅ Permanent personality (overrides + version + JSONL history), ready for an evolving personality; no voice commands change it
 - ✅ Lightweight persona/personality parameter persistence (JSON state file)
 - ✅ Persistent memory with SQLite repositories (users, memories, conversations, events, faces, system_state, local_commands, personality metadata)
 - ✅ WebUI as read-only observability dashboard inside Cosmo process
@@ -66,7 +66,6 @@ The system language and command vocabulary are primarily Brazilian Portuguese. T
 - ✅ Event persistence to SQLite EventRepository
 - ✅ Diagnostics/runtime snapshots via DiagnosticsManager
 - ✅ Database-backed local commands with fallback phrases
-- ✅ Database-backed personality command aliases and number words
 - ✅ Provider-based TTS factory with Piper and Espeak implementations
 - ✅ Vosk wakeword detection with continuous monitoring
 
@@ -91,10 +90,9 @@ flowchart TD
     STT --> Transcript["TRANSCRIPT_READY event"]
     
     Transcript --> Pipeline["ConversationPipeline<br/>(30s timeout)"]
-    Pipeline --> Generator["ResponseGenerator<br/>(command/personality/LLM)"]
+    Pipeline --> Generator["ResponseGenerator<br/>(local command/LLM)"]
     
     Generator --> LocalCommands["LocalCommandHandler<br/>(database-backed)"]
-    Generator --> PersonalityCmd["PersonalityCommandParser<br/>(database aliases + numbers)"]
     Generator --> LLM["LLM Provider<br/>(OpenRouter/Ollama)"]
     
     LocalCommands --> Memory["MemoryManager<br/>(extraction + filtering)"]
@@ -536,24 +534,13 @@ flowchart TD
     
     LocalParse -->|yes, match| LocalHandler["LocalCommandHandler<br/>(section 12)<br/>→ returns text directly"]
     
-    LocalParse -->|no| PersonalityParse{"Personality<br/>command?"}
-    
-    PersonalityParse -->|incomplete<br/>params| Incomplete["Return command_incomplete<br/>fallback<br/>→ save short-term history"]
-    
-    PersonalityParse -->|complete| UpdateState["Update<br/>personality_state"]
-    UpdateState --> SaveJSON["Save to JSON<br/>personality_state.json"]
-    SaveJSON --> ConfirmLLM["Ask LLM for<br/>short confirmation"]
-    ConfirmLLM --> Response["→ response_generated"]
-    
-    PersonalityParse -->|no command| BuildPrompt["Build system prompt<br/>(persona + params<br/>+ memory + history)"]
+    LocalParse -->|no| BuildPrompt["Build system prompt<br/>(persona + params<br/>+ memory + history)"]
     BuildPrompt --> CallLLM["Call LLM provider<br/>(OpenRouter/Ollama)"]
     CallLLM --> LLMResponse["Get assistant text"]
     LLMResponse --> ExtractMemory["Extract memories?"]
     ExtractMemory -->|yes| SaveMemory["MemoryManager<br/>.save_memories()"]
     
     LocalHandler --> SaveConv["Save conversation<br/>to SQLite"]
-    Incomplete --> SaveConv
-    ConfirmLLM --> SaveConv
     SaveMemory --> SaveConv
     
     SaveConv --> EmitResponse["emit response_generated<br/>(text, response_data)"]
@@ -563,13 +550,12 @@ flowchart TD
 
 1. **Empty check:** Skip if `not user_text.strip()`
 2. **Local command check:** `LocalCommandParser.parse(text)` returns intent or None
-3. **Personality command check:** `PersonalityCommandParser.parse(text)` returns `PersonalityCommandParseResult`
-4. **LLM check:** For normal text, call provider
+3. **LLM:** everything else goes to the LLM. Requests like "aumenta o humor para 70" are ordinary conversation (voice personality commands were removed; the alias tables in the database are no longer used)
 
 **Memory Integration:**
 
-- Memories NOT extracted for: local commands, incomplete personality commands
-- Memories extracted for: complete personality commands (via LLM confirmation) and normal LLM responses
+- Memories NOT extracted for: local commands
+- Memories extracted for: normal LLM responses
 - Memories saved by: `MemoryManager.process_interaction(user_text, assistant_text, extract_memories=bool)`
 
 **Prompt Construction:**
@@ -673,13 +659,9 @@ flowchart TD
     File --> Prompt["PromptBuilder<br/>(inject params)"]
     Prompt --> LLM["LLM system prompt"]
     
-    UserSpeech["User speech:<br/>set [param] to [value]"] --> Parser["PersonalityCommandParser<br/>(database aliases)"]
-    Parser --> Result["PersonalityCommandParseResult"]
-    Result -->|incomplete| Fallback["command_incomplete<br/>fallback"]
-    Result -->|complete| UpdateState
-    UpdateState["Update runtime state<br/>(clamp 0-100)"]
-    UpdateState --> ConfirmLLM["Ask LLM for<br/>confirmation"]
-    ConfirmLLM --> SaveJSON["Save JSON"]
+    Evolution["Future evolving personality<br/>(learning / interaction)"] --> Apply["ResponseGenerator<br/>.apply_personality_change<br/>(param, value, reason, source)"]
+    Apply --> State
+    Apply --> History["personality_history.jsonl"]
 ```
 
 **Character:** Cosmo is a curious 10-13 year old kid who does not know he is a machine (character bible: `Cosmo-brain/PERSONAGEM.md`). Profile `cosmo.yaml` version `2.0`.
@@ -708,59 +690,15 @@ parameters:
   respectfulness: 55
 ```
 
-**Personality Commands:**
-
-Database-backed aliases map spoken words to parameters:
-
-```sql
-CREATE TABLE personality_parameter_aliases (
-    id INTEGER PRIMARY KEY,
-    alias TEXT,              -- "sensibilidade", "empatia"
-    parameter TEXT,           -- "empathy"
-    language TEXT,
-    active INTEGER,
-    created_at TIMESTAMP
-);
-
-CREATE TABLE number_words (
-    id INTEGER PRIMARY KEY,
-    word TEXT,                -- "vinte", "oitenta e cinco"
-    value INTEGER,            -- 20, 85
-    language TEXT,
-    active INTEGER,
-    created_at TIMESTAMP
-);
-
-CREATE TABLE personality_command_words (
-    id INTEGER PRIMARY KEY,
-    word TEXT,                -- "aumenta", "diminui", "coloca"
-    language TEXT,
-    active INTEGER,
-    created_at TIMESTAMP
-);
-```
-
-**Parser Logic** (`PersonalityCommandParser.parse(text)`):
-
-1. Normalize: lowercase + remove diacritics
-2. Check if any command word is present (`aumenta`, `diminui`, `coloca`, etc.)
-3. Find parameter alias match in database (with fallback to in-code aliases)
-4. Extract last numeric value (digits or spelled-out number words)
-5. Parse compound values (`oitenta e cinco` → 85)
-6. Clamp to 0-100
-7. Return `PersonalityCommandParseResult` with:
-   - `is_complete`: bool (found param + value)
-   - `parameter`: str or None
-   - `value`: int or None (0-100)
+**No voice commands:** personality is not changed by voice anymore ("aumenta o humor para 70" is plain conversation and Cosmo reacts as a kid). Values will change through learning and interaction (to be defined) via `ResponseGenerator.apply_personality_change(param, value, reason=..., source=...)`. The database tables `personality_parameter_aliases`, `number_words` and `personality_command_words` still exist but are no longer read.
 
 **Persistence:**
 
 - Runtime parameters stored in `PersonalityState` dict
-- Voice adjustments are PERMANENT user overrides: every parameter the user changed is saved (atomic write) to `cosmo/data/state/personality_state.json` with the profile `version`; this file is runtime state and is NOT tracked by git (`.gitignore`)
+- Runtime changes are PERMANENT overrides: every parameter that changed is saved (atomic write) to `cosmo/data/state/personality_state.json` with the profile `version`; this file is runtime state and is NOT tracked by git (`.gitignore`)
 - On startup: overrides are MERGED over the YAML defaults (known keys only, clamped 0-100); a new profile version only changes defaults, overrides survive; parameters removed from the profile are ignored (INFO); without the file, the YAML defaults are used
 - One-time migration: a state file without `version` is the 1.x (military persona) legacy; `personality.legacy_state` (`discard` default, or `keep`) decides, and the file is rewritten with the current version
-- Every change is appended to `cosmo/data/state/personality_history.jsonl` (time, parameter, from, to, spoken phrase); the full diagnostics snapshot shows the overrides and the last 5 changes
-- Parser also accepts informal spoken imperatives (`aumenta`, `diminui`, `coloca`, ...) on top of the database command words
+- Every change is appended to `cosmo/data/state/personality_history.jsonl` (time, parameter, from, to, source, reason); the full diagnostics snapshot shows the overrides and the last 5 changes
 
 ## 14. Persistent Memory
 
@@ -946,7 +884,6 @@ erDiagram
 | **SystemRepository** | `repositories/system_repository.py` | system_state | `set_state()`, `get_state()`, `delete_state()` |
 | **FaceRepository** | `repositories/face_repository.py` | faces | `create_face()`, `get_faces_by_user()`, `delete_face()` |
 | **LocalCommandRepository** | `repositories/local_command_repository.py` | local_commands | `get_active_commands()`, `add_command_phrase()`, `disable_command_phrase()` |
-| **PersonalityCommandRepository** | `repositories/personality_command_repository.py` | personality_parameter_aliases, number_words, personality_command_words | `get_active_parameter_aliases()`, `get_active_number_words()`, `get_active_command_words()` |
 | **MemoryFilterRepository** | `repositories/memory_filter_repository.py` | memory_blocked_terms, memory_noise_markers, memory_filter_settings | `get_blocked_terms()`, `get_noise_markers()`, `get_setting()` |
 | **LogRepository** | `repositories/log_repository.py` | logs | `add_log()`, `get_recent_logs()` |
 | **DatabaseMetricsRepository** | `repositories/database_metrics_repository.py` | database_metrics | Tracks database performance metrics |
@@ -1237,7 +1174,7 @@ Located at `cosmo/interfaces/webui/static/`:
 
 - No POST/DELETE/PATCH endpoints for destructive actions
 - No ability to modify personality, clear data, or shutdown from WebUI
-- Mutations happen only through voice commands (local commands, personality commands) or direct database access
+- Mutations happen only through local voice commands (memories) or direct database access
 - Designed for observability, not control
 
 **LAN Accessibility:**
@@ -1359,8 +1296,8 @@ Validation uses a mix of automated test scripts and manual operational checks.
 | `test_local_memory_commands.py` | Memory list/clear commands | SQLite, memory repo |
 | `test_local_command_db.py` | Database-backed local command parsing | SQLite, local command phrases |
 | `test_local_status_command.py` | System status command diagnostics | Diagnostics manager |
-| `test_persona_command_parser.py` | Personality parameter parsing (aliases, numbers, compound values) | Database personality aliases |
-| `test_persona_command_integration.py` | Personality command → state update → LLM confirmation → persistence | LLM provider, personality system |
+| `test_prompt_builder.py` | Prompt size, structure, no machine terms in any layer | Persona profile |
+| `test_personality_evolution.py` | Voice "commands" are plain conversation; permanent changes persist, accumulate, survive restart, history | Personality system |
 | `test_persona_persistance.py` | Personality JSON save/load and profile mismatch | Personality persistence |
 | `test_conversation_manager.py` | Short-term conversation deque (max 10, ordering) | ConversationManager |
 | `test_runtime_state.py` | Runtime state transitions (idle → wake → listen → transcribe → think → speak → cooldown) | RuntimeState |
@@ -1391,8 +1328,8 @@ python -m cosmo.tests.test_local_status_command
 python -m cosmo.tests.test_local_memory_commands
 
 # All personality tests
-python -m cosmo.tests.test_persona_command_parser
-python -m cosmo.tests.test_persona_command_integration
+python -m cosmo.tests.test_prompt_builder
+python -m cosmo.tests.test_personality_evolution
 python -m cosmo.tests.test_persona_persistance
 
 # Event bus tests
@@ -1658,11 +1595,10 @@ If idle CPU is > 20%, it's typically Vosk `AcceptWaveform()` in continuous loop:
 
 **When Modifying Personality:**
 
-1. Test parser behavior with `test_persona_command_parser.py`
+1. Test prompt construction and size with `test_prompt_builder.py`
 2. Verify JSON persistence: `test_persona_persistance.py`
-3. Test prompt construction with `test_persona_command_integration.py`
+3. Test permanent changes with `test_personality_evolution.py`
 4. Check that parameter values clamp to 0-100
-5. Validate database aliases are loaded correctly
 
 **When Modifying Memory:**
 
@@ -1687,7 +1623,7 @@ If idle CPU is > 20%, it's typically Vosk `AcceptWaveform()` in continuous loop:
 | Database | `test_database.py` | All repos create/read/update/delete |
 | Memory | `test_memory_filter.py`, `test_memory_manager.py`, `test_response_generator_memory_integration.py` | Extraction, filtering, deduplication, injection |
 | Local commands | `test_local_command_db.py`, `test_local_status_command.py`, `test_local_memory_commands.py` | Phrase matching, execution, conversation saving |
-| Personality | `test_persona_command_parser.py`, `test_persona_command_integration.py`, `test_persona_persistance.py` | Parsing, state update, persistence |
+| Personality | `test_prompt_builder.py`, `test_personality_evolution.py`, `test_persona_persistance.py` | Prompt, permanent changes, persistence |
 | Runtime/event bus | `test_runtime_state.py`, `test_concurrency_guards.py`, `priority_test.py`, `critical_event_test.py` | State transitions, guards, event ordering, resilience |
 | Diagnostics | `test_diagnostics_manager.py` | Snapshot structure and metrics |
 

@@ -1,6 +1,6 @@
 """
 PromptBuilder: tamanho do prompt (cota do Groq), personagem sem termos
-de máquina em nenhuma camada (prompt, prompt compacto, confirmação,
+de máquina em nenhuma camada (prompt, prompt compacto,
 templates, falas fixas, comandos locais) e estado mesclado/versionado.
 """
 
@@ -39,7 +39,6 @@ FORBIDDEN = (
 MAX_SYSTEM_TOKENS = 460          # perfil padrão (meta ~450)
 MAX_SYSTEM_TOKENS_EXTREME = 600  # todos os parâmetros nos extremos
 MAX_COMPACT_TOKENS = 160
-MAX_CONFIRMATION_TOKENS = 330
 
 
 RULE_SENTENCE = re.compile(re.escape(MACHINE_RULE_PREFIX) + r"[^.]*\.")
@@ -91,17 +90,14 @@ def test_sizes(persona, builder):
 
     system = builder.build_system_prompt(persona)
     compact = builder.build_compact_prompt(persona)
-    confirmation = builder.build_personality_confirmation_prompt(persona)
 
     print(
         f"[TEST] tokens estimados: conversa={estimate_tokens(system)} "
-        f"compacto={estimate_tokens(compact)} "
-        f"confirmação={estimate_tokens(confirmation)}"
+        f"compacto={estimate_tokens(compact)}"
     )
 
     assert estimate_tokens(system) <= MAX_SYSTEM_TOKENS, estimate_tokens(system)
     assert estimate_tokens(compact) <= MAX_COMPACT_TOKENS, estimate_tokens(compact)
-    assert estimate_tokens(confirmation) <= MAX_CONFIRMATION_TOKENS
 
     for value in (0, 100):
         personality_state.load_from_persona(
@@ -152,7 +148,7 @@ def test_structure_and_cache_prefix(persona, builder):
     assert "\n" not in compact
     assert "atendente" in compact, "compacto: nunca fale como atendente"
 
-    for text in (system, compact, builder.build_compact_confirmation_prompt(persona)):
+    for text in (system, compact):
         rule = RULE_SENTENCE.search(text)
         assert rule, "regra de não se dizer máquina presente"
         for word in ("robô", "assistente", "máquina", "inteligência artificial"):
@@ -161,10 +157,11 @@ def test_structure_and_cache_prefix(persona, builder):
     # Exemplos do prompt: sem termos proibidos nem na fala da pessoa.
     check_clean("exemplos", builder._examples(persona, 3))
 
-    confirmation_compact = builder.build_compact_confirmation_prompt(persona)
-
-    assert "Pediram pra você mudar" in confirmation_compact
-    assert estimate_tokens(confirmation_compact) <= MAX_COMPACT_TOKENS
+    # Gênero e idade fixados (decisão do Gabriel) e apelido só com
+    # permissão.
+    assert system.startswith("Você é o Cosmo, um menino de uns 11 anos")
+    assert compact.startswith("Você é o Cosmo, um menino de uns 11 anos")
+    assert "apelido" in system and "pergunt" in system
 
     print("[TEST] estrutura: prefixo fixo, linha de jeito atual no fim")
 
@@ -179,15 +176,8 @@ def test_no_machine_terms_anywhere(persona, builder):
         personality_state.load_from_persona(parameters)
         check_clean("prompt", builder.build_system_prompt(persona))
         check_clean("compacto", builder.build_compact_prompt(persona))
-        check_clean("confirmação", builder.build_personality_confirmation_prompt(persona))
-        check_clean("confirmação compacta", builder.build_compact_confirmation_prompt(persona))
 
     personality_state.load_from_persona(persona.parameters)
-
-    check_clean(
-        "pedido de confirmação",
-        builder.build_personality_confirmation_request("sarcasmo", 80, 40)
-    )
 
     from cosmo.ai.llm.offline_responses import TEMPLATES
 

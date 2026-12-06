@@ -941,30 +941,30 @@ async def test_local_prompt_source(base):
             "fonte com falha: usa o primeiro system da conversa"
         )
 
-        # Confirmação de personalidade: fonte compacta própria; sem
-        # fonte para a finalidade, mantém o system original (com a tarefa).
+        # Finalidade especial (ex.: futura proatividade): fonte compacta
+        # própria; sem fonte para a finalidade, mantém o system original.
         register_system_prompt_source("persona_teste", lambda: "PROMPT DA PERSONA")
-        register_system_prompt_source("confirmacao_teste", lambda: "PROMPT DE CONFIRMAÇÃO")
+        register_system_prompt_source("confirmacao_teste", lambda: "PROMPT DE PROATIVIDADE")
 
         confirm_messages = [
-            {"role": "system", "content": "TAREFA: CONFIRMAR MUDANÇA"},
-            {"role": "user", "content": "Pedido: mais humor, 90"},
+            {"role": "system", "content": "TAREFA: PUXAR ASSUNTO"},
+            {"role": "user", "content": "contexto da proatividade"},
         ]
 
         cfg_purpose = local(
             base, ["qwen-ok"],
             system_prompt_source="persona_teste",
-            system_prompt_sources={"personality_confirmation": "confirmacao_teste"},
+            system_prompt_sources={"proactive": "confirmacao_teste"},
         )
         cfg_purpose.pop("system_prompt")
 
         router = make_router([cfg_purpose])
 
-        await router.generate(confirm_messages, purpose="personality_confirmation")
+        await router.generate(confirm_messages, purpose="proactive")
 
         check(
-            LAST_BODIES["qwen-ok"]["messages"][0]["content"] == "PROMPT DE CONFIRMAÇÃO",
-            "confirmação no modelo local usa a fonte compacta de confirmação"
+            LAST_BODIES["qwen-ok"]["messages"][0]["content"] == "PROMPT DE PROATIVIDADE",
+            "finalidade especial no modelo local usa a sua fonte compacta"
         )
 
         await router.generate(MESSAGES)
@@ -979,11 +979,11 @@ async def test_local_prompt_source(base):
 
         router = make_router([cfg_plain])
 
-        await router.generate(confirm_messages, purpose="personality_confirmation")
+        await router.generate(confirm_messages, purpose="proactive")
 
         check(
-            LAST_BODIES["qwen-ok"]["messages"][0]["content"] == "TAREFA: CONFIRMAR MUDANÇA",
-            "confirmação sem fonte própria mantém o system original"
+            LAST_BODIES["qwen-ok"]["messages"][0]["content"] == "TAREFA: PUXAR ASSUNTO",
+            "finalidade especial sem fonte própria mantém o system original"
         )
 
     finally:
@@ -1016,10 +1016,9 @@ async def test_local_prompt_source(base):
     )
 
     check(
-        local_cfg.get("system_prompt_sources", {}).get("personality_confirmation")
-        == "persona_confirmation_compact"
-        and "mudar seu jeito" in (resolve_system_prompt_source("persona_confirmation_compact") or ""),
-        "settings + ResponseGenerator: confirmação compacta própria no modelo local"
+        not local_cfg.get("system_prompt_sources")
+        and resolve_system_prompt_source("persona_confirmation_compact") is None,
+        "confirmação de personalidade removida (sem fonte nem config)"
     )
 
 
@@ -1047,9 +1046,6 @@ async def test_template_final(base):
 
     huh = await router.generate([{"role": "user", "content": "hã"}])
     check(huh.text in TEMPLATES["not_understood"], "não entendi")
-
-    ack = await router.generate(MESSAGES, purpose="personality_confirmation")
-    check(ack.text in TEMPLATES["ack"], "confirmação de ajuste de personalidade")
 
     check(detect_intent("boa noite") == "greeting", "boa noite = saudação")
     check(
@@ -1323,16 +1319,22 @@ async def test_review_fixes_budget_and_misc(base):
     REQUESTS.clear()
     set_keys("prot", "tmo", "netdown", "netok", "hist", "histsep")
 
-    budget = make_budget(reserve_for_chat_percent=50)
+    # Finalidade protegida configurável (o padrão protege só "chat").
+    budget = make_budget(reserve_for_chat_percent=50, protected_purposes=["chat", "lembrete"])
     router = make_router(
         [remote("prot", base, ["ok-prot"], limits={"daily_requests": 2})],
         budget=budget
     )
 
-    await router.generate(MESSAGES, purpose="personality_confirmation")
-    await router.generate(MESSAGES, purpose="personality_confirmation")
+    await router.generate(MESSAGES, purpose="lembrete")
+    await router.generate(MESSAGES, purpose="lembrete")
 
-    check(REQUESTS["ok-prot"] == 2, "personality_confirmation usa a cota inteira (protegida)")
+    check(REQUESTS["ok-prot"] == 2, "finalidade protegida usa a cota inteira")
+
+    check(
+        make_budget().protected_purposes == {"chat"},
+        "padrão: só a conversa é protegida (confirmação de personalidade removida)"
+    )
 
     budget = make_budget()
     router = make_router(

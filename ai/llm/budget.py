@@ -9,7 +9,7 @@ Orçamento diário de chamadas de LLM (llm_budget).
   limits.daily_tokens) e por modelo (models[].daily_requests /
   models[].daily_tokens).
 - reserve_for_chat_percent: finalidades fora de protected_purposes
-  (padrão: chat e personality_confirmation; ex.: proatividade) só
+  (padrão: só chat; ex.: proatividade) só
   usam (100 - reserva)% do limite.
 """
 
@@ -93,7 +93,7 @@ class LLMBudget:
         self.protected_purposes = set(
             cfg.get(
                 "protected_purposes",
-                [PURPOSE_CHAT, "personality_confirmation"]
+                [PURPOSE_CHAT]
             )
         )
         self.persist = bool(cfg.get("persist", True))

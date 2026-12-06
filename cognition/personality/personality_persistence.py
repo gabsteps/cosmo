@@ -1,13 +1,18 @@
 """
-Personalidade moldada por voz: ajustes PERMANENTES do usuário.
+Personalidade permanente: mudanças nos parâmetros que valem para sempre.
+
+Hoje nada muda os valores em execução (os comandos de voz foram
+removidos); a infraestrutura fica pronta para a personalidade
+evolutiva, em que os valores mudam por aprendizado e interação, via
+ResponseGenerator.apply_personality_change(param, value, reason, source).
 
 data/state/personality_state.json (estado de execução, fora do git):
 
     {"active_profile": "cosmo", "version": "2.0",
      "updated_at": "...", "parameters": {"humor": 80}}
 
-- "parameters" guarda só os OVERRIDES do usuário (parâmetros que ele
-  ajustou por voz), CRUS: um parâmetro que saiu do perfil continua no
+- "parameters" guarda só os OVERRIDES (parâmetros que já mudaram em
+  relação ao perfil), CRUS: um parâmetro que saiu do perfil continua no
   arquivo (pode voltar numa versão futura); o filtro pelo perfil é só
   na mesclagem.
 - Arquivo corrompido (vazio, JSON inválido, formato errado) é
@@ -414,9 +419,15 @@ class PersonalityPersistence:
         parameter: str,
         previous_value: int | None,
         new_value: int,
-        spoken_text: str = "",
+        reason: str = "",
+        source: str = "",
         profile_version: str | None = None
     ) -> None:
+
+        """
+        Uma linha por mudança: quando, o quê, de -> para, de onde veio
+        (source: ex. "interaction", "learning", "operator") e por quê.
+        """
 
         entry = {
             "at": _now(),
@@ -425,7 +436,8 @@ class PersonalityPersistence:
             "parameter": parameter,
             "from": previous_value,
             "to": new_value,
-            "spoken": str(spoken_text or "").strip(),
+            "source": str(source or "").strip(),
+            "reason": str(reason or "").strip(),
         }
 
         try:

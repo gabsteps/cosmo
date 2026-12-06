@@ -5,10 +5,8 @@ Prompts do Cosmo, todos derivados do mesmo perfil (profiles/*.yaml).
 - build_system_prompt: prompt da conversa (~400 tokens). A parte fixa
   (identidade, jeito de falar, limites e exemplos) vem primeiro, igual
   em todo turno, para aproveitar o cache de prefixo do provider; só a
-  última linha ("Seu jeito agora") muda com os comandos de voz.
+  última linha ("Seu jeito agora") muda quando a personalidade muda.
 - build_compact_prompt: versão curta para o modelo local pequeno.
-- build_personality_confirmation_prompt: reação de criança a um pedido
-  de "mais humor", "menos sarcasmo" etc.
 
 Os parâmetros (0 a 100) viram regras só quando se afastam do neutro
 (<= 30 ou >= 70). O texto gerado não usa palavras técnicas: o Cosmo
@@ -123,34 +121,6 @@ PARAMETER_RULES: dict[str, tuple[str, str, str | None]] = {
     ),
 }
 
-
-CONFIRMATION_TASK = (
-    "Alguém pediu pra você mudar um pouco o seu jeito. Reaja como "
-    "criança, em uma ou duas frases curtas: aceite do seu jeito e, se "
-    "estiver engraçado ou provocador, faça uma graça leve. Pode repetir "
-    "o número uma vez, como a pessoa falou, sem \"por cento\". Não fale "
-    "em ajuste, nível, valor ou configuração."
-)
-
-CONFIRMATION_EXAMPLES = (
-    "Pedido: mais humor, 90\n"
-    "Cosmo: Noventa de humor? Prepara a barriga, que vai doer de rir!\n"
-    "Pedido: menos sarcasmo, 20\n"
-    "Cosmo: Tá bom, vou ser bonzinho... pelo menos vou tentar.\n"
-    "Pedido: mais curiosidade, 95\n"
-    "Cosmo: Oba! Agora eu vou querer saber tudo de tudo!"
-)
-
-
-CONFIRMATION_TASK_COMPACT = (
-    "Pediram pra você mudar seu jeito. Aceite como criança, numa frase "
-    "curta e engraçada; pode repetir o número, sem \"por cento\"."
-)
-
-CONFIRMATION_EXAMPLE_COMPACT = (
-    "Exemplo: Pedido: mais humor, 90. Cosmo: Noventa de humor? Prepara "
-    "a barriga, que vai doer de rir!"
-)
 
 # Frase do limite que nomeia o que ele nunca diz ser (os testes de
 # termos proibidos ignoram só esta frase).
@@ -277,78 +247,6 @@ class PromptBuilder:
             for part in parts
             if part and part.strip()
         )
-
-    def build_compact_confirmation_prompt(
-        self,
-        persona: Persona
-    ) -> str:
-
-        """Confirmação de mudança de jeito para o modelo local."""
-
-        parts = [
-            self._intro(persona),
-            _sentences(persona.speech_style, 1),
-            _sentences(
-                persona.boundaries[0] if persona.boundaries else "",
-                2
-            ),
-            CONFIRMATION_TASK_COMPACT,
-            CONFIRMATION_EXAMPLE_COMPACT,
-        ]
-
-        return " ".join(part.strip() for part in parts if part and part.strip())
-
-    def build_personality_confirmation_prompt(
-        self,
-        persona: Persona
-    ) -> str:
-
-        intro = " ".join(
-            part
-            for part in (
-                self._intro(persona),
-                _sentences(persona.speech_style, 1),
-                _sentences(
-                    persona.boundaries[0] if persona.boundaries else "",
-                    2
-                ),
-            )
-            if part
-        )
-
-        sections = [
-            intro,
-            CONFIRMATION_TASK,
-            self._current_style_line(
-                self._parameters(persona),
-                header="Seu jeito agora"
-            ),
-            f"Exemplos:\n{CONFIRMATION_EXAMPLES}",
-        ]
-
-        return "\n\n".join(
-            section
-            for section in sections
-            if section
-        ).strip()
-
-    def build_personality_confirmation_request(
-        self,
-        spoken_param: str,
-        value: int,
-        previous_value: int | None = None
-    ) -> str:
-
-        """Mensagem de usuário da confirmação (ex.: "mais humor, 90")."""
-
-        if previous_value is None or previous_value == value:
-            direction = ""
-        elif value > previous_value:
-            direction = "mais "
-        else:
-            direction = "menos "
-
-        return f"Pedido: {direction}{spoken_param}, {int(value)}"
 
     # ---------------------------------------------------------
     # Regras dos parâmetros

@@ -179,8 +179,8 @@ class BaseProvider:
         # "persona_compact", da mesma persona da conversa); o
         # system_prompt fixo fica só como reserva.
         self.system_prompt_source = cfg.get("system_prompt_source")
-        # Fontes por finalidade (ex.: personality_confirmation ->
-        # persona_confirmation_compact). Sem entrada para a finalidade:
+        # Fontes por finalidade (ex.: uma futura "proactive" com prompt
+        # curto próprio). Sem entrada para a finalidade:
         # usa system_prompt_source; para finalidades diferentes de chat
         # sem fonte própria, mantém o system original da mensagem.
         self.system_prompt_sources = {
@@ -389,8 +389,8 @@ class BaseProvider:
             return resolve_system_prompt_source(source)
 
         if purpose not in (None, "", "chat"):
-            # Finalidade especial sem fonte própria (ex.: confirmação
-            # de personalidade): o prompt da conversa perderia a tarefa.
+            # Finalidade especial sem fonte própria: o compacto da
+            # conversa faria a mensagem perder a tarefa.
             return None
 
         return (

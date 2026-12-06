@@ -247,7 +247,7 @@ async def main():
     no_speech_chunks = 47
 
     print(
-        "\n[TEST] Eco do 'sim?' no início não marca fala"
+        "\n[TEST] Eco do 'Oi?' no início não marca fala"
     )
 
     echo_only = [loud, loud, loud]
@@ -396,7 +396,7 @@ async def main():
         "\n[TEST] Pré-roll 0,3s com eco: pré-roll + 0,35s ignorados"
     )
 
-    # Eco do "sim?" antes da inscrição (vai para o pré-roll) e
+    # Eco do "Oi?" antes da inscrição (vai para o pré-roll) e
     # logo depois dela.
     result = await run_capture(
         [loud] * 3,

@@ -143,7 +143,7 @@ async def test_inprocess_synthesis():
         WAKEWORD_ACK
     )
 
-    # Sem cache: mede a síntese real do "sim?".
+    # Sem cache: mede a síntese real do "Oi?".
     provider._phrase_cache.pop(
         WAKEWORD_ACK
     )

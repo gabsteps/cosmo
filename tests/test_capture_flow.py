@@ -321,7 +321,7 @@ async def main():
         ):
             raise AssertionError(
                 "Sem fala: deveria parar em 47 chunks (6s), sem STT "
-                "e só com o 'sim?'"
+                "e só com o 'Oi?'"
             )
 
         # 2) Fala detectada, mas o STT não reconhece nada.

@@ -9,9 +9,11 @@ personality:
   enabled: true
   active_profile: "cosmo"
   profiles_path: "cosmo/cognition/personality/profiles"
-  # Ajustes feitos por voz são permanentes (data/state/, fora do git)
-  # e sobrevivem a novas versões do perfil. O estado legado da persona
-  # 1.x (arquivo sem "version") é migrado uma vez: discard | keep.
+  # Mudanças de personalidade em execução (futura personalidade
+  # evolutiva; não há mais comando de voz) são permanentes
+  # (data/state/, fora do git) e sobrevivem a novas versões do perfil.
+  # O estado legado da persona 1.x (arquivo sem "version") é migrado
+  # uma vez: discard | keep.
   legacy_state: discard
 
 # LLM (F1): roteador com cadeia de providers, circuit breaker,
@@ -47,7 +49,7 @@ llm:
     # (100 - reserva)% do limite diário.
     reserve_for_chat_percent: 20
     # Finalidades que podem usar 100% da cota.
-    protected_purposes: [chat, personality_confirmation]
+    protected_purposes: [chat]
     retention_days: 30
   # Ordem = prioridade. Provider sem as variáveis de ambiente
   # (chave / ${VAR} na base_url) é pulado com um INFO.
@@ -191,9 +193,6 @@ llm:
       # (PromptBuilder.build_compact_prompt, perfil em
       # personality.active_profile), com os ajustes de voz atuais.
       system_prompt_source: persona_compact
-      # Confirmação de "aumenta o humor..." tem prompt curto próprio.
-      system_prompt_sources:
-        personality_confirmation: persona_confirmation_compact
 
 audio:
   sample_rate: 16000

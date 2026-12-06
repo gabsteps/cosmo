@@ -16,7 +16,6 @@ def main():
     assert fallback_manager.llm_timeout()
     assert fallback_manager.llm_error()
     assert fallback_manager.tts_error()
-    assert fallback_manager.command_incomplete()
     assert fallback_manager.unknown_error()
 
     runtime_state.set_idle()

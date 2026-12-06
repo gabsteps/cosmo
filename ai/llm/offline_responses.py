@@ -14,7 +14,6 @@ INTENT_GREETING = "greeting"
 INTENT_FAREWELL = "farewell"
 INTENT_NOT_UNDERSTOOD = "not_understood"
 INTENT_SLOW = "slow"
-INTENT_ACK = "ack"
 
 
 TEMPLATES = {
@@ -46,12 +45,6 @@ TEMPLATES = {
         "Nossa, tô com a cabeça nas nuvens agora. Pode perguntar de novo mais tarde?",
         "Puxa, agora não tô conseguindo pensar direito nisso. Depois a gente volta nesse assunto, combinado?",
         "Ai, deu um nó no meu pensamento! Me pergunta de novo daqui a pouco?",
-    ],
-    INTENT_ACK: [
-        "Prontinho, mudei!",
-        "Feito! Já tô um pouquinho diferente.",
-        "Beleza, pode deixar!",
-        "Combinado, já mudei!",
     ],
 }
 
@@ -123,9 +116,6 @@ def detect_intent(
     user_text: str,
     purpose: str = "chat"
 ) -> str:
-
-    if purpose == "personality_confirmation":
-        return INTENT_ACK
 
     text = _normalize(user_text)
 

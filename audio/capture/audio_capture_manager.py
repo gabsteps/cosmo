@@ -118,7 +118,7 @@ class AudioCaptureManager:
         )
 
         # Início da captura em que o gate de fala é ignorado (eco
-        # do "sim?" ainda saindo do alto-falante). O áudio é gravado.
+        # do "Oi?" ainda saindo do alto-falante). O áudio é gravado.
         self.ignore_start_seconds = float(
             config.get(
                 "audio",
@@ -263,7 +263,7 @@ class AudioCaptureManager:
 
         O gate de fala ignora o pré-roll e os primeiros
         capture_ignore_start_seconds depois da inscrição (eco do
-        "sim?"); esse áudio continua gravado.
+        "Oi?"); esse áudio continua gravado.
         """
 
         if subscription is None:
@@ -344,7 +344,7 @@ class AudioCaptureManager:
 
             if chunk_start < self.ignore_start_seconds:
 
-                # Pré-roll / eco do "sim?": grava, mas não é fala.
+                # Pré-roll / eco do "Oi?": grava, mas não é fala.
                 continue
 
             peak_rms = max(

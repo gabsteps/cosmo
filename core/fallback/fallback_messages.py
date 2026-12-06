@@ -36,14 +36,6 @@ class FallbackMessages:
         "Só um segundinho, já te escuto."
     )
 
-    COMMAND_INCOMPLETE = (
-        "Mudar pra quanto? Me fala um número de zero a cem."
-    )
-
-    PERSONALITY_SAVE_FAILED = (
-        "Hmm, não consegui guardar isso agora. Tenta de novo daqui a pouquinho?"
-    )
-
     UNKNOWN_ERROR = (
         "Opa, me enrolei todo! Pode tentar de novo?"
     )

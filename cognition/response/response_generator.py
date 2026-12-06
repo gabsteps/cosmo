@@ -1,4 +1,6 @@
 import asyncio
+import re
+import unicodedata
 
 from cosmo.core.config.settings_manager import config
 from cosmo.core.logger.logger_manager import logger
@@ -17,10 +19,6 @@ from cosmo.cognition.personality.prompt_builder import (
 
 from cosmo.cognition.personality.personality_state import (
     personality_state
-)
-
-from cosmo.cognition.personality.personality_command_parser import (
-    personality_command_parser
 )
 
 from cosmo.core.fallback.fallback_manager import (
@@ -47,6 +45,34 @@ from cosmo.cognition.memory.memory_manager import (
 from cosmo.ai.llm.prompt_sources import (
     register_system_prompt_source
 )
+
+
+# Emojis e símbolos gráficos: viram ruído na voz (o prompt já proíbe,
+# mas o modelo às vezes escapa; validação real de 05/12: "😜").
+_EMOJI_JOINERS = re.compile("[\u200d\ufe0e\ufe0f\u20e3]")
+
+# Símbolos "So" que fazem sentido falado.
+_KEEP_SYMBOLS = {"°"}
+
+
+def strip_emojis(text: str) -> str:
+
+    text = _EMOJI_JOINERS.sub("", text or "")
+
+    text = "".join(
+        char
+        for char in text
+        if char in _KEEP_SYMBOLS or not (
+            unicodedata.category(char) in ("So", "Cs")
+            or 0x1F000 <= ord(char) <= 0x1FAFF
+            or 0x1F3FB <= ord(char) <= 0x1F3FF
+        )
+    )
+
+    text = re.sub(r"[ \t]{2,}", " ", text)
+    text = re.sub(r"\s+([,.!?])", r"\1", text)
+
+    return text.strip()
 
 
 async def call_llm(
@@ -87,7 +113,7 @@ async def call_llm(
             f"LLM devolveu tipo inesperado: {type(result).__name__}"
         )
 
-    return text.strip()
+    return strip_emojis(text)
 
 
 class ResponseGenerator:
@@ -118,13 +144,6 @@ class ResponseGenerator:
             self.build_compact_prompt
         )
 
-        register_system_prompt_source(
-            "persona_confirmation_compact",
-            lambda: self.prompt_builder.build_compact_confirmation_prompt(
-                self.persona
-            )
-        )
-
     def build_compact_prompt(self) -> str:
 
         return self.prompt_builder.build_compact_prompt(
@@ -134,9 +153,9 @@ class ResponseGenerator:
     def load_personality(self) -> None:
 
         """
-        Defaults do YAML + ajustes PERMANENTES do usuário (feitos por
-        voz), mesclados. Não chame dentro de build_messages(), senão
-        os ajustes desta execução seriam perdidos.
+        Defaults do YAML + mudanças PERMANENTES já gravadas (overrides),
+        mescladas. Não chame dentro de build_messages(), senão as
+        mudanças desta execução seriam perdidas.
         """
 
         self.user_overrides = personality_persistence.load_overrides(
@@ -169,9 +188,9 @@ class ResponseGenerator:
     def save_personality_state(self) -> bool:
 
         """
-        Grava os ajustes do usuário. Guarda todo parâmetro que ele já
-        ajustou (mesmo se igual ao default atual), para que uma versão
-        futura do perfil com outro default não apague a escolha dele.
+        Grava os overrides. Guarda todo parâmetro que já mudou (mesmo
+        se igual ao default atual), para que uma versão futura do
+        perfil com outro default não apague a personalidade formada.
         """
 
         return personality_persistence.save(
@@ -184,14 +203,19 @@ class ResponseGenerator:
         self,
         param: str,
         value: int,
-        spoken_text: str = ""
+        reason: str = "",
+        source: str = ""
     ) -> tuple[int, int] | None:
 
         """
-        Aplica, persiste (fora do loop, com fsync) e registra no
-        histórico. Devolve (antes, depois), ou None se não conseguiu
-        gravar: aí a mudança é desfeita, para o runtime não divergir
-        do que está salvo.
+        Muda um parâmetro de forma PERMANENTE: aplica, persiste (fora do
+        loop, com fsync) e registra no histórico com a origem e o
+        motivo. Ponto de entrada da futura personalidade evolutiva (os
+        valores mudam por aprendizado/interação, não por comando de
+        voz). Ex.: source="interaction", reason="riu de três piadas".
+
+        Devolve (antes, depois), ou None se não conseguiu gravar: aí a
+        mudança é desfeita, para o runtime não divergir do disco.
         """
 
         previous_value = personality_state.get(param)
@@ -227,13 +251,14 @@ class ResponseGenerator:
             param,
             previous_value,
             final_value,
-            spoken_text,
+            reason,
+            source,
             self.persona.version
         )
 
         logger.info(
-            f"Personalidade moldada: {param} {previous_value} -> "
-            f"{final_value} ({spoken_text!r})"
+            f"Personalidade mudou: {param} {previous_value} -> "
+            f"{final_value} (origem={source or '?'}, motivo={reason!r})"
         )
 
         return previous_value, final_value
@@ -288,63 +313,6 @@ class ResponseGenerator:
 
         return messages
 
-    def build_personality_confirmation_messages(
-        self,
-        spoken_param: str,
-        param: str,
-        value: int,
-        previous_value: int | None = None
-    ) -> list[dict[str, str]]:
-
-        system_prompt = (
-            self.prompt_builder
-            .build_personality_confirmation_prompt(
-                self.persona
-            )
-        )
-
-        messages = [
-            {
-                "role": "system",
-                "content": system_prompt
-            },
-            {
-                "role": "user",
-                "content": (
-                    self.prompt_builder
-                    .build_personality_confirmation_request(
-                        spoken_param=spoken_param,
-                        value=value,
-                        previous_value=previous_value
-                    )
-                )
-            }
-        ]
-
-        return messages
-
-    async def generate_personality_confirmation(
-        self,
-        spoken_param: str,
-        param: str,
-        value: int,
-        llm_provider,
-        previous_value: int | None = None
-    ) -> str:
-
-        messages = self.build_personality_confirmation_messages(
-            spoken_param=spoken_param,
-            param=param,
-            value=value,
-            previous_value=previous_value
-        )
-
-        return await call_llm(
-            llm_provider,
-            messages,
-            purpose="personality_confirmation"
-        )
-
     async def generate(
         self,
         user_text: str,
@@ -385,77 +353,6 @@ class ResponseGenerator:
                     )
 
                     return response_text
-
-            parse_result = personality_command_parser.parse(
-                user_text
-            )
-
-            if (
-                parse_result.is_personality_command
-                and not parse_result.is_complete
-            ):
-
-                response_text = fallback_manager.command_incomplete()
-
-                conversation_manager.add_user_message(
-                    user_text
-                )
-
-                conversation_manager.add_assistant_message(
-                    response_text
-                )
-
-                return response_text
-
-            if parse_result.is_complete and parse_result.command:
-
-                command = parse_result.command
-
-                change = await self.apply_personality_change(
-                    param=command.param,
-                    value=command.value,
-                    spoken_text=user_text
-                )
-
-                if change is None:
-                    # Não gravou: não confirma uma mudança que não ficou.
-                    response_text = fallback_manager.personality_save_failed()
-
-                    conversation_manager.add_user_message(
-                        user_text
-                    )
-
-                    conversation_manager.add_assistant_message(
-                        response_text
-                    )
-
-                    return response_text
-
-                previous_value, final_value = change
-
-                response_text = await self.generate_personality_confirmation(
-                    spoken_param=command.spoken_param,
-                    param=command.param,
-                    value=final_value,
-                    llm_provider=llm_provider,
-                    previous_value=previous_value
-                )
-
-                conversation_manager.add_user_message(
-                    user_text
-                )
-
-                conversation_manager.add_assistant_message(
-                    response_text
-                )
-
-                memory_manager.process_interaction(
-                    user_text=user_text,
-                    assistant_text=response_text,
-                    extract_memories=False
-                )
-
-                return response_text
 
             messages = self.build_messages(
                 user_text

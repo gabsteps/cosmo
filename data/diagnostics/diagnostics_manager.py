@@ -175,7 +175,7 @@ class DiagnosticsManager:
 
         return {
             "parameters": personality_state.all(),
-            # Ajustes permanentes feitos por voz e as últimas mudanças.
+            # Mudanças permanentes (overrides) e as últimas registradas.
             "user_overrides": state.get("parameters") or {},
             "recent_changes": personality_persistence.read_history(limit=5),
         }

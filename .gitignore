@@ -11,3 +11,7 @@ data/state/personality_state.json.tmp
 data/state/personality_history.jsonl
 .env.*
 !.env.example
+
+# Python: bytecode não vai para o repositório.
+__pycache__/
+*.pyc

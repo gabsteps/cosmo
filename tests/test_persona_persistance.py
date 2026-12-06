@@ -1,5 +1,5 @@
 """
-Personalidade moldada por voz: ajustes permanentes do usuário,
+Personalidade permanente: overrides
 mesclados sobre os defaults do perfil, que sobrevivem a novas versões;
 migração única do estado legado (1.x) e histórico de mudanças.
 """
@@ -236,20 +236,21 @@ def test_history(tmp):
 
     assert persistence.read_history() == []
 
-    persistence.record_change("cosmo", "humor", 50, 80, "aumenta o humor para 80", "2.0")
-    persistence.record_change("cosmo", "humor", 80, 90, "aumenta o humor para 90", "2.0")
+    persistence.record_change("cosmo", "humor", 50, 80, reason="riu de três piadas", source="interaction", profile_version="2.0")
+    persistence.record_change("cosmo", "humor", 80, 90, reason="conversa animada", source="learning", profile_version="2.0")
 
     history = persistence.read_history()
 
     assert len(history) == 2
     assert history[0]["parameter"] == "humor"
     assert (history[0]["from"], history[0]["to"]) == (50, 80)
-    assert history[1]["spoken"] == "aumenta o humor para 90"
+    assert history[0]["source"] == "interaction" and history[0]["reason"] == "riu de três piadas"
+    assert history[1]["source"] == "learning" and history[1]["reason"] == "conversa animada"
     assert history[1]["at"] and history[1]["version"] == "2.0"
     assert persistence.read_history(limit=1) == history[-1:]
     assert persistence.history_file.name == "personality_history.jsonl"
 
-    print("[TEST] histórico JSONL (data, parâmetro, de -> para, frase)")
+    print("[TEST] histórico JSONL (data, parâmetro, de -> para, origem, motivo)")
 
 
 def test_state_files_not_versioned():
