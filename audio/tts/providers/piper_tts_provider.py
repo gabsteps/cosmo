@@ -551,22 +551,38 @@ class PiperTTSProvider(BaseTTSProvider):
 
         playback_started_at = time.time()
 
-        played = await self._run_aplay(
-            [
-                "aplay",
-                "-q",
-                "-r",
-                str(self.sample_rate),
-                "-f",
-                "S16_LE",
-                "-c",
-                "1",
-                "-t",
-                "raw",
-                "-"
-            ],
-            input_bytes=pcm
+        # Rosto na tela (F3.12): boca e olhos seguem o volume da fala.
+        from cosmo.interfaces.face.face_controller import (
+            face_controller
         )
+
+        face_controller.speech_started(
+            pcm,
+            self.sample_rate
+        )
+
+        try:
+
+            played = await self._run_aplay(
+                [
+                    "aplay",
+                    "-q",
+                    "-r",
+                    str(self.sample_rate),
+                    "-f",
+                    "S16_LE",
+                    "-c",
+                    "1",
+                    "-t",
+                    "raw",
+                    "-"
+                ],
+                input_bytes=pcm
+            )
+
+        finally:
+
+            face_controller.speech_stopped()
 
         if played:
 

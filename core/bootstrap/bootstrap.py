@@ -96,6 +96,10 @@ from cosmo.audio.tts.tts_manager import (
     tts_manager
 )
 
+from cosmo.interfaces.face.face_controller import (
+    face_controller
+)
+
 WEBUI_STOP_TIMEOUT = 5.0
 
 # Prazo total do desligamento antes de forçar a saída
@@ -154,6 +158,21 @@ class Bootstrap:
         # =========================
 
         lifecycle.start()
+
+        # =========================
+        # ROSTO NA TELA (F3.12)
+        # =========================
+        # Processo filho; sem tela/permissão vira só um WARNING.
+
+        try:
+
+            face_controller.start()
+
+        except Exception as error:
+
+            logger.warning(
+                f"Rosto indisponível: {error}"
+            )
 
         # =========================
         # TTS WARMUP
@@ -473,6 +492,9 @@ class Bootstrap:
         if self._stop_event is not None:
             self._stop_event.set()
 
+        # O rosto começa a fechar os olhos já (espera no fim).
+        face_controller.request_close()
+
         try:
 
             event_bus.emit(
@@ -566,6 +588,16 @@ class Bootstrap:
 
             logger.warning(
                 f"Falha ao encerrar clientes do LLM: {error}"
+            )
+
+        try:
+
+            await face_controller.close()
+
+        except Exception as error:
+
+            logger.warning(
+                f"Falha ao encerrar o rosto: {error}"
             )
 
         logger.info(

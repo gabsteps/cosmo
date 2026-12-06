@@ -38,6 +38,19 @@ class RuntimeState:
         # a sessão de conversa termina aí, por qualquer caminho.
         self._idle_listeners = []
 
+        # Chamados com o novo modo a cada transição (ex.: rosto na tela).
+        self._mode_listeners = []
+
+    def add_mode_listener(
+        self,
+        callback
+    ) -> None:
+
+        if callback not in self._mode_listeners:
+            self._mode_listeners.append(
+                callback
+            )
+
     def add_idle_listener(
         self,
         callback
@@ -63,6 +76,17 @@ class RuntimeState:
             logger.info(
                 f"Runtime mode: {old_mode} -> {new_mode} ({reason})"
             )
+
+        for callback in tuple(self._mode_listeners):
+
+            try:
+                callback(new_mode)
+
+            except Exception as error:
+                from cosmo.core.logger.logger_manager import logger
+                logger.warning(
+                    f"Listener de modo falhou: {error}"
+                )
 
     def set_idle(self) -> None:
         self.tts_active = False

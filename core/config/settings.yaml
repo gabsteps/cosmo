@@ -362,6 +362,36 @@ conversation:
       - chega
       - cala a boca
 
+# Rosto na tela (F3.12): dois olhos animados em tela cheia, desenhados
+# direto no framebuffer (/dev/fb0) por um processo filho. Sem tela ou
+# sem permissão, só um WARNING (o Cosmo segue sem rosto).
+face:
+  enabled: true
+  fb_device: /dev/fb0
+  # Cor dos olhos e da boca (R, G, B).
+  color: [120, 225, 255]
+  mouth: true
+  fps_awake: 25
+  fps_drowsy: 15
+  fps_asleep: 6
+  # Ciclo de sono pelo tempo sem interação (wake word, conversa, fala
+  # ou rosto visto pela câmera acordam o Cosmo).
+  drowsy_after_seconds: 180
+  sleep_after_seconds: 600
+  night_drowsy_after_seconds: 60
+  night_sleep_after_seconds: 180
+  night_start_hour: 22
+  night_end_hour: 7
+  # Brilho do desenho (0..1) sonolento / dormindo.
+  drowsy_brightness: 0.75
+  asleep_brightness: 0.16
+  # Dormindo, baixa o backlight do painel (só se o /sys permitir escrita;
+  # senão, apenas escurece o desenho).
+  backlight_dim: true
+  asleep_backlight_percent: 10
+  # Ao sair, devolve o conteúdo anterior da tela (console de texto).
+  restore_console: true
+
 face_recognition:
   confidence_threshold: 70
 
