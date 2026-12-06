@@ -35,6 +35,12 @@
             ></div>
             
             <div
+                id="vision-stale-banner"
+                class="vision-stale-banner hidden"
+                role="status"
+            ></div>
+
+            <div
                 id="vision-large-empty"
                 class="vision-preview-empty"
             >
@@ -107,6 +113,11 @@
                 <div class="stat-row">
                     <div class="stat-label">Last frame</div>
                     <div id="vision-last-frame" class="stat-value">-</div>
+                </div>
+
+                <div class="stat-row">
+                    <div class="stat-label">Snapshot shown</div>
+                    <div id="vision-snapshot-at" class="stat-value">-</div>
                 </div>
 
                 <div class="stat-row">
@@ -278,5 +289,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/vision.js"></script>
+<script src="/static/js/vision.js?v=20261206-camera"></script>
 {% endblock %}

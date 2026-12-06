@@ -186,19 +186,36 @@ function updateVision(status) {
         )
         : "inativa";
 
+    // Câmera aberta mas entregando quadros pretos não é "ativa" de verdade.
+    const black = vision.camera_state === "black";
+    const snapshot = describeVisionSnapshot(vision);
+    const stateText = black ? " · quadros pretos" : "";
+
     setText(
         "vision-camera-status",
-        vision.auto_capture
+        (vision.auto_capture
             ? `${cameraStatus} / auto`
-            : cameraStatus
+            : cameraStatus) + stateText
     );
 
     const pill = document.getElementById("vision-camera-status")?.parentElement;
 
     if (pill) {
-        pill.classList.toggle("is-on", Boolean(vision.camera_active && vision.camera_available));
-        pill.classList.toggle("is-bad", Boolean(vision.camera_active && !vision.camera_available));
+        const bad = Boolean(vision.camera_active && (!vision.camera_available || black));
+
+        pill.classList.toggle("is-on", Boolean(vision.camera_active && vision.camera_available && !black));
+        pill.classList.toggle("is-bad", bad);
     }
+
+    setText(
+        "vision-snapshot-note",
+        snapshot.text || "-"
+    );
+
+    document.getElementById("vision-snapshot-note")?.classList.toggle(
+        "has-error",
+        snapshot.stale
+    );
 
     setText(
         "vision-resolution",

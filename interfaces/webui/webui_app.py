@@ -399,9 +399,23 @@ async def api_vision_snapshot():
             status_code=404
         )
 
+    # A imagem pode ser velha (câmera preta/escura/com erro): o painel lê
+    # snapshot_status/snapshot_file_at do status; aqui vão em cabeçalhos
+    # para quem abre a imagem direto, e sem cache.
+    served = vision_manager.camera_manager.served_snapshot_info(
+        snapshot.get(
+            "last_snapshot_path"
+        )
+    )
+
     return FileResponse(
         path,
-        media_type="image/jpeg"
+        media_type="image/jpeg",
+        headers={
+            "Cache-Control": "no-store",
+            "X-Snapshot-At": served["file_at"] or "",
+            "X-Snapshot-Status": served["status"],
+        }
     )
 
 @app.get("/")

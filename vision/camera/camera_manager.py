@@ -28,7 +28,9 @@ from cosmo.vision.detection.face_detector import (
 
 # Frame "totalmente preto": sem nenhuma variação e média praticamente zero.
 # Em produção esses frames vêm com brightness=0,00 e contrast=0,00 exatos
-# (lente/obturador coberto ou sensor travado).
+# (lente/obturador coberto ou sensor travado). Diagnóstico de 06/12/2026: o
+# YUYV cru do driver (v4l2-ctl, sem OpenCV) já vem com todo pixel Y=16 e
+# U=V=128, em 640x480 e 160x120; a conversão para cinza (0) está certa.
 BLACK_FRAME_MAX_MEAN = 1.0
 BLACK_FRAME_MAX_STD = 0.5
 
@@ -53,6 +55,21 @@ CAMERA_STATE_OK = "ok"
 CAMERA_STATE_BLACK = "black"
 CAMERA_STATE_DARK = "dark"
 CAMERA_STATE_ERROR = "error"
+
+# Situação da imagem servida na WebUI (latest.jpg), para não mostrar um
+# quadro velho como se fosse atual:
+#   live  - imagem recente e câmera ok
+#   black - a câmera está entregando quadros pretos; a imagem é a última boa
+#   dark  - cena escura (quadros escuros não sobrescrevem latest.jpg)
+#   error - câmera com erro/fechada; a imagem é antiga
+#   stale - imagem mais velha que vision.snapshot_stale_seconds
+#   none  - não há imagem
+SNAPSHOT_STALE_SECONDS = 30.0
+
+# Valores V4L2 de auto_exposure (o backend V4L2 do OpenCV repassa como estão
+# em CAP_PROP_AUTO_EXPOSURE): 1 = manual, 3 = automático (aperture priority).
+V4L2_AUTO_EXPOSURE_MANUAL = 1
+V4L2_AUTO_EXPOSURE_AUTO = 3
 
 
 class CameraManager:
@@ -161,6 +178,43 @@ class CameraManager:
         )
         
         
+        # A webcam (UVC 13d3:5a11) às vezes trava a exposição automática e
+        # passa a mandar quadros constantes Y=16 (preto) já do próprio
+        # dispositivo; reabrir não resolve, mas alternar auto_exposure
+        # manual -> automático com a câmera transmitindo destrava. Feito a
+        # cada reabertura por frames pretos (mesmo backoff).
+        self.black_frame_ae_kick = (
+            config.get(
+                "vision",
+                "black_frame_ae_kick",
+                default=True
+            )
+            is not False
+        )
+
+        self.ae_kick_count = 0
+
+        # Acima desta idade (s) a imagem servida na WebUI é marcada "stale".
+        self.snapshot_stale_seconds = config.get(
+            "vision",
+            "snapshot_stale_seconds",
+            default=SNAPSHOT_STALE_SECONDS
+        )
+
+        if (
+            not isinstance(
+                self.snapshot_stale_seconds,
+                int | float
+            )
+            or isinstance(
+                self.snapshot_stale_seconds,
+                bool
+            )
+            or self.snapshot_stale_seconds <= 0
+        ):
+
+            self.snapshot_stale_seconds = SNAPSHOT_STALE_SECONDS
+
         # Câmera contínua (F2.6): grabs descartados antes de cada leitura
         # para não pegar o frame parado no buffer do driver (grab não
         # converte a imagem; custa só a espera do próximo frame).
@@ -414,7 +468,8 @@ class CameraManager:
             f"blur_threshold={vision_analyzer.blur_threshold}, "
             f"black_frame_limit={self.black_frame_limit}, "
             f"black_frame_reopen_cooldown={self.black_frame_reopen_cooldown}, "
-            f"black_frame_reopen_max_cooldown={self.black_frame_reopen_max_cooldown}"
+            f"black_frame_reopen_max_cooldown={self.black_frame_reopen_max_cooldown}, "
+            f"black_frame_ae_kick={self.black_frame_ae_kick}"
         )
 
     def start(
@@ -1124,11 +1179,95 @@ class CameraManager:
             # tenta abrir de novo pelo caminho normal de capture_frame.
             return False
 
+        if self.black_frame_ae_kick:
+
+            kicked = self._kick_auto_exposure()
+
+            log_reopen(
+                f"Vision: auto_exposure alternado manual -> automático "
+                f"após reabrir: {'ok' if kicked else 'não aplicado'}"
+            )
+
         # Câmera reaberta; o estado continua "black" até chegar um frame
         # normal (o contador de pretos não é zerado aqui).
         self.camera_state = CAMERA_STATE_BLACK
 
         return True
+
+    def _kick_auto_exposure(
+        self
+    ) -> bool:
+
+        """
+        Alterna auto_exposure manual -> automático com a câmera aberta e
+        transmitindo (chamar sob self._lock, depois do warmup). Só mexe se a
+        exposição já estava em automático (não sobrescreve ajuste manual) e
+        sempre devolve o valor automático. Custa ~0,15 s.
+        """
+
+        if not self.capture:
+
+            return False
+
+        try:
+
+            current = self.capture.get(
+                cv2.CAP_PROP_AUTO_EXPOSURE
+            )
+
+        except Exception as error:
+
+            logger.debug(
+                f"Vision: auto_exposure ilegível: {error}"
+            )
+
+            return False
+
+        if current != V4L2_AUTO_EXPOSURE_AUTO:
+
+            return False
+
+        try:
+
+            self.capture.set(
+                cv2.CAP_PROP_AUTO_EXPOSURE,
+                V4L2_AUTO_EXPOSURE_MANUAL
+            )
+
+            # Um quadro no modo manual para a câmera aplicar a troca.
+            self.capture.read()
+
+        except Exception as error:
+
+            logger.debug(
+                f"Vision: falha ao alternar auto_exposure: {error}"
+            )
+
+        finally:
+
+            try:
+
+                restored = self.capture.set(
+                    cv2.CAP_PROP_AUTO_EXPOSURE,
+                    V4L2_AUTO_EXPOSURE_AUTO
+                )
+
+            except Exception as error:
+
+                logger.warning(
+                    f"Vision: falha ao devolver auto_exposure ao "
+                    f"automático: {error}"
+                )
+
+                return False
+
+        if restored:
+
+            self.ae_kick_count += 1
+
+        return bool(
+            restored
+        )
 
     def _maybe_log_black_summary(
         self,
@@ -1173,6 +1312,12 @@ class CameraManager:
 
         frame_snapshot = frame_store.snapshot()
 
+        served = self.served_snapshot_info(
+            frame_snapshot.get(
+                "last_snapshot_path"
+            )
+        )
+
         return {
             "enabled": self.enabled,
             "camera_active": self.active,
@@ -1187,6 +1332,7 @@ class CameraManager:
             "consecutive_black_frames": self.consecutive_black_frames,
             "black_frame_limit": self.black_frame_limit,
             "camera_reopen_count": self.camera_reopen_count,
+            "ae_kick_count": self.ae_kick_count,
             "camera_reopen_backoff": self._reopen_delay,
             "last_camera_reopen_at": self.last_camera_reopen_at,
             "blur_threshold": vision_analyzer.blur_threshold,
@@ -1212,6 +1358,90 @@ class CameraManager:
             "has_frame": frame_snapshot.get(
                 "has_frame"
             ),
+            # Imagem que a WebUI serve (latest.jpg): quando foi gravada e
+            # se é atual (live) ou velha (black/dark/error/stale/none).
+            "snapshot_file_at": served["file_at"],
+            "snapshot_age_seconds": served["age_seconds"],
+            "snapshot_status": served["status"],
+        }
+
+    def get_served_snapshot_path(
+        self,
+        last_snapshot_path: str | None = None
+    ) -> str:
+
+        return last_snapshot_path or self.snapshot_path
+
+    def served_snapshot_info(
+        self,
+        last_snapshot_path: str | None = None
+    ) -> dict:
+
+        """
+        Idade e situação do arquivo servido em /api/vision/snapshot. Só lê
+        atributos e o mtime do arquivo: pode rodar no event loop.
+        """
+
+        path = Path(
+            self.get_served_snapshot_path(
+                last_snapshot_path
+            )
+        )
+
+        try:
+
+            mtime = path.stat().st_mtime
+
+        except OSError:
+
+            return {
+                "file_at": None,
+                "age_seconds": None,
+                "status": "none",
+            }
+
+        age = max(
+            0.0,
+            time.time() - mtime
+        )
+
+        file_at = datetime.fromtimestamp(
+            mtime,
+            timezone.utc
+        ).isoformat()
+
+        state = self.camera_state
+
+        if state == CAMERA_STATE_BLACK:
+
+            status = "black"
+
+        elif (
+            state == CAMERA_STATE_ERROR
+            or not self.is_available()
+        ):
+
+            status = "error"
+
+        elif age > self.snapshot_stale_seconds:
+
+            status = (
+                "dark"
+                if state == CAMERA_STATE_DARK
+                else "stale"
+            )
+
+        else:
+
+            status = "live"
+
+        return {
+            "file_at": file_at,
+            "age_seconds": round(
+                age,
+                1
+            ),
+            "status": status,
         }
 
     def _warmup_camera(

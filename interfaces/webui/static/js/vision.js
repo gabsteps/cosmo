@@ -126,6 +126,13 @@ function updateVisionPage(
     );
 
     setText(
+        "vision-snapshot-at",
+        vision.snapshot_file_at
+            ? `${formatTimestamp(vision.snapshot_file_at)} (${vision.snapshot_status ?? "?"})`
+            : "-"
+    );
+
+    setText(
         "vision-snapshot-path",
         vision.last_snapshot_path ?? "-"
     );
@@ -464,6 +471,18 @@ function updateVisionPreviewStatus(
         return;
     }
 
+    const snapshot = describeVisionSnapshot(
+        vision
+    );
+
+    if (snapshot.text) {
+        element.textContent = snapshot.status === "live"
+            ? snapshot.text
+            : `Imagem ${snapshot.status === "none" ? "ausente" : "antiga"}`;
+        element.className = `inline-status status-${snapshot.level}`;
+        return;
+    }
+
     if (vision.last_error) {
         element.textContent = "Error";
         element.className = "inline-status status-error";
@@ -494,6 +513,11 @@ function updateVisionPreview(
     if (!preview || !empty) {
         return;
     }
+
+    updateVisionStaleBanner(
+        preview,
+        vision
+    );
 
     const snapshotKey = [
         vision.last_snapshot_path ?? "configured_snapshot",
@@ -535,6 +559,49 @@ function updateVisionPreview(
     };
 
     preview.src = `/api/vision/snapshot?t=${cacheBust}`;
+}
+
+// Imagem velha (câmera preta, escura, com erro ou parada): apaga a foto e
+// mostra o aviso por cima, com a hora em que ela foi tirada.
+function updateVisionStaleBanner(
+    preview,
+    vision
+) {
+    const banner = document.getElementById(
+        "vision-stale-banner"
+    );
+
+    const wrap = preview.parentElement;
+    const snapshot = describeVisionSnapshot(
+        vision
+    );
+
+    if (wrap) {
+        wrap.classList.toggle(
+            "is-stale",
+            snapshot.stale
+        );
+    }
+
+    if (!banner) {
+        return;
+    }
+
+    if (!snapshot.stale) {
+        banner.classList.add(
+            "hidden"
+        );
+        return;
+    }
+
+    banner.textContent = snapshot.text;
+    banner.classList.toggle(
+        "is-warning",
+        snapshot.level === "warning"
+    );
+    banner.classList.remove(
+        "hidden"
+    );
 }
 
 function normalizeQuality(

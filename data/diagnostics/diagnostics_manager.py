@@ -282,6 +282,7 @@ class DiagnosticsManager:
                     "auto_capture": False,
                     "capture_interval": None,
                     "camera_state": "error",
+                    "snapshot_status": "error",
                 }
             )
 
@@ -403,6 +404,17 @@ class DiagnosticsManager:
             "camera_reopen_count": snapshot.get(
                 "camera_reopen_count",
                 0
+            ),
+            # Imagem servida na WebUI: hora, idade e se é atual (live) ou
+            # velha (black/dark/error/stale/none).
+            "snapshot_file_at": snapshot.get(
+                "snapshot_file_at"
+            ),
+            "snapshot_age_seconds": snapshot.get(
+                "snapshot_age_seconds"
+            ),
+            "snapshot_status": snapshot.get(
+                "snapshot_status"
             ),
         }
 
