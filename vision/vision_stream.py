@@ -34,6 +34,7 @@ from cosmo.core.events.event_types import (
     PERSON_LEFT,
     MOTION_DETECTED,
     PRESENCE_UNKNOWN as PRESENCE_UNKNOWN_EVENT,
+    PRESENCE_RESTORED,
 )
 
 from cosmo.vision.camera.camera_manager import (
@@ -117,7 +118,7 @@ class VisionStream:
 
         self.stream_fps = _number("stream_fps", 4.0)
         self.dark_fps = _number("dark_fps", 1.0)
-        self.face_fps_active = _number("face_fps_active", 2.0)
+        self.face_fps_active = _number("face_fps_active", 1.5)
         self.face_fps_idle = _number("face_fps_idle", 0.5)
         self.snapshot_interval = _number("snapshot_interval", 1.0)
 
@@ -129,11 +130,30 @@ class VisionStream:
         self.stream_width = int(_number("stream_width", 320, minimum=15))
         self.stream_height = int(_number("stream_height", 240, minimum=15))
 
-        self.face_detect_scale = _number("face_detect_scale", 0.5)
+        # Calibrado com cenas reais do quarto (2026-12-06): 0 falsos
+        # positivos em todas as combinações; 0,625 + fator 1.2 + rosto
+        # mínimo de 40 px custa ~45-57 ms por Haar no i3.
+        self.face_detect_scale = _number("face_detect_scale", 0.625)
 
         if self.face_detect_scale > 1.0:
 
             self.face_detect_scale = 1.0
+
+        # Haar mesmo com blur_score baixo (quarto com pouca luz, quem passa
+        # sai borrado). A histerese segura os falsos positivos.
+        self.face_allow_blurred = config.get(
+            "vision",
+            "stream_face_allow_blurred",
+            default=True
+        ) is not False
+
+        # Rosto mínimo menor que o do snapshot (55 px / 1,2% do quadro):
+        # quem passa a ~2 m da webcam VGA tem rosto de ~40 px.
+        self.face_min_size = int(_number("stream_face_min_size", 40))
+        self.face_min_area_ratio = _number(
+            "stream_face_min_area_ratio",
+            0.005
+        )
 
         self.face_scale_factor = _number(
             "stream_face_scale_factor",
@@ -156,7 +176,12 @@ class VisionStream:
 
         self.presence = PresenceTracker(
             appear_hits=int(_number("presence_appear_hits", 2)),
-            appear_window=_number("presence_appear_window", 2.0),
+            appear_window=_number("presence_appear_window", 4.0),
+            appear_with_motion=config.get(
+                "vision",
+                "presence_appear_with_motion",
+                default=True
+            ) is not False,
             leave_after=_number("presence_leave_after", 15.0),
             motion_cooldown=_number("motion_event_cooldown", 30.0),
             motion_hold=MOTION_HOLD,
@@ -173,7 +198,9 @@ class VisionStream:
     ) -> None:
 
         self._prev_small = None
-        self._dark = False
+        # Começa como escuro: só depois de dark_exit_analyses análises
+        # claras a presença sai de "unknown" (presence_restored).
+        self._dark = True
         self._raw_dark = False
         self._dark_flip_count = 0
         self._last_face_check = None
@@ -306,7 +333,10 @@ class VisionStream:
                     frame,
                     analysis,
                     detect_scale=self.face_detect_scale,
-                    scale_factor=self.face_scale_factor
+                    scale_factor=self.face_scale_factor,
+                    allow_blurred=self.face_allow_blurred,
+                    min_size=self.face_min_size,
+                    min_area_ratio=self.face_min_area_ratio
                 )
 
                 self.face_checks += 1
@@ -606,6 +636,7 @@ class VisionStream:
                 PERSON_LEFT,
                 MOTION_DETECTED,
                 PRESENCE_UNKNOWN_EVENT,
+                PRESENCE_RESTORED,
             ):
 
                 logger.debug(

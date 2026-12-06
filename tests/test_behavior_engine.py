@@ -518,17 +518,45 @@ def test_catalog_and_vision_events():
     assert tick(engine) is None
     assert "person_appeared" not in engine.pending_events
 
-    # Movimento sem ninguém: "quem tá aí?". No escuro (desconhecido): nada.
+    # Movimento sem ninguém: "quem tá aí?".
     engine2, clock2 = make_engine(hour=15, catalog=catalog)
     asyncio.run(engine2.on_person_left({"at": clock2.t}))
     asyncio.run(engine2.on_motion({"at": clock2.t}))
     assert tick(engine2).id == "quem_ta_ai"
 
+    # Escuro (desconhecido): sem iniciativas de presença. A visão só manda
+    # movimento enxergando, então ele tira o motor do "unknown".
     engine3, clock3 = make_engine(hour=15, catalog=catalog)
     asyncio.run(engine3.on_presence_unknown({}))
-    asyncio.run(engine3.on_motion({"at": clock3.t}))
-    assert tick(engine3) is None
     assert engine3.snapshot()["presence"] == "unknown"
+    asyncio.run(engine3.on_motion({"at": clock3.t}))
+    assert engine3.snapshot()["presence"] == "absent"
+    assert tick(engine3).id == "quem_ta_ai"
+
+    # PRESENCE_RESTORED (luz voltou/boot): sai do "unknown" para ausente,
+    # sem contar como saída (nada de last_left_at nem person_left).
+    engine9, clock9 = make_engine(hour=15, catalog=catalog)
+    assert engine9.snapshot()["presence"] == "unknown"
+    asyncio.run(engine9.on_presence_restored(
+        {"at": clock9.t, "face_count": 0, "state": "absent", "unknown_s": 500.0}
+    ))
+    assert engine9.snapshot()["presence"] == "absent"
+    assert engine9.last_left_at is None
+    assert "person_left" not in engine9.pending_events
+    asyncio.run(engine9.on_motion({"at": clock9.t}))
+    assert tick(engine9).id == "quem_ta_ai"
+
+    # Escureceu com a pessoa à vista, a luz voltou (RESTORED) e ela segue
+    # ali (APPEARED): sem novo cumprimento.
+    engine10, clock10 = make_engine(hour=15, catalog=catalog)
+    asyncio.run(engine10.on_person_appeared({"face_count": 1}))
+    engine10.pending_events.clear()
+    asyncio.run(engine10.on_presence_unknown({"previous": "present"}))
+    clock10.advance(60)
+    asyncio.run(engine10.on_presence_restored({"state": "absent"}))
+    asyncio.run(engine10.on_person_appeared({"face_count": 1}))
+    assert engine10.present is True
+    assert "person_appeared" not in engine10.pending_events
 
     # Escureceu com a pessoa à vista e a luz voltou (PERSON_APPEARED
     # sem PERSON_LEFT): não é chegada, não cumprimenta de novo.

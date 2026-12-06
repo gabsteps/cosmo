@@ -14,6 +14,7 @@ from cosmo.core.events.event_types import (
     PERSON_LEFT,
     MOTION_DETECTED,
     PRESENCE_UNKNOWN as PRESENCE_UNKNOWN_EVENT,
+    PRESENCE_RESTORED,
 )
 
 
@@ -27,7 +28,8 @@ class PresenceTracker:
     def __init__(
         self,
         appear_hits: int = 2,
-        appear_window: float = 2.0,
+        appear_window: float = 4.0,
+        appear_with_motion: bool = True,
         leave_after: float = 15.0,
         motion_cooldown: float = 30.0,
         motion_hold: float = 2.0,
@@ -38,6 +40,9 @@ class PresenceTracker:
 
         self.appear_hits = max(int(appear_hits), 1)
         self.appear_window = float(appear_window)
+        # 1 rosto + movimento recente já confirma: com a câmera real o Haar
+        # raramente acerta 2 vezes seguidas em quem só passa.
+        self.appear_with_motion = bool(appear_with_motion)
         self.leave_after = float(leave_after)
         self.motion_cooldown = float(motion_cooldown)
         self.motion_hold = float(motion_hold)
@@ -47,8 +52,11 @@ class PresenceTracker:
         self.max_without_face = float(max_without_face)
         self._wall = wall_clock
 
-        self.state = PRESENCE_ABSENT
+        # Começa "unknown": o primeiro frame claro confirmado gera um
+        # presence_restored e o motor sai do desconhecido já no boot.
+        self.state = PRESENCE_UNKNOWN
         self.state_since = None
+        self._unknown_since = None
 
         self._hits = []
         self._present_since = None
@@ -122,6 +130,7 @@ class PresenceTracker:
 
             previous = self.state
             self._set_state(PRESENCE_UNKNOWN)
+            self._unknown_since = now
             self._present_since = None
             self._present_since_wall = None
 
@@ -138,12 +147,31 @@ class PresenceTracker:
 
         if self.state == PRESENCE_UNKNOWN:
 
-            # A luz voltou: recomeça de "absent" sem evento; quem estiver
-            # aí gera um person_appeared novo pela histerese normal.
+            # A luz voltou (ou a câmera começou a ver): recomeça de
+            # "absent" com um presence_restored; quem estiver aí gera um
+            # person_appeared novo pela histerese normal. O primeiro frame
+            # claro não conta como movimento (troca de luz).
             self._set_state(PRESENCE_ABSENT)
 
-            # O primeiro frame claro não conta como movimento (troca de luz).
-            return []
+            unknown_s = (
+                round(now - self._unknown_since, 1)
+                if self._unknown_since is not None
+                else None
+            )
+
+            self._unknown_since = None
+
+            return [
+                (
+                    PRESENCE_RESTORED,
+                    {
+                        "at": self._wall(),
+                        "face_count": 0,
+                        "state": PRESENCE_ABSENT,
+                        "unknown_s": unknown_s,
+                    }
+                )
+            ]
 
         events = []
 
@@ -176,7 +204,16 @@ class PresenceTracker:
 
         if self.state == PRESENCE_ABSENT:
 
-            if len(self._hits) >= self.appear_hits:
+            motion_recent = (
+                self._last_motion is not None
+                and now - self._last_motion <= self.motion_hold
+            )
+
+            if len(self._hits) >= self.appear_hits or (
+                self.appear_with_motion
+                and self._hits
+                and motion_recent
+            ):
 
                 self._set_state(PRESENCE_PRESENT)
                 self._present_since = now

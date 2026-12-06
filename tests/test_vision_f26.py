@@ -26,6 +26,7 @@ from cosmo.core.events.event_types import (
     MOTION_DETECTED,
     VISION_FRAME_CAPTURED,
     PRESENCE_UNKNOWN as PRESENCE_UNKNOWN_EVENT,
+    PRESENCE_RESTORED,
 )
 
 from cosmo.vision.camera.camera_manager import (
@@ -206,6 +207,10 @@ class Env:
 
     """Câmera falsa + detector roteirizado + stream com relógio falso."""
 
+    def __init__(self, warmup: bool = True):
+
+        self.warmup = warmup
+
     def __enter__(self):
 
         self.tmp = tempfile.TemporaryDirectory()
@@ -257,6 +262,15 @@ class Env:
         self.stream.frame_event_interval = 10.0
 
         assert camera.start()
+
+        if self.warmup:
+
+            # Boot: 3 análises claras tiram a presença de "unknown".
+            events = self.run_for(3.0, static_frame, dt=1.0)
+            assert presence_names(events) == [PRESENCE_RESTORED], events
+            self.stream._last_frame_event = None
+            self.detector.calls = 0
+            self.detector.kwargs = []
 
         return self
 
@@ -324,15 +338,25 @@ def presence_names(events):
 
 def tracker():
 
-    return PresenceTracker(
+    t = PresenceTracker(
         appear_hits=2,
-        appear_window=2.0,
+        appear_window=4.0,
+        appear_with_motion=True,
         leave_after=15.0,
         motion_cooldown=30.0,
         motion_hold=2.0,
         motion_confirm=1.0,
         wall_clock=lambda: 123.0
     )
+
+    # Começa "unknown"; o primeiro frame claro restaura (absent).
+    assert t.state == PRESENCE_UNKNOWN
+    events = t.update(-100.0)
+    assert events == [
+        (PRESENCE_RESTORED, {"at": 123.0, "face_count": 0, "state": PRESENCE_ABSENT, "unknown_s": None})
+    ], events
+
+    return t
 
 
 def test_isolated_false_positive():
@@ -423,11 +447,10 @@ def test_motion_event_throttle():
 
     assert names(fired) == [MOTION_DETECTED], fired  # o de t=31
 
-    # Com rosto candidato pendente, o movimento não vira evento.
+    # Rosto com movimento junto: confirma na hora (appeared, sem motion).
     t2 = tracker()
     t2.update(0.0, motion=True)
-    t2.update(0.6, motion=True, faces=1)
-    assert t2.update(1.2, motion=True) == []
+    assert names(t2.update(0.6, motion=True, faces=1)) == [PERSON_APPEARED]
 
     # Em presença ativa, movimento não gera evento.
     t3 = tracker()
@@ -460,9 +483,12 @@ def test_dark_unknown():
     assert t.state == PRESENCE_UNKNOWN
     assert not t.wants_fast_face(700.0)
 
-    # A luz voltou: nenhum evento (nem left, nem motion pela troca de luz);
-    # recomeça de absent e só um rosto confirmado gera person_appeared.
-    assert t.update(700.0, faces=0, motion=True) == []
+    # A luz voltou: só presence_restored (nem left, nem motion pela troca
+    # de luz); recomeça de absent e só um rosto confirmado gera appeared.
+    events = t.update(700.0, faces=0, motion=True)
+    assert names(events) == [PRESENCE_RESTORED], events
+    assert events[0][1]["state"] == PRESENCE_ABSENT
+    assert events[0][1]["unknown_s"] == 698.5
     assert t.state == PRESENCE_ABSENT
     for i in range(1, 40):
         assert t.update(700.0 + i * 0.5, faces=0) == []
@@ -474,10 +500,68 @@ def test_dark_unknown():
     events = t2.update(1.0, dark=True)
     assert events[0][1]["previous"] == PRESENCE_ABSENT
     assert t2.update(2.0, dark=True) == []
-    assert t2.update(3.0, faces=0) == []
+    assert names(t2.update(3.0, faces=0)) == [PRESENCE_RESTORED]
     assert t2.state == PRESENCE_ABSENT
 
     print("escuro -> presence_unknown uma vez, sem eventos falsos na volta: ok")
+
+
+def test_appear_rules_for_real_camera():
+
+    # 2 rostos com 3,5 s de intervalo (Haar a 0,5 fps parado): confirma.
+    t = tracker()
+    assert t.update(0.0, faces=1) == []
+    assert t.update(2.0, faces=0) == []
+    assert names(t.update(3.5, faces=1)) == [PERSON_APPEARED]
+
+    # Fora da janela de 4 s: não confirma.
+    t = tracker()
+    t.update(0.0, faces=1)
+    assert t.update(4.5, faces=1) == []
+
+    # 1 rosto com movimento nos últimos 2 s: confirma.
+    t = tracker()
+    t.update(0.0, motion=True)
+    assert names(t.update(1.5, faces=1)) == [PERSON_APPEARED]
+
+    # 1 rosto e movimento logo depois (candidato pendente): confirma.
+    t = tracker()
+    t.update(0.0, faces=1)
+    assert names(t.update(0.25, motion=True)) == [PERSON_APPEARED]
+
+    # 1 rosto sem movimento: não confirma; movimento velho não conta.
+    t = tracker()
+    t.update(0.0, motion=True)
+    assert t.update(5.0, faces=1) == []
+
+    # Desligado por config: só 2 rostos valem.
+    t = tracker()
+    t.appear_with_motion = False
+    t.update(0.0, motion=True)
+    assert t.update(0.5, motion=True, faces=1) == []
+
+    print("appeared: 2 rostos em 4 s ou 1 rosto + movimento: ok")
+
+
+def test_stream_boot_starts_unknown():
+
+    with Env(warmup=False) as env:
+
+        assert env.stream.presence.state == PRESENCE_UNKNOWN
+        events = env.run_for(1.0, static_frame)
+        assert presence_names(events) == [], events
+        events = env.run_for(3.0, static_frame)
+        assert presence_names(events) == [PRESENCE_RESTORED], events
+
+    # Câmera preta desde o boot: fica unknown, sem evento nenhum.
+    with Env(warmup=False) as env:
+
+        events = env.run_for(30.0, black_frame, dt=1.0)
+        assert presence_names(events) == [], events
+        assert env.stream.presence.state == PRESENCE_UNKNOWN
+        assert env.detector.calls == 0
+
+    print("boot: unknown até 3 análises claras, presence_restored; preta: nada: ok")
 
 
 def test_constant_motion_does_not_hold_presence_forever():
@@ -563,6 +647,8 @@ def test_stream_face_cadence_and_appeared():
         kwargs = env.detector.kwargs[0]
         assert kwargs["detect_scale"] == env.stream.face_detect_scale
         assert kwargs["verbose"] is False
+        assert kwargs["allow_blurred"] is True
+        assert kwargs["min_size"] == env.stream.face_min_size
 
         # Rosto aparece: depois do primeiro acerto o Haar acelera e o
         # segundo acerto confirma a presença.
@@ -633,9 +719,10 @@ def test_stream_dark_is_unknown_without_events():
         # latest.jpg (WebUI) não é sobrescrito por frame preto.
         assert frame_store.last_dark_snapshot_path == env.camera.dark_snapshot_path
 
-        # A luz volta com ninguém à vista: sem motion falso nem left.
+        # A luz volta com ninguém à vista: só presence_restored (sem
+        # motion falso nem left).
         events = env.run_for(20.0, static_frame)
-        assert presence_names(events) == [], events
+        assert presence_names(events) == [PRESENCE_RESTORED], events
         assert env.stream.presence.state == PRESENCE_ABSENT
 
         # Rosto confirmado depois da luz: person_appeared novo.
@@ -681,7 +768,7 @@ def test_stream_twilight_hysteresis():
 
         # 3 claras seguidas: sai do escuro (absent) e o rosto confirma.
         events = env.run_for(6.0, static_frame, dt=0.25)
-        assert presence_names(events) == [PERSON_APPEARED], events
+        assert presence_names(events) == [PRESENCE_RESTORED, PERSON_APPEARED], events
 
     print("crepúsculo: escuro só com 3 análises seguidas (entrar e sair): ok")
 
@@ -842,7 +929,7 @@ async def test_initial_open_failure_retries_with_backoff():
     import cosmo.vision.vision_auto_capture as auto_module
     import cosmo.vision.vision_manager as manager_module
 
-    with Env() as env:
+    with Env(warmup=False) as env:
 
         env.camera.stop()
 
@@ -966,6 +1053,24 @@ def test_face_detector_scaled_detection():
         ), face
         assert result["face_count"] == 1, result
 
+        # Câmera contínua: blur baixo não bloqueia e o rosto mínimo menor
+        # vale só nesta chamada.
+        blurred = dict(metrics, image_quality="blurred", blur_score=20.0)
+        assert face_detector.detect(frame, image_metrics=blurred)["skipped"]
+        result = face_detector.detect(
+            frame,
+            image_metrics=blurred,
+            detect_scale=0.625,
+            verbose=False,
+            allow_blurred=True,
+            min_size=40,
+            min_area_ratio=0.005
+        )
+        assert not result["skipped"], result
+        shape, _, min_size = fake.calls[-1]
+        assert shape == (300, 400), shape
+        assert min_size == (25, 25), min_size
+
         # Sem detect_scale: comportamento antigo (frame inteiro).
         face_detector.detect(frame, image_metrics=metrics)
         shape, factor, _ = fake.calls[-1]
@@ -987,7 +1092,9 @@ async def main():
     test_left_hysteresis_and_motion_keeps_alive()
     test_motion_event_throttle()
     test_dark_unknown()
+    test_appear_rules_for_real_camera()
     test_constant_motion_does_not_hold_presence_forever()
+    test_stream_boot_starts_unknown()
     test_stream_motion_by_frame_difference()
     test_stream_face_cadence_and_appeared()
     test_stream_isolated_false_positive()

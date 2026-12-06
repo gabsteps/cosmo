@@ -261,7 +261,10 @@ class FaceDetector:
         image_metrics: dict | None = None,
         detect_scale: float = 1.0,
         scale_factor: float | None = None,
-        verbose: bool = True
+        verbose: bool = True,
+        allow_blurred: bool = False,
+        min_size: int | None = None,
+        min_area_ratio: float | None = None
     ) -> dict:
 
         """
@@ -269,6 +272,11 @@ class FaceDetector:
         cópia reduzida (bem mais barato) e os retângulos voltam à escala
         original; filtros e validação por olhos usam o frame inteiro.
         verbose=False manda os logs por detecção para DEBUG.
+        allow_blurred=True não bloqueia por nitidez: no quarto com pouca
+        luz a webcam fica em 25-55 de blur_score e quem passa sai borrado,
+        então o portão de nitidez cortava justamente as detecções úteis.
+        min_size/min_area_ratio substituem os da config só nesta chamada
+        (a câmera contínua aceita rostos menores, de quem passa mais longe).
         """
 
         with self._lock:
@@ -278,7 +286,10 @@ class FaceDetector:
                 image_metrics=image_metrics,
                 detect_scale=detect_scale,
                 scale_factor=scale_factor,
-                verbose=verbose
+                verbose=verbose,
+                allow_blurred=allow_blurred,
+                min_size=min_size,
+                min_area_ratio=min_area_ratio
             )
 
     def _detect_locked(
@@ -287,7 +298,10 @@ class FaceDetector:
         image_metrics: dict | None = None,
         detect_scale: float = 1.0,
         scale_factor: float | None = None,
-        verbose: bool = True
+        verbose: bool = True,
+        allow_blurred: bool = False,
+        min_size: int | None = None,
+        min_area_ratio: float | None = None
     ) -> dict:
 
         log = logger.info if verbose else logger.debug
@@ -316,7 +330,8 @@ class FaceDetector:
         if self.required_detection_quality:
 
             detection_allowed, skip_reason = self._is_detection_allowed(
-                image_metrics
+                image_metrics,
+                allow_blurred=allow_blurred
             )
 
             if not detection_allowed:
@@ -346,7 +361,7 @@ class FaceDetector:
 
             detection_gray = gray
             min_size = int(
-                self.min_size
+                min_size or self.min_size
             )
 
             if scale < 1.0:
@@ -409,7 +424,8 @@ class FaceDetector:
                 frame_width=frame_width,
                 frame_height=frame_height,
                 frame_area=frame_area,
-                log=log
+                log=log,
+                min_area_ratio=min_area_ratio
             )
 
             accepted_faces.sort(
@@ -483,7 +499,8 @@ class FaceDetector:
 
     def _is_detection_allowed(
         self,
-        image_metrics: dict
+        image_metrics: dict,
+        allow_blurred: bool = False
     ) -> tuple[bool, str | None]:
 
         image_quality = image_metrics.get(
@@ -499,6 +516,12 @@ class FaceDetector:
             "unavailable",
             "error",
         }
+
+        if allow_blurred:
+
+            blocked_qualities.discard(
+                "blurred"
+            )
 
         if image_quality in blocked_qualities:
 
@@ -545,7 +568,7 @@ class FaceDetector:
                 "too_dark"
             )
 
-        if blur_score < self.min_blur_score:
+        if not allow_blurred and blur_score < self.min_blur_score:
 
             return (
                 False,
@@ -564,7 +587,8 @@ class FaceDetector:
         frame_width: int,
         frame_height: int,
         frame_area: int,
-        log=None
+        log=None,
+        min_area_ratio: float | None = None
     ) -> tuple[list[dict], list[dict]]:
 
         log = log or logger.info
@@ -585,7 +609,8 @@ class FaceDetector:
                 face,
                 frame_width=frame_width,
                 frame_height=frame_height,
-                frame_area=frame_area
+                frame_area=frame_area,
+                min_area_ratio=min_area_ratio
             )
 
             if filter_reason:
@@ -666,7 +691,8 @@ class FaceDetector:
         face: dict,
         frame_width: int,
         frame_height: int,
-        frame_area: int
+        frame_area: int,
+        min_area_ratio: float | None = None
     ) -> str | None:
 
         area_ratio = face.get(
@@ -696,7 +722,11 @@ class FaceDetector:
             1
         )
 
-        if area_ratio < self.min_area_ratio:
+        if area_ratio < (
+            min_area_ratio
+            if min_area_ratio is not None
+            else self.min_area_ratio
+        ):
 
             return "area_too_small"
 

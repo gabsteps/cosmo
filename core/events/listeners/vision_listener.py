@@ -41,7 +41,8 @@ from cosmo.core.events.event_types import (
     PERSON_APPEARED,
     PERSON_LEFT,
     MOTION_DETECTED,
-    PRESENCE_UNKNOWN
+    PRESENCE_UNKNOWN,
+    PRESENCE_RESTORED
 )
 
 
@@ -100,4 +101,20 @@ async def on_presence_unknown(data):
 async_event_bus.subscribe(
     PRESENCE_UNKNOWN,
     on_presence_unknown
+)
+
+
+async def on_presence_restored(data):
+
+    data = data or {}
+
+    logger.info(
+        f"Presença: câmera voltou a enxergar (estado {data.get('state')}, "
+        f"desconhecido por {data.get('unknown_s')}s)"
+    )
+
+
+async_event_bus.subscribe(
+    PRESENCE_RESTORED,
+    on_presence_restored
 )

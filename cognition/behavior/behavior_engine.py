@@ -16,7 +16,8 @@ falas por hora, intervalo mínimo entre falas, nunca a mesma iniciativa
 em sequência e "fica quieto" (pause) / "pode falar" (resume).
 
 Percepção (F2.5): consome PERSON_APPEARED, PERSON_LEFT e
-MOTION_DETECTED e PRESENCE_UNKNOWN (escuro) da visão. Drives e o estado do motor ficam em data/state/drives.json
+MOTION_DETECTED, PRESENCE_UNKNOWN (escuro) e PRESENCE_RESTORED (voltou a
+enxergar) da visão. Drives e o estado do motor ficam em data/state/drives.json
 (COSMO_STATE_DIR nos testes).
 """
 
@@ -305,6 +306,7 @@ class BehaviorEngine:
             ("PERSON_LEFT", self.on_person_left),
             ("MOTION_DETECTED", self.on_motion),
             ("PRESENCE_UNKNOWN", self.on_presence_unknown),
+            ("PRESENCE_RESTORED", self.on_presence_restored),
         )
 
         missing = []
@@ -496,6 +498,11 @@ class BehaviorEngine:
         data=None
     ) -> None:
 
+        # A visão só manda movimento fora de presença e com a câmera
+        # enxergando: se o motor estava em "unknown", agora é ausente.
+        if self.present is None:
+            self.present = False
+
         self.pending_events[TRIGGER_MOTION] = self.clock()
         self.drives.apply("motion")
 
@@ -513,6 +520,22 @@ class BehaviorEngine:
 
         self.present = None
         self.pending_events.pop(TRIGGER_PERSON_APPEARED, None)
+
+    async def on_presence_restored(
+        self,
+        data=None
+    ) -> None:
+
+        # A câmera voltou a enxergar (luz/boot). A visão recomeça de
+        # "absent": não é uma saída (sem PERSON_LEFT nem last_left_at) e
+        # dark_while_present_at continua valendo para o próximo APPEARED.
+        state = (data or {}).get("state", "absent")
+
+        if state in (True, "present"):
+            self.present = True
+
+        elif state in (False, "absent"):
+            self.present = False
 
     # ---------------------------------------------------------
     # Convivência

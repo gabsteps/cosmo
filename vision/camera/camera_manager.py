@@ -905,7 +905,10 @@ class CameraManager:
         frame,
         analysis: dict,
         detect_scale: float = 0.5,
-        scale_factor: float | None = None
+        scale_factor: float | None = None,
+        allow_blurred: bool = True,
+        min_size: int | None = None,
+        min_area_ratio: float | None = None
     ) -> dict:
 
         with self._lock:
@@ -915,7 +918,10 @@ class CameraManager:
                 image_metrics=analysis,
                 detect_scale=detect_scale,
                 scale_factor=scale_factor,
-                verbose=False
+                verbose=False,
+                allow_blurred=allow_blurred,
+                min_size=min_size,
+                min_area_ratio=min_area_ratio
             )
 
             return self.face_detection
