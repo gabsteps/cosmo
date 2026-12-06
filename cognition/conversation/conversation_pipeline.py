@@ -94,6 +94,11 @@ class ConversationPipeline:
 
             if plan.action == ACTION_QUIET:
 
+                # "Fica quieto" também pausa a proatividade (F2.4).
+                self._pause_behavior_if_asked(
+                    plan.text
+                )
+
                 follow_up_manager.close_with(
                     plan
                 )
@@ -259,6 +264,32 @@ class ConversationPipeline:
             # não fica esperando frases que não vêm mais.
             if speech is not None and speech.started:
                 speech.close()
+
+    def _pause_behavior_if_asked(
+        self,
+        text: str
+    ) -> None:
+
+        try:
+
+            from cosmo.core.commands.local_command_parser import (
+                local_command_parser
+            )
+
+            if local_command_parser.parse(text) != "behavior_pause":
+                return
+
+            from cosmo.cognition.behavior.behavior_engine import (
+                behavior_engine
+            )
+
+            behavior_engine.pause()
+
+        except Exception as error:
+
+            logger.warning(
+                f"Falha ao pausar a proatividade: {error}"
+            )
 
     def _new_speech(
         self,

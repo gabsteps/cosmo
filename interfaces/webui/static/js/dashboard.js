@@ -32,6 +32,7 @@ function updateDashboard(status) {
     updateProcess(status);
     updateVision(status);
     updateDatabase(status);
+    updateBehavior(status);
     updateAlerts(status);
 }
 
@@ -195,6 +196,40 @@ function updateDatabase(status) {
     setText("database-events", database.events_count ?? 0);
     setText("database-logs", database.logs_count ?? 0);
     setText("database-last-event", database.last_event_type ?? "-");
+}
+
+function updateBehavior(status) {
+    const behavior = status.behavior ?? {};
+    const drives = behavior.drives ?? {};
+
+    setText("behavior-energy", drives.energy ?? "-");
+    setText("behavior-boredom", drives.boredom ?? "-");
+    setText("behavior-curiosity", drives.curiosity ?? "-");
+    setText("behavior-sociability", drives.sociability ?? "-");
+    setText("behavior-presence", behavior.presence ?? "-");
+    setText(
+        "behavior-spoken",
+        `${behavior.spoken_last_hour ?? 0} / ${behavior.max_per_hour ?? "-"}`
+    );
+
+    let state = "active";
+
+    if (behavior.enabled === false) {
+        state = "disabled";
+    } else if (behavior.paused) {
+        state = `paused (${behavior.paused_minutes_left} min)`;
+    } else if (behavior.quiet_now) {
+        state = "quiet hours";
+    } else if (behavior.blocked_by) {
+        state = `waiting: ${behavior.blocked_by}`;
+    }
+
+    if (behavior.mood) {
+        state += ` / ${behavior.mood}`;
+    }
+
+    setText("behavior-state", state);
+    setText("behavior-last", behavior.last_behavior ?? "-");
 }
 
 function updateAlerts(status) {

@@ -92,6 +92,14 @@ def speech_filter(text: str) -> str:
     return strip_emojis(text)
 
 
+# Fala espontânea (F2.3): vai como a "vez" da pessoa, que não disse nada.
+SPONTANEOUS_PROMPT = (
+    "(Ninguém falou com você agora: é você que vai puxar assunto, em voz "
+    "alta, com quem está aí. {instruction} Não cumprimente de novo e não "
+    "diga que alguém pediu. Comece com a tag de emoção.)"
+)
+
+
 class Reply(str):
 
     """Texto da resposta (sem a tag) com a emoção (F1.6)."""
@@ -408,6 +416,106 @@ class ResponseGenerator:
         )
 
         return messages
+
+    async def generate_spontaneous(
+        self,
+        instruction: str,
+        llm_provider=None,
+        purpose: str = "proactive",
+        max_tokens: int | None = 160
+    ) -> "Reply | None":
+
+        """
+        Fala por iniciativa própria (F2.3): prompt completo do Cosmo,
+        memórias e uma instrução curta do que dizer. Sem histórico (o
+        assunto antigo já esfriou). None se só a camada de templates
+        respondeu ou se não sobrou texto: quem chama usa a reserva.
+        """
+
+        system_prompt = self.prompt_builder.build_system_prompt(
+            self.persona,
+            since_last_seconds=self._expired_gap_seconds()
+        )
+
+        messages = [
+            {
+                "role": "system",
+                "content": system_prompt
+            }
+        ]
+
+        try:
+
+            memory_context = memory_manager.build_memory_context(
+                user_text=instruction
+            )
+
+        except Exception as error:
+
+            logger.debug(
+                f"Fala espontânea sem memórias: {error}"
+            )
+
+            memory_context = ""
+
+        if memory_context:
+
+            messages.append(
+                {
+                    "role": "system",
+                    "content": (
+                        "MEMÓRIAS RELEVANTES:\n"
+                        f"{memory_context}\n\n"
+                        "Use só se combinar com o assunto. "
+                        "Não mencione que está usando memória."
+                    )
+                }
+            )
+
+        messages.append(
+            {
+                "role": "user",
+                "content": SPONTANEOUS_PROMPT.format(
+                    instruction=instruction.strip()
+                )
+            }
+        )
+
+        if llm_provider is None:
+
+            from cosmo.ai.llm.router import get_llm_router
+
+            llm_provider = get_llm_router()
+
+        if getattr(llm_provider, "supports_purpose", False):
+
+            result = await llm_provider.generate(
+                messages,
+                purpose=purpose,
+                max_tokens=max_tokens
+            )
+
+        else:
+
+            result = await llm_provider.generate(
+                messages
+            )
+
+        if getattr(result, "layer", None) == "template":
+            return None
+
+        text = getattr(result, "text", result)
+
+        if not isinstance(text, str):
+            return None
+
+        emotion, text = parse_emotion(text)
+        text = speech_filter(text)
+
+        if not text:
+            return None
+
+        return Reply(text, emotion)
 
     # Comandos que apagam/desligam: na janela de continuação (sem wake
     # word) só valem se a pessoa chamou "cosmo" na frase.

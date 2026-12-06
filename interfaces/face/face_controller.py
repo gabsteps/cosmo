@@ -90,6 +90,7 @@ class FaceController:
         self._fd = None
         self._dead_logged = False
         self._dropped = 0
+        self._mood = None
 
     # ------------------------------------------------------------------
     # Ciclo de vida
@@ -168,6 +169,9 @@ class FaceController:
         self.on_mode(
             runtime_state.mode
         )
+
+        if self._mood:
+            self.set_mood(self._mood)
 
         logger.info(
             f"Rosto iniciado (pid {self.process.pid})"
@@ -402,6 +406,27 @@ class FaceController:
         self._send(
             {
                 "emotion": str(emotion or "neutro")
+            }
+        )
+
+    def set_mood(
+        self,
+        mood: str | None
+    ) -> None:
+
+        """
+        Humor de fundo vindo dos drives (F2.2): "sonolento" (energia
+        baixa), "entediado" (tédio alto) ou None. Vale só parado.
+        """
+
+        self._mood = mood
+
+        if self.process is None:
+            return
+
+        self._send(
+            {
+                "mood": mood
             }
         )
 

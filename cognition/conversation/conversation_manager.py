@@ -85,7 +85,8 @@ class ConversationManager:
     def _append(
         self,
         role: str,
-        text: str
+        text: str,
+        spontaneous: bool = False
     ) -> None:
 
         text = (text or "").strip()
@@ -93,12 +94,17 @@ class ConversationManager:
         if not text:
             return
 
+        message = {
+            "role": role,
+            "content": text,
+            "at": self.clock()
+        }
+
+        if spontaneous:
+            message["spontaneous"] = True
+
         self.history.append(
-            {
-                "role": role,
-                "content": text,
-                "at": self.clock()
-            }
+            message
         )
 
     def add_user_message(
@@ -110,10 +116,13 @@ class ConversationManager:
 
     def add_assistant_message(
         self,
-        text: str
+        text: str,
+        spontaneous: bool = False
     ) -> None:
 
-        self._append("assistant", text)
+        """spontaneous: fala por iniciativa própria (F2.1), sem pergunta."""
+
+        self._append("assistant", text, spontaneous)
 
     def get_history(
         self
@@ -131,7 +140,12 @@ class ConversationManager:
         ]
 
         # Não começa com resposta solta (a fala que a motivou expirou).
-        while recent and recent[0]["role"] == "assistant":
+        # A fala espontânea (F2.1) não respondia nada: fica.
+        while (
+            recent
+            and recent[0]["role"] == "assistant"
+            and not recent[0].get("spontaneous")
+        ):
             recent.pop(0)
 
         return [

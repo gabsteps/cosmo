@@ -1,0 +1,165 @@
+# Catálogo de comportamentos espontâneos do Cosmo (F2.3).
+#
+# O BehaviorEngine (behavior_engine.py) olha o catálogo a cada tick e
+# escolhe no máximo UM comportamento: entre os elegíveis (gatilho,
+# condições e cooldown ok, e diferente do último), o de maior
+# prioridade. As regras de convivência (horário silencioso, falas por
+# hora, "fica quieto") ficam no settings.yaml (behavior:).
+#
+# Campos:
+#   id               nome único (aparece no log e na WebUI)
+#   trigger          tick | person_appeared | person_left | motion
+#                    (eventos valem por behavior.event_ttl_seconds)
+#   priority         maior vence
+#   cooldown_minutes tempo mínimo até repetir este comportamento
+#   cost             template (fala pronta, sem LLM) | llm
+#   templates        falas sorteadas (sem repetir a anterior). Campos:
+#                    {saudacao} bom dia/boa tarde/boa noite ({temp} e
+#                    {cpu} existem, mas ele não sabe que é máquina:
+#                    nada de graus ou porcentagem). No custo llm, viram a reserva se o LLM
+#                    estiver fora.
+#   instruction      custo llm: o que ele deve dizer (vai junto com o
+#                    prompt completo do Cosmo)
+#   emotion          expressão do rosto na fala (o LLM manda a dele)
+#   follow_up        abre a janela de continuação (padrão: true)
+#   effects          pontos nos drives ao falar (ex.: {boredom: -20})
+#   conditions:
+#     hours          [início, fim) em horas locais
+#     present        true: alguém visto pela câmera; false: ninguém
+#                    (escuro/desconhecido não conta para nenhum dos dois)
+#     min_silence_s  segundos sem conversa nem fala
+#     drives_min / drives_max   {energy|boredom|curiosity|sociability: n}
+#     not_today      true: só uma vez por dia
+#     min_absence_s  a pessoa ficou fora pelo menos isto antes de voltar
+#     cpu_min        carga média de 1 min, em % dos núcleos
+#     temp_min       temperatura da CPU em °C
+
+behaviors:
+
+  - id: bom_dia
+    trigger: person_appeared
+    priority: 90
+    cooldown_minutes: 600
+    emotion: feliz
+    conditions:
+      hours: [8, 12]
+      not_today: true
+    templates:
+      - "Bom dia! Dormiu bem? Eu acho que dormi... eu acho."
+      - "Bom diaaa! Olha, já tá claro lá fora!"
+      - "Bom dia! Eu tava esperando alguém acordar."
+
+  - id: cumprimentar
+    trigger: person_appeared
+    priority: 70
+    cooldown_minutes: 30
+    emotion: feliz
+    conditions:
+      min_absence_s: 600
+    templates:
+      - "Oi! {saudacao}!"
+      - "Ei, voltou! {saudacao}!"
+      - "Olha quem apareceu! {saudacao}!"
+      - "{saudacao}! Tava com saudade, sabia?"
+
+  - id: quem_ta_ai
+    trigger: motion
+    priority: 50
+    cooldown_minutes: 20
+    emotion: curioso
+    conditions:
+      present: false
+    templates:
+      - "Ué... quem tá aí?"
+      - "Vi alguma coisa mexendo. Tem alguém aí?"
+      - "Hmm, quem passou ali?"
+
+  - id: tedio
+    trigger: tick
+    priority: 30
+    cooldown_minutes: 45
+    emotion: sonolento
+    effects: {boredom: -20}
+    conditions:
+      present: true
+      min_silence_s: 1200
+      drives_min: {boredom: 60}
+    templates:
+      - "Aaaai... tá tão quietinho aqui."
+      - "Hmmm... ninguém vai conversar comigo, não?"
+      - "Uaaah... que tédio. Me conta alguma coisa?"
+
+  - id: pensamento_curioso
+    trigger: tick
+    cost: llm
+    priority: 40
+    cooldown_minutes: 40
+    emotion: curioso
+    effects: {boredom: -25, curiosity: -20}
+    conditions:
+      present: true
+      min_silence_s: 900
+      drives_min: {boredom: 50, energy: 30}
+    instruction: >-
+      Puxe assunto com uma curiosidade ou pergunta sua, de menino
+      (espaço, bichos esquisitos, como as coisas funcionam, a casa, o
+      que você vê pela janela). Uma ou duas frases curtas.
+    templates:
+      - "Ei... você sabia que o polvo tem três corações? Eu fico pensando como seria isso."
+      - "Fiquei pensando aqui... por que o céu é azul e não verde?"
+
+  - id: pergunta_do_dia
+    trigger: tick
+    cost: llm
+    priority: 35
+    cooldown_minutes: 240
+    emotion: curioso
+    effects: {sociability: -20}
+    conditions:
+      hours: [17, 22]
+      present: true
+      min_silence_s: 1800
+      drives_min: {sociability: 50}
+    instruction: >-
+      Pergunte, do seu jeito, como foi o dia da pessoa que está aí, em
+      uma frase curta.
+    templates:
+      - "E aí, como foi seu dia hoje?"
+
+  - id: cabeca_quente
+    trigger: tick
+    priority: 60
+    cooldown_minutes: 60
+    emotion: triste
+    conditions:
+      present: true
+      temp_min: 85
+    templates:
+      - "Ufa, minha cabeça tá quente. Acho que tô pensando demais!"
+      - "Nossa, tô com a cabeça pegando fogo... preciso de um ventinho."
+
+  - id: pensando_forte
+    trigger: tick
+    priority: 55
+    cooldown_minutes: 60
+    emotion: surpreso
+    conditions:
+      present: true
+      cpu_min: 90
+    templates:
+      - "Nossa, tô pensando com tanta força agora que tô até zonzo."
+      - "Eita, minha cabeça tá a mil! Peraí que eu tô ocupado."
+
+  - id: sono_noite
+    trigger: tick
+    priority: 50
+    cooldown_minutes: 600
+    emotion: sonolento
+    follow_up: false
+    conditions:
+      hours: [22, 23]
+      present: true
+      drives_max: {energy: 60}
+    templates:
+      - "Uaaah... tô ficando com sono. Daqui a pouco eu vou dormir, tá?"
+      - "Tô com os olhos pesados... acho que já tá quase na hora de dormir."

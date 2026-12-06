@@ -161,6 +161,29 @@ class CameraManager:
         )
         
         
+        # Câmera contínua (F2.6): grabs descartados antes de cada leitura
+        # para não pegar o frame parado no buffer do driver (grab não
+        # converte a imagem; custa só a espera do próximo frame).
+        self.stream_flush_grabs = config.get(
+            "vision",
+            "stream_flush_grabs",
+            default=1
+        )
+
+        if (
+            not isinstance(
+                self.stream_flush_grabs,
+                int
+            )
+            or isinstance(
+                self.stream_flush_grabs,
+                bool
+            )
+            or self.stream_flush_grabs < 0
+        ):
+
+            self.stream_flush_grabs = 1
+
         required_settings = {
             "vision.camera_index": self.camera_index,
             "vision.width": self.width,
@@ -344,6 +367,10 @@ class CameraManager:
         # objeto cv2: atualizada só sob self._lock (start/release/leitura).
         self._available = False
 
+        # stop() pedido: a reabertura automática (frames pretos e leitura
+        # contínua) não pode reabrir a câmera depois do shutdown.
+        self._stop_requested = False
+
         # Estado da sequência preta atual (zerado quando a imagem volta).
         self.black_summary_interval = BLACK_SUMMARY_INTERVAL
         self._black_warned = False
@@ -396,11 +423,14 @@ class CameraManager:
 
         with self._lock:
 
+            self._stop_requested = False
+
             return self._start_locked()
 
     def _start_locked(
         self,
-        quiet: bool = False
+        quiet: bool = False,
+        attempts: int | None = None
     ) -> bool:
 
         # quiet=True (reabertura por frames pretos): logs de rotina em DEBUG.
@@ -435,14 +465,16 @@ class CameraManager:
 
             self.capture = None
 
+            attempts = attempts or self.camera_open_retries
+
             for attempt in range(
                 1,
-                self.camera_open_retries + 1
+                attempts + 1
             ):
 
                 log_info(
                     f"Tentando abrir câmera index={self.camera_index} "
-                    f"(tentativa {attempt}/{self.camera_open_retries})"
+                    f"(tentativa {attempt}/{attempts})"
                 )
 
                 capture = cv2.VideoCapture(
@@ -457,15 +489,17 @@ class CameraManager:
 
                 capture.release()
 
-                time.sleep(
-                    self.camera_open_retry_delay
-                )
+                if attempt < attempts:
+
+                    time.sleep(
+                        self.camera_open_retry_delay
+                    )
 
             if not self.capture or not self.capture.isOpened():
 
                 self.last_error = (
                     f"Não foi possível abrir câmera index={self.camera_index} "
-                    f"após {self.camera_open_retries} tentativas"
+                    f"após {attempts} tentativas"
                 )
 
                 log_warning(
@@ -544,6 +578,8 @@ class CameraManager:
     ) -> None:
 
         with self._lock:
+
+            self._stop_requested = True
 
             self._release_capture()
 
@@ -731,6 +767,189 @@ class CameraManager:
                 self.snapshot_path
             )
 
+    # =========================
+    # CÂMERA CONTÍNUA (F2.6)
+    # =========================
+    # Passos separados e baratos, cada um sob o lock e chamados de uma
+    # thread (asyncio.to_thread) pelo VisionStream: ler o frame, analisar
+    # (qualidade + vigia de pretos), detectar rostos e gravar o snapshot.
+
+    def reopen_for_stream(
+        self
+    ) -> bool:
+
+        """
+        Reabre a câmera em silêncio, nunca depois de um stop(). Uma
+        tentativa só (sem sleep com o lock preso): quem repete é o
+        backoff do VisionStream.
+        """
+
+        with self._lock:
+
+            if self._stop_requested or not self.enabled:
+
+                return False
+
+            return self._start_locked(
+                quiet=True,
+                attempts=1
+            )
+
+    def read_stream_frame(
+        self
+    ):
+
+        """
+        Um frame (cinza se vision.grayscale), sem análise nem detecção.
+        Não abre a câmera: devolve None se ela estiver fechada.
+        """
+
+        with self._lock:
+
+            if (
+                not self.enabled
+                or not self.active
+                or self.capture is None
+            ):
+
+                return None
+
+            error_message = "Falha ao capturar frame da câmera"
+
+            try:
+
+                for _ in range(
+                    self.stream_flush_grabs
+                ):
+
+                    self.capture.grab()
+
+                ok, frame = self.capture.read()
+
+            except Exception as error:
+
+                ok, frame = False, None
+                error_message = f"Falha ao ler frame da câmera: {error}"
+
+            if not ok or frame is None:
+
+                self.last_error = error_message
+
+                self.camera_state = CAMERA_STATE_ERROR
+                self._available = False
+
+                return None
+
+            self._available = True
+
+            if self.grayscale and len(frame.shape) == 3:
+
+                frame = cv2.cvtColor(
+                    frame,
+                    cv2.COLOR_BGR2GRAY
+                )
+
+            return frame
+
+    def release_for_stream(
+        self
+    ) -> None:
+
+        """Fecha a câmera após falhas de leitura (o stream reabre depois)."""
+
+        with self._lock:
+
+            self._release_capture()
+
+    def analyze_stream_frame(
+        self,
+        frame
+    ) -> dict:
+
+        """
+        Qualidade da imagem + vigia de frames pretos (com o backoff de
+        reabertura de sempre). Guarda o frame no frame_store.
+        """
+
+        with self._lock:
+
+            analysis = vision_analyzer.analyze(
+                frame
+            )
+
+            self.image_metrics = analysis
+
+            self.last_brightness = analysis.get(
+                "brightness_mean"
+            )
+
+            self.image_quality = analysis.get(
+                "image_quality",
+                "unknown"
+            )
+
+            frame_store.set_frame(
+                frame
+            )
+
+            self.last_error = None
+
+            self._update_camera_state(
+                analysis
+            )
+
+            return analysis
+
+    def detect_stream_faces(
+        self,
+        frame,
+        analysis: dict,
+        detect_scale: float = 0.5,
+        scale_factor: float | None = None
+    ) -> dict:
+
+        with self._lock:
+
+            self.face_detection = face_detector.detect(
+                frame,
+                image_metrics=analysis,
+                detect_scale=detect_scale,
+                scale_factor=scale_factor,
+                verbose=False
+            )
+
+            return self.face_detection
+
+    def save_stream_snapshot(
+        self
+    ) -> str | None:
+
+        """Grava o último frame analisado (escuro vai para latest_dark)."""
+
+        with self._lock:
+
+            if self.is_dark_frame():
+
+                return frame_store.save_snapshot(
+                    self.dark_snapshot_path,
+                    dark=True
+                )
+
+            return frame_store.save_snapshot(
+                self.snapshot_path
+            )
+
+    def is_dark_state(
+        self
+    ) -> bool:
+
+        """Cena escura/preta: a presença fica "unknown"."""
+
+        return (
+            self.consecutive_black_frames > 0
+            or self.image_quality in DARK_STATE_QUALITIES
+        )
+
     def is_dark_frame(
         self
     ) -> bool:
@@ -828,6 +1047,10 @@ class CameraManager:
     def _maybe_reopen_camera(
         self
     ) -> bool:
+
+        if self._stop_requested:
+
+            return False
 
         now = self._monotonic()
 

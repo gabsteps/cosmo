@@ -41,6 +41,20 @@ VISION_STOPPED = "vision_stopped"
 VISION_FRAME_CAPTURED = "vision_frame_captured"
 VISION_ERROR = "vision_error"
 
+# Presença (F2.5/F2.6), derivada da câmera contínua com histerese. Só
+# nas transições, nunca por frame. Payload: at (epoch), face_count e, no
+# person_left, duration_s e reason (idle: 15 s sem rosto nem movimento;
+# no_face: só movimento, sem rosto, por vision.presence_max_without_face). motion_detected: movimento fora de presença
+# ativa, no máximo 1 a cada vision.motion_event_cooldown s.
+PERSON_APPEARED = "person_appeared"
+PERSON_LEFT = "person_left"
+MOTION_DETECTED = "motion_detected"
+# Escureceu (lente coberta/luz apagada): não dá para saber se tem alguém.
+# Só na entrada do escuro. Payload: at, face_count (0), previous (estado
+# antes: absent|present). Na volta da luz a presença recomeça de "absent"
+# e um person_appeared só sai com nova confirmação; nenhum person_left.
+PRESENCE_UNKNOWN = "presence_unknown"
+
 
 # =========================
 # MEMORY

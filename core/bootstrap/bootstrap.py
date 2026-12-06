@@ -100,6 +100,10 @@ from cosmo.interfaces.face.face_controller import (
     face_controller
 )
 
+from cosmo.cognition.behavior.behavior_engine import (
+    behavior_engine
+)
+
 WEBUI_STOP_TIMEOUT = 5.0
 
 # Prazo total do desligamento antes de forçar a saída
@@ -266,6 +270,18 @@ class Bootstrap:
         logger.info(
             "Zenith Cosmo 42 online"
         )
+
+        # =========================
+        # COMPORTAMENTO (F2.1)
+        # =========================
+        # Tick rastreado: cancelado no shutdown (grava os drives).
+
+        if behavior_engine.enabled:
+
+            async_runtime.create_task(
+                behavior_engine.run(),
+                name="BehaviorEngine"
+            )
 
         # =========================
         # VISION AUTO CAPTURE
@@ -488,6 +504,10 @@ class Bootstrap:
         )
 
         lifecycle.stop()
+
+        # Nenhuma fala espontânea enquanto desliga (a WebUI leva uns
+        # segundos para encerrar antes de as tasks serem canceladas).
+        behavior_engine.enabled = False
 
         if self._stop_event is not None:
             self._stop_event.set()

@@ -258,21 +258,39 @@ class FaceDetector:
     def detect(
         self,
         frame,
-        image_metrics: dict | None = None
+        image_metrics: dict | None = None,
+        detect_scale: float = 1.0,
+        scale_factor: float | None = None,
+        verbose: bool = True
     ) -> dict:
+
+        """
+        detect_scale < 1 (câmera contínua, F2.6): o Haar de rosto roda numa
+        cópia reduzida (bem mais barato) e os retângulos voltam à escala
+        original; filtros e validação por olhos usam o frame inteiro.
+        verbose=False manda os logs por detecção para DEBUG.
+        """
 
         with self._lock:
 
             return self._detect_locked(
                 frame,
-                image_metrics=image_metrics
+                image_metrics=image_metrics,
+                detect_scale=detect_scale,
+                scale_factor=scale_factor,
+                verbose=verbose
             )
 
     def _detect_locked(
         self,
         frame,
-        image_metrics: dict | None = None
+        image_metrics: dict | None = None,
+        detect_scale: float = 1.0,
+        scale_factor: float | None = None,
+        verbose: bool = True
     ) -> dict:
+
+        log = logger.info if verbose else logger.debug
 
         if not self.enabled:
 
@@ -318,23 +336,65 @@ class FaceDetector:
             frame_height, frame_width = gray.shape[:2]
             frame_area = frame_width * frame_height
 
+            scale = float(
+                detect_scale or 1.0
+            )
+
+            if not 0.0 < scale < 1.0:
+
+                scale = 1.0
+
+            detection_gray = gray
+            min_size = int(
+                self.min_size
+            )
+
+            if scale < 1.0:
+
+                detection_gray = cv2.resize(
+                    gray,
+                    None,
+                    fx=scale,
+                    fy=scale,
+                    interpolation=cv2.INTER_AREA
+                )
+
+                min_size = max(
+                    int(
+                        round(
+                            min_size * scale
+                        )
+                    ),
+                    1
+                )
+
             faces_raw = self.classifier.detectMultiScale(
-                gray,
+                detection_gray,
                 scaleFactor=float(
-                    self.scale_factor
+                    scale_factor or self.scale_factor
                 ),
                 minNeighbors=int(
                     self.min_neighbors
                 ),
                 minSize=(
-                    int(
-                        self.min_size
-                    ),
-                    int(
-                        self.min_size
-                    )
+                    min_size,
+                    min_size
                 )
             )
+
+            if scale < 1.0:
+
+                faces_raw = [
+                    [
+                        int(
+                            round(
+                                value / scale
+                            )
+                        )
+                        for value in face
+                    ]
+                    for face in faces_raw
+                ]
 
             raw_faces = [
                 self._normalize_face(
@@ -348,7 +408,8 @@ class FaceDetector:
                 gray=gray,
                 frame_width=frame_width,
                 frame_height=frame_height,
-                frame_area=frame_area
+                frame_area=frame_area,
+                log=log
             )
 
             accepted_faces.sort(
@@ -373,7 +434,7 @@ class FaceDetector:
                 else None
             )
 
-            logger.info(
+            log(
                 f"Face detection: "
                 f"raw={len(raw_faces)}, "
                 f"accepted={len(accepted_faces)}, "
@@ -502,8 +563,11 @@ class FaceDetector:
         gray,
         frame_width: int,
         frame_height: int,
-        frame_area: int
+        frame_area: int,
+        log=None
     ) -> tuple[list[dict], list[dict]]:
+
+        log = log or logger.info
 
         if not faces:
 
@@ -531,7 +595,7 @@ class FaceDetector:
                     filter_reason
                 )
 
-                logger.info(
+                log(
                     f"Face rejeitada: reason={filter_reason}, "
                     f"x={face.get('x')}, "
                     f"y={face.get('y')}, "
@@ -563,7 +627,7 @@ class FaceDetector:
                     eye_reason or "eye_validation_failed"
                 )
 
-                logger.info(
+                log(
                     f"Face rejeitada: reason={eye_reason}, "
                     f"eye_count={eye_count}, "
                     f"x={face.get('x')}, "

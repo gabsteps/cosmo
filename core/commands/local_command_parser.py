@@ -29,6 +29,26 @@ class LocalCommandParser:
             "limpar memórias": "memory_clear",
             "esqueca tudo sobre mim": "memory_clear",
             "esqueça tudo sobre mim": "memory_clear",
+            # Proatividade (F2.4): "fica quieto" pausa as falas
+            # espontâneas; "pode falar" retoma (só se estava pausado;
+            # senão segue para o LLM como conversa).
+            "fica quieto": "behavior_pause",
+            "fica quieta": "behavior_pause",
+            "fica quietinho": "behavior_pause",
+            "fica quietinha": "behavior_pause",
+            "fica em silencio": "behavior_pause",
+            "fica quieto um pouco": "behavior_pause",
+            "fica quietinho um pouco": "behavior_pause",
+            "silencio": "behavior_pause",
+            "para de falar": "behavior_pause",
+            "pare de falar": "behavior_pause",
+            "cala a boca": "behavior_pause",
+            "nao fala nada": "behavior_pause",
+            "pode falar": "behavior_resume",
+            "pode voltar a falar": "behavior_resume",
+            "volta a falar": "behavior_resume",
+            "ja pode falar": "behavior_resume",
+            "pode falar de novo": "behavior_resume",
         }
 
         # Perguntas factuais respondidas sem LLM (F1.8). Toda frase tem

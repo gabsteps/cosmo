@@ -39,6 +39,7 @@ class DiagnosticsManager:
             "llm": self._llm_snapshot(
                 compact=False
             ),
+            "behavior": self._behavior_snapshot(),
         }
 
     def compact_snapshot(
@@ -111,7 +112,29 @@ class DiagnosticsManager:
             "llm": self._llm_snapshot(
                 compact=True
             ),
+            # Drives e proatividade (F2.2).
+            "behavior": self._behavior_snapshot(),
         }
+
+    def _behavior_snapshot(
+        self
+    ) -> dict:
+
+        try:
+
+            from cosmo.cognition.behavior.behavior_engine import (
+                behavior_engine
+            )
+
+            return behavior_engine.snapshot()
+
+        except Exception as error:
+
+            return {
+                "error": str(
+                    error
+                )
+            }
 
     def _llm_snapshot(
         self,
@@ -314,6 +337,10 @@ class DiagnosticsManager:
             ),
             "grayscale": snapshot.get(
                 "grayscale"
+            ),
+            # Presença da câmera contínua (F2.6): present/absent/unknown.
+            "presence": snapshot.get(
+                "presence"
             ),
             "started_at": snapshot.get(
                 "started_at"

@@ -86,6 +86,15 @@ EMOTION_POSES = {
 
 EMOTIONS = (*EMOTION_POSES, "sonolento", "neutro")
 
+# Humor de fundo dos drives (F2.2), só parado (idle/cooldown) e sem
+# emoção da resposta por cima. "sonolento" usa a pálpebra caída do
+# estado sonolento, sem escurecer.
+MOOD_POSES = {
+    "entediado": {"lid_top": 0.3, "sh": 0.88, "gy": 0.035, "tilt": -0.12},
+}
+
+MOODS = (*MOOD_POSES, "sonolento")
+
 BLINK_MIN = 0.06
 JUMP_SECONDS = 0.45
 CLOSE_SECONDS = 0.9
@@ -158,6 +167,9 @@ class FaceModel:
         # Emoção da resposta: vale durante a fala e até emotion_until.
         self.emotion = None
         self.emotion_until = None
+
+        # Humor de fundo (drives): vale enquanto parado.
+        self.mood = None
 
         # Desligamento
         self.closing_since = None
@@ -276,6 +288,13 @@ class FaceModel:
             if self.mode == "speaking"
             else now + float(self.cfg["emotion_hold_seconds"])
         )
+
+    def set_mood(
+        self,
+        mood: str | None
+    ) -> None:
+
+        self.mood = mood if mood in MOODS else None
 
     def active_emotion(
         self,
@@ -504,6 +523,21 @@ class FaceModel:
 
         if emotion in EMOTION_POSES:
             target.update(EMOTION_POSES[emotion])
+
+        elif emotion is None and mode in RESTING_MODES and self.mood:
+
+            if self.mood == "sonolento":
+
+                droop = 0.5 + 0.5 * math.sin(2 * math.pi * now / 7.0)
+
+                target.update(
+                    lid_top=0.3 + 0.1 * droop,
+                    gy=target["gy"] + 0.02,
+                )
+
+            else:
+
+                target.update(MOOD_POSES[self.mood])
 
         if level > 0.0:
 

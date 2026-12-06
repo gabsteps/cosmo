@@ -1,0 +1,654 @@
+"""
+Câmera contínua e barata (F2.6) + presença (F2.5).
+
+A cada tick (~4 fps) lê um frame, reduz para ~320x240 e compara com o
+anterior (diferença de frames, quase de graça). A análise de qualidade e o
+Haar de rosto só rodam em cadência própria: ~2 fps com movimento ou
+presença ativa, ~0,5 fps parado. O latest.jpg é regravado a cada ~1 s.
+Eventos de presença saem só nas transições (PresenceTracker).
+
+Todo o trabalho com cv2 roda em thread (asyncio.to_thread); o event loop
+só emite os eventos e dorme até o próximo tick.
+"""
+
+import asyncio
+import time
+
+import cv2
+
+from cosmo.core.config.settings_manager import (
+    config
+)
+
+from cosmo.core.logger.logger_manager import (
+    logger
+)
+
+from cosmo.core.events.async_event_bus import (
+    async_event_bus
+)
+
+from cosmo.core.events.event_types import (
+    VISION_FRAME_CAPTURED,
+    PERSON_APPEARED,
+    PERSON_LEFT,
+    MOTION_DETECTED,
+    PRESENCE_UNKNOWN as PRESENCE_UNKNOWN_EVENT,
+)
+
+from cosmo.vision.camera.camera_manager import (
+    camera_manager
+)
+
+from cosmo.vision.presence import (
+    PresenceTracker,
+    PRESENCE_UNKNOWN,
+)
+
+
+# Falhas de leitura seguidas antes de fechar a câmera para reabrir.
+READ_FAILURES_BEFORE_RELEASE = 3
+
+# Backoff entre tentativas quando a câmera falha: 1, 2, 4 ... até o teto.
+FAIL_BACKOFF_MAX = 60.0
+
+# Movimento recente que ainda conta como "ativo" para o rosto rápido (s).
+MOTION_HOLD = 2.0
+
+
+def _number(
+    key: str,
+    default: float,
+    minimum: float = 0.0
+) -> float:
+
+    value = config.get(
+        "vision",
+        key,
+        default=default
+    )
+
+    try:
+
+        value = float(
+            value
+        )
+
+    except (TypeError, ValueError):
+
+        logger.warning(
+            f"vision.{key} inválido ({value!r}); usando {default}"
+        )
+
+        return float(default)
+
+    if value <= minimum:
+
+        logger.warning(
+            f"vision.{key} fora da faixa ({value}); usando {default}"
+        )
+
+        return float(default)
+
+    return value
+
+
+class VisionStream:
+
+    def __init__(
+        self,
+        camera=None,
+        clock=time.monotonic,
+        wall_clock=time.time
+    ):
+
+        self.camera = camera or camera_manager
+        self._clock = clock
+        self._wall = wall_clock
+
+        self.enabled = (
+            config.get(
+                "vision",
+                "continuous",
+                default=True
+            )
+            is not False
+        )
+
+        self.stream_fps = _number("stream_fps", 4.0)
+        self.dark_fps = _number("dark_fps", 1.0)
+        self.face_fps_active = _number("face_fps_active", 2.0)
+        self.face_fps_idle = _number("face_fps_idle", 0.5)
+        self.snapshot_interval = _number("snapshot_interval", 1.0)
+
+        self.frame_event_interval = _number(
+            "capture_interval",
+            10.0
+        )
+
+        self.stream_width = int(_number("stream_width", 320, minimum=15))
+        self.stream_height = int(_number("stream_height", 240, minimum=15))
+
+        self.face_detect_scale = _number("face_detect_scale", 0.5)
+
+        if self.face_detect_scale > 1.0:
+
+            self.face_detect_scale = 1.0
+
+        self.face_scale_factor = _number(
+            "stream_face_scale_factor",
+            1.2,
+            minimum=1.0
+        )
+
+        self.opencv_threads = int(
+            _number("opencv_threads", 1, minimum=-1)
+        )
+
+        # Histerese do escuro: análises seguidas para entrar/sair (no
+        # crepúsculo o frame oscila entre "dark" e "ok").
+        self.dark_enter_analyses = int(_number("dark_enter_analyses", 3))
+        self.dark_exit_analyses = int(_number("dark_exit_analyses", 3))
+
+        self.motion_pixel_threshold = _number("motion_pixel_threshold", 25)
+        self.motion_min_ratio = _number("motion_min_ratio", 0.01)
+        self.motion_max_ratio = _number("motion_max_ratio", 0.6)
+
+        self.presence = PresenceTracker(
+            appear_hits=int(_number("presence_appear_hits", 2)),
+            appear_window=_number("presence_appear_window", 2.0),
+            leave_after=_number("presence_leave_after", 15.0),
+            motion_cooldown=_number("motion_event_cooldown", 30.0),
+            motion_hold=MOTION_HOLD,
+            motion_confirm=_number("motion_confirm", 1.0),
+            max_without_face=_number("presence_max_without_face", 180.0),
+            wall_clock=wall_clock
+        )
+
+        self.running = False
+        self._reset_counters()
+
+    def _reset_counters(
+        self
+    ) -> None:
+
+        self._prev_small = None
+        self._dark = False
+        self._raw_dark = False
+        self._dark_flip_count = 0
+        self._last_face_check = None
+        self._last_snapshot = None
+        self._last_frame_event = None
+        self._read_failures = 0
+        self._fail_streak = 0
+
+        self.frames = 0
+        self.face_checks = 0
+        self.last_motion_ratio = 0.0
+        self.last_step_ms = 0.0
+        self.avg_step_ms = 0.0
+        self.started_at = None
+
+    # =========================
+    # UM TICK (bloqueante: roda em thread)
+    # =========================
+
+    def step(
+        self
+    ) -> dict:
+
+        started = time.perf_counter()
+
+        result = self._step()
+
+        elapsed_ms = (time.perf_counter() - started) * 1000.0
+
+        self.last_step_ms = elapsed_ms
+        self.avg_step_ms = (
+            elapsed_ms
+            if self.avg_step_ms == 0.0
+            else self.avg_step_ms * 0.95 + elapsed_ms * 0.05
+        )
+
+        return result
+
+    def _step(
+        self
+    ) -> dict:
+
+        camera = self.camera
+
+        if not camera.active:
+
+            if not camera.reopen_for_stream():
+
+                return {"ok": False, "events": []}
+
+            self._prev_small = None
+
+        frame = camera.read_stream_frame()
+
+        if frame is None:
+
+            self._read_failures += 1
+
+            if self._read_failures >= READ_FAILURES_BEFORE_RELEASE:
+
+                camera.release_for_stream()
+                self._read_failures = 0
+
+            self._prev_small = None
+
+            return {"ok": False, "events": []}
+
+        self._read_failures = 0
+        self.frames += 1
+
+        now = self._clock()
+
+        motion = self._detect_motion(
+            frame
+        )
+
+        fast = motion or self.presence.wants_fast_face(
+            now
+        )
+
+        face_interval = 1.0 / (
+            self.face_fps_active
+            if fast
+            else self.face_fps_idle
+        )
+
+        # Meio tick de folga: com 4 fps, rosto a 2 fps cai a cada 2 ticks
+        # (e não a cada 3 por causa do atraso do sleep).
+        slack = 0.5 / self.stream_fps
+
+        face_due = (
+            self._last_face_check is None
+            or now - self._last_face_check >= face_interval - slack
+        )
+
+        snapshot_due = (
+            self._last_snapshot is None
+            or now - self._last_snapshot >= self.snapshot_interval - slack
+        )
+
+        analysis = None
+
+        if face_due or snapshot_due:
+
+            analysis = camera.analyze_stream_frame(
+                frame
+            )
+
+            self._raw_dark = camera.is_dark_state()
+
+            self._update_dark(
+                self._raw_dark
+            )
+
+            if self._raw_dark or self._dark:
+
+                # Sem referência no escuro: a volta da luz não vira movimento.
+                self._prev_small = None
+                motion = False
+
+        faces = None
+
+        if face_due:
+
+            self._last_face_check = now
+
+            if not self._dark and not self._raw_dark:
+
+                detection = camera.detect_stream_faces(
+                    frame,
+                    analysis,
+                    detect_scale=self.face_detect_scale,
+                    scale_factor=self.face_scale_factor
+                )
+
+                self.face_checks += 1
+
+                if (
+                    detection.get("detection_ready")
+                    and not detection.get("skipped")
+                ):
+
+                    faces = int(
+                        detection.get("face_count") or 0
+                    )
+
+        events = self.presence.update(
+            now,
+            motion=motion and not self._dark,
+            faces=faces,
+            dark=self._dark
+        )
+
+        if snapshot_due:
+
+            self._last_snapshot = now
+
+            path = camera.save_stream_snapshot()
+
+            if path and (
+                self._last_frame_event is None
+                or now - self._last_frame_event
+                >= self.frame_event_interval
+            ):
+
+                # Compatibilidade (rosto/atividade "presence"): o evento de
+                # frame continua na cadência antiga, não a cada snapshot,
+                # porque todo evento é persistido no banco.
+                self._last_frame_event = now
+
+                events.append(
+                    (
+                        VISION_FRAME_CAPTURED,
+                        {
+                            "snapshot_path": path,
+                            "brightness": camera.last_brightness,
+                            "image_quality": camera.image_quality,
+                            "camera_state": camera.camera_state,
+                            "dark": path == camera.dark_snapshot_path,
+                        }
+                    )
+                )
+
+        return {"ok": True, "events": events}
+
+    def _update_dark(
+        self,
+        raw_dark: bool
+    ) -> None:
+
+        if raw_dark == self._dark:
+
+            self._dark_flip_count = 0
+
+            return
+
+        self._dark_flip_count += 1
+
+        needed = (
+            self.dark_enter_analyses
+            if raw_dark
+            else self.dark_exit_analyses
+        )
+
+        if self._dark_flip_count >= needed:
+
+            self._dark = raw_dark
+            self._dark_flip_count = 0
+
+    def _detect_motion(
+        self,
+        frame
+    ) -> bool:
+
+        if self._dark or self._raw_dark:
+
+            # No escuro não há referência: a volta da luz não vira movimento.
+            self._prev_small = None
+            self.last_motion_ratio = 0.0
+
+            return False
+
+        gray = frame
+
+        if len(gray.shape) == 3:
+
+            gray = cv2.cvtColor(
+                gray,
+                cv2.COLOR_BGR2GRAY
+            )
+
+        small = cv2.resize(
+            gray,
+            (self.stream_width, self.stream_height),
+            interpolation=cv2.INTER_AREA
+        )
+
+        small = cv2.GaussianBlur(
+            small,
+            (5, 5),
+            0
+        )
+
+        previous = self._prev_small
+        self._prev_small = small
+
+        if previous is None:
+
+            self.last_motion_ratio = 0.0
+
+            return False
+
+        diff = cv2.absdiff(
+            small,
+            previous
+        )
+
+        _, mask = cv2.threshold(
+            diff,
+            self.motion_pixel_threshold,
+            255,
+            cv2.THRESH_BINARY
+        )
+
+        ratio = cv2.countNonZero(
+            mask
+        ) / float(
+            mask.size
+        )
+
+        self.last_motion_ratio = ratio
+
+        # Mudança no quadro inteiro = troca de luz/autoexposição, não alguém.
+        return self.motion_min_ratio <= ratio <= self.motion_max_ratio
+
+    # =========================
+    # LOOP (event loop)
+    # =========================
+
+    def next_delay(
+        self,
+        ok: bool,
+        elapsed: float
+    ) -> float:
+
+        if not ok:
+
+            return min(
+                2.0 ** max(self._fail_streak - 1, 0),
+                FAIL_BACKOFF_MAX
+            )
+
+        fps = (
+            self.dark_fps
+            if self.presence.state == PRESENCE_UNKNOWN
+            else self.stream_fps
+        )
+
+        return max(
+            1.0 / fps - elapsed,
+            0.02
+        )
+
+    async def run(
+        self,
+        should_run=None,
+        start_failed: bool = False
+    ) -> None:
+
+        """
+        Roda até should_run() ficar falso (ou a task ser cancelada).
+        start_failed: a abertura inicial falhou; começa já no backoff e o
+        primeiro tick reabre a câmera.
+        """
+
+        should_run = should_run or (lambda: self.running)
+
+        self.running = True
+        self._reset_counters()
+        self.started_at = self._wall()
+
+        # Só a visão usa cv2 neste processo. Com o pool padrão (1 thread
+        # por núcleo) o i3 gastava ~2x mais CPU em espera ativa do que no
+        # trabalho em si (medido: 12,9% -> 6,0% parado).
+        if self.opencv_threads > 0:
+
+            try:
+
+                cv2.setNumThreads(
+                    self.opencv_threads
+                )
+
+            except Exception as error:
+
+                logger.debug(
+                    f"cv2.setNumThreads falhou: {error}"
+                )
+
+        logger.info(
+            f"Visão contínua: {self.stream_fps:g} fps, rosto "
+            f"{self.face_fps_active:g}/{self.face_fps_idle:g} fps "
+            f"(ativo/parado), snapshot a cada {self.snapshot_interval:g}s"
+        )
+
+        try:
+
+            if start_failed:
+
+                self._fail_streak = 1
+
+                await asyncio.sleep(
+                    self.next_delay(False, 0.0)
+                )
+
+            while should_run():
+
+                tick_started = self._clock()
+
+                try:
+
+                    result = await asyncio.to_thread(
+                        self.step
+                    )
+
+                except asyncio.CancelledError:
+
+                    raise
+
+                except Exception as error:
+
+                    result = {"ok": False, "events": [], "error": error}
+
+                await self._handle_result(
+                    result
+                )
+
+                await asyncio.sleep(
+                    self.next_delay(
+                        result.get("ok", False),
+                        self._clock() - tick_started
+                    )
+                )
+
+        finally:
+
+            self.running = False
+
+    async def _handle_result(
+        self,
+        result: dict
+    ) -> None:
+
+        if result.get("ok"):
+
+            if self._fail_streak:
+
+                logger.info(
+                    f"Visão contínua: câmera voltou após "
+                    f"{self._fail_streak} falhas"
+                )
+
+            self._fail_streak = 0
+
+        else:
+
+            self._fail_streak += 1
+
+            error = result.get("error")
+            log = logger.warning if self._fail_streak == 1 else logger.debug
+
+            if error is not None:
+
+                log(
+                    f"Visão contínua: erro no tick: {error!r}",
+                    exc_info=error if self._fail_streak == 1 else None
+                )
+
+            else:
+
+                log(
+                    f"Visão contínua: câmera sem frame "
+                    f"({self.camera.last_error}); nova tentativa em "
+                    f"{self.next_delay(False, 0):.0f}s"
+                )
+
+        for name, payload in result.get("events", []):
+
+            if name in (
+                PERSON_APPEARED,
+                PERSON_LEFT,
+                MOTION_DETECTED,
+                PRESENCE_UNKNOWN_EVENT,
+            ):
+
+                logger.debug(
+                    f"Visão contínua: {name} {payload}"
+                )
+
+            try:
+
+                await async_event_bus.emit(
+                    name,
+                    payload,
+                    priority=async_event_bus.PRIORITY_BACKGROUND
+                )
+
+            except Exception as error:
+
+                logger.warning(
+                    f"Visão contínua: falha ao emitir {name}: {error}"
+                )
+
+    def stop(
+        self
+    ) -> None:
+
+        self.running = False
+
+    def snapshot(
+        self
+    ) -> dict:
+
+        return {
+            "continuous": self.enabled,
+            "running": self.running,
+            "started_at": self.started_at,
+            "frames": self.frames,
+            "face_checks": self.face_checks,
+            "last_motion_ratio": round(self.last_motion_ratio, 4),
+            "avg_step_ms": round(self.avg_step_ms, 1),
+            "stream_fps": self.stream_fps,
+            "face_fps_active": self.face_fps_active,
+            "face_fps_idle": self.face_fps_idle,
+            "presence": self.presence.snapshot(),
+        }
+
+
+vision_stream = VisionStream()

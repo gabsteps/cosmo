@@ -23,6 +23,10 @@ from cosmo.vision.camera.camera_manager import (
     camera_manager
 )
 
+from cosmo.vision.vision_stream import (
+    vision_stream
+)
+
 
 class VisionManager:
 
@@ -185,10 +189,16 @@ class VisionManager:
 
         camera_snapshot = self.camera_manager.snapshot()
 
+        stream_snapshot = vision_stream.snapshot()
+
         return {
             **camera_snapshot,
             "auto_capture": self.auto_capture,
             "capture_interval": self.capture_interval,
+            "continuous": vision_stream.enabled,
+            # Presença (F2.5): absent | present | unknown (escuro).
+            "presence": stream_snapshot.pop("presence"),
+            "stream": stream_snapshot,
         }
 
 

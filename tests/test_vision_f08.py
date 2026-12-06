@@ -1231,7 +1231,7 @@ def test_face_detector_serializes_classifier():
     max_active = 0
     guard = threading.Lock()
 
-    def slow_detect(frame, image_metrics=None):
+    def slow_detect(frame, image_metrics=None, **kwargs):
 
         nonlocal active, max_active
 

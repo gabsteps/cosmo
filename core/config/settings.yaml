@@ -378,6 +378,47 @@ conversation:
       - chega
       - cala a boca
 
+# Proatividade (F2.1-F2.5): o Cosmo puxa assunto sozinho. O catálogo
+# (gatilhos, condições, cooldowns, falas) fica em
+# cosmo/cognition/behavior/behaviors.yaml; os drives (energia, tédio,
+# curiosidade, sociabilidade) em data/state/drives.json. Só fala com o
+# runtime parado (idle), sem conversa e respeitando as regras abaixo.
+# enabled: false desliga tudo (drives, rosto entediado e falas).
+behavior:
+  enabled: true
+  tick_seconds: 5
+  # Horário silencioso [início, fim): nenhuma fala espontânea.
+  quiet_hours: [23, 8]
+  # Teto de falas espontâneas por hora e intervalo mínimo entre elas.
+  max_per_hour: 6
+  min_gap_seconds: 120
+  # Espera depois de qualquer atividade (conversa, fala) e no boot.
+  idle_grace_seconds: 30
+  startup_grace_seconds: 30
+  # Quanto tempo um evento da visão (pessoa apareceu, movimento) ainda
+  # pode disparar um comportamento.
+  event_ttl_seconds: 90
+  # "Fica quieto" pausa por este tempo; "pode falar" retoma.
+  pause_minutes: 30
+  # Energia começa a cair a partir desta hora (até o silêncio).
+  evening_start_hour: 21
+  # Falas via LLM: finalidade no orçamento (fora de protected_purposes,
+  # então a conversa direta mantém a reserva da cota), prazo e tamanho.
+  llm_purpose: proactive
+  llm_timeout_seconds: 15
+  llm_max_tokens: 160
+  # LLM fora e sem fala de reserva: tenta de novo depois disto.
+  llm_retry_seconds: 300
+  save_interval_seconds: 60
+  # Humor do rosto parado: sonolento com energia abaixo disto,
+  # entediado com tédio acima disto.
+  sleepy_energy_below: 25
+  bored_boredom_above: 75
+  # Ajuste fino dos drives (opcional; padrões em drives.py):
+  # drives:
+  #   rates: {boredom_silence: 0.8, energy_evening: -0.4}
+  #   deltas: {interaction: {boredom: -30}}
+
 # Rosto na tela (F3.12): dois olhos animados em tela cheia, desenhados
 # direto no framebuffer (/dev/fb0) por um processo filho. Sem tela ou
 # sem permissão, só um WARNING (o Cosmo segue sem rosto).

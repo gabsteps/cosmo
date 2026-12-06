@@ -107,6 +107,12 @@ class LocalCommandHandler:
         if command == "system_restart":
             return self._system_restart()
 
+        if command == "behavior_pause":
+            return self._behavior_pause()
+
+        if command == "behavior_resume":
+            return self._behavior_resume()
+
         # Perguntas factuais sem LLM (F1.8).
         if command == "time_now":
             return time_answer()
@@ -325,6 +331,36 @@ class LocalCommandHandler:
             f"Pronto, esqueci {_plural(count, 'coisa', 'coisas')} sobre você. "
             "Que estranho... parece que a gente acabou de se conhecer."
         )
+
+    # ---------------------------------------------------------
+    # Proatividade (F2.4)
+    # ---------------------------------------------------------
+
+    def _behavior_pause(
+        self
+    ) -> str:
+
+        from cosmo.cognition.behavior.behavior_engine import (
+            behavior_engine
+        )
+
+        behavior_engine.pause()
+
+        return "Tá bom, fico quietinho."
+
+    def _behavior_resume(
+        self
+    ) -> str | None:
+
+        from cosmo.cognition.behavior.behavior_engine import (
+            behavior_engine
+        )
+
+        # Não estava pausado: "pode falar" é conversa (vai ao LLM).
+        if not behavior_engine.resume():
+            return None
+
+        return "Oba! Então eu volto a puxar assunto."
 
     # ---------------------------------------------------------
     # Desligar / reiniciar

@@ -8,6 +8,10 @@ from cosmo.vision.vision_manager import (
     vision_manager
 )
 
+from cosmo.vision.vision_stream import (
+    vision_stream
+)
+
 
 class VisionAutoCapture:
 
@@ -39,10 +43,18 @@ class VisionAutoCapture:
 
         self.running = True
 
-        logger.info(
-            f"Vision auto_capture iniciado "
-            f"(interval={vision_manager.capture_interval}s)"
-        )
+        if vision_stream.enabled:
+
+            logger.info(
+                "Vision auto_capture iniciado (modo contínuo)"
+            )
+
+        else:
+
+            logger.info(
+                f"Vision auto_capture iniciado "
+                f"(interval={vision_manager.capture_interval}s)"
+            )
 
         try:
 
@@ -67,17 +79,36 @@ class VisionAutoCapture:
                     "por configuração"
                 )
 
-            else:
+                self.running = False
+
+                return
+
+            if not vision_stream.enabled:
 
                 logger.warning(
                     "Vision auto_capture não iniciou: câmera indisponível"
                 )
 
-            self.running = False
+                self.running = False
 
-            return
+                return
+
+            # Câmera ocupada (ex.: restart do serviço): o modo contínuo
+            # tenta de novo com espera 1 -> 60 s em vez de desistir.
+            logger.warning(
+                "Vision auto_capture: câmera indisponível; tentando de "
+                "novo em segundo plano (espera 1 -> 60 s)"
+            )
 
         try:
+
+            if vision_stream.enabled:
+
+                # F2.6: captura contínua leve + presença com histerese.
+                await vision_stream.run(
+                    lambda: self.running,
+                    start_failed=not started
+                )
 
             while self.running:
 
@@ -116,6 +147,8 @@ class VisionAutoCapture:
     ):
 
         self.running = False
+
+        vision_stream.stop()
 
 
 vision_auto_capture = VisionAutoCapture()
