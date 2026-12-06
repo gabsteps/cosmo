@@ -15,3 +15,6 @@ data/state/personality_history.jsonl
 # Python: bytecode não vai para o repositório.
 __pycache__/
 *.pyc
+
+# Logs locais de execução.
+data/logs/

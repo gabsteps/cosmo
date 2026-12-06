@@ -22,6 +22,22 @@ from cosmo.core.fallback.fallback_manager import (
     fallback_manager
 )
 
+from cosmo.core.runtime.runtime_state import (
+    runtime_state
+)
+
+from cosmo.cognition.conversation.conversation_session import (
+    REASON_INTERRUPTED,
+    conversation_session
+)
+
+from cosmo.cognition.conversation.follow_up import (
+    ACTION_ACK,
+    ACTION_FAREWELL,
+    ACTION_QUIET,
+    follow_up_manager
+)
+
 class ConversationPipeline:
 
     def __init__(
@@ -57,6 +73,72 @@ class ConversationPipeline:
             )
             return
 
+        # Conversa (F3.1): wake word repetida na janela e frases de
+        # encerramento não vão para o LLM. Sem sessão ativa ou com a
+        # janela desligada, o texto passa intacto.
+        try:
+
+            plan = follow_up_manager.prepare_turn(
+                text
+            )
+
+            if plan.action == ACTION_QUIET:
+
+                follow_up_manager.close_with(
+                    plan
+                )
+
+                conversation_session.end()
+
+                runtime_state.set_idle()
+
+                return
+
+            if plan.action == ACTION_FAREWELL:
+
+                follow_up_manager.close_with(
+                    plan
+                )
+
+        except Exception as error:
+
+            # Rede de segurança: a sessão não pode ficar aberta nem o
+            # modo preso em thinking.
+            logger.exception(
+                f"Erro ao preparar o turno da conversa: {error}"
+            )
+
+            try:
+
+                conversation_session.end(
+                    REASON_INTERRUPTED
+                )
+
+            except Exception as end_error:
+
+                conversation_session.current = None
+
+                logger.warning(
+                    f"Falha ao encerrar a sessão: {end_error}"
+                )
+
+            runtime_state.set_idle()
+
+            return
+
+        if plan.action in (ACTION_FAREWELL, ACTION_ACK):
+
+            # Despedida (sessão já marcada para acabar) ou "Oi?" de
+            # quem só chamou o nome (não conta turno; a janela reabre).
+            await self._emit_response(
+                response_text=plan.reply,
+                source_text=text
+            )
+
+            return
+
+        text = plan.text
+
         try:
 
             if self.llm_provider is None:
@@ -69,7 +151,10 @@ class ConversationPipeline:
             response_text = await asyncio.wait_for(
                 response_generator.generate(
                     user_text=text,
-                    llm_provider=self.llm_provider
+                    llm_provider=self.llm_provider,
+                    # Janela sem "cosmo" na frase: desligar/reiniciar/
+                    # apagar memórias viram conversa.
+                    allow_destructive=plan.addressed
                 ),
                 timeout=self.timeout_seconds
             )
@@ -80,6 +165,11 @@ class ConversationPipeline:
 
             logger.info(
                 "ConversationPipeline emitindo RESPONSE_GENERATED"
+            )
+
+            conversation_session.record_turn(
+                text,
+                response_text
             )
 
             await self._emit_response(
@@ -95,6 +185,11 @@ class ConversationPipeline:
                 f"{self.timeout_seconds}s"
             )
 
+            conversation_session.record_turn(
+                text,
+                fallback_manager.llm_timeout()
+            )
+
             await self._emit_response(
                 response_text=fallback_manager.llm_timeout(),
                 source_text=text
@@ -104,6 +199,11 @@ class ConversationPipeline:
 
             logger.exception(
                 f"Erro no ConversationPipeline: {error}"
+            )
+
+            conversation_session.record_turn(
+                text,
+                fallback_manager.llm_error()
             )
 
             await self._emit_response(

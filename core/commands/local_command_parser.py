@@ -55,6 +55,12 @@ class LocalCommandParser:
     # "desligar sistema"); saem dos dois lados da comparação.
     ARTICLES = {"o", "a", "os", "as"}
 
+    # Desligar/reiniciar exigem frase deliberada (ver _is_deliberate).
+    CRITICAL_INTENTS = {"system_shutdown", "system_restart"}
+
+    # Únicas palavras aceitas DEPOIS do verbo quando a frase usa "pode".
+    POLITE_TAIL = ("por gentileza", "por favor", "agora", "ja", "mesmo")
+
     def parse(
         self,
         text: str
@@ -75,14 +81,68 @@ class LocalCommandParser:
 
         command = self._parse_from_database(
             candidates
-        )
-
-        if command:
-            return command
-
-        return self._parse_from_fallback(
+        ) or self._parse_from_fallback(
             candidates
         )
+
+        if (
+            command in self.CRITICAL_INTENTS
+            and not self._is_deliberate(text)
+        ):
+
+            logger.info(
+                f"Comando {command} ignorado: frase com cara de "
+                f"pergunta ou dirigida a outra pessoa"
+            )
+
+            return None
+
+        return command
+
+    def _is_deliberate(
+        self,
+        text: str
+    ) -> bool:
+
+        """
+        Desligar/reiniciar só com pedido inequívoco ao Cosmo:
+
+        - pergunta explícita ("?", em texto digitado) não vale. O Vosk
+          não pontua, então na voz a regra que pesa é a seguinte;
+        - com "pode" (cortesia que também forma pergunta), a frase tem
+          que TERMINAR no verbo, com no máximo "por favor"/"agora"/"já"
+          depois: "cosmo, pode desligar" vale; "pode desligar o
+          cosmo?" (pedido a outra pessoa) e "pode desligar o sistema"
+          não. Sem "pode", vale como antes ("desligar o cosmo").
+        """
+
+        if "?" in (text or ""):
+            return False
+
+        words = self._normalize(text).split()
+
+        if "pode" not in words:
+            return True
+
+        rest = " ".join(
+            words[words.index("pode") + 1:]
+        )
+
+        stripped = True
+
+        while stripped:
+
+            stripped = False
+
+            for tail in self.POLITE_TAIL:
+
+                if rest.endswith(" " + tail):
+
+                    rest = rest[:-(len(tail) + 1)]
+
+                    stripped = True
+
+        return len(rest.split()) == 1
 
     def _candidates(
         self,

@@ -6,6 +6,10 @@ from cosmo.core.events.async_event_bus import async_event_bus
 
 from cosmo.cognition.conversation.conversation_manager import conversation_manager
 
+from cosmo.cognition.conversation.conversation_session import (
+    conversation_session
+)
+
 from cosmo.cognition.personality.personality_state import personality_state
 
 from cosmo.core.system.system_monitor import system_monitor
@@ -66,6 +70,11 @@ class DiagnosticsManager:
                 "capture_active"
             ),
             "conversation_size": conversation_manager.size(),
+            # Sessão de conversa / janela de continuação (F3.1).
+            "follow_up": runtime.get(
+                "follow_up"
+            ),
+            "conversation_session": conversation_session.snapshot(),
             "queue_size": event_bus.get(
                 "current_queue_size"
             ),
@@ -150,6 +159,7 @@ class DiagnosticsManager:
         history = conversation_manager.get_history()
 
         return {
+            "session": conversation_session.snapshot(),
             "size": conversation_manager.size(),
             "max_messages": getattr(
                 conversation_manager,

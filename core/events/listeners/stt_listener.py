@@ -17,6 +17,11 @@ from cosmo.core.logger.logger_manager import (
     logger
 )
 
+from cosmo.cognition.conversation.conversation_session import (
+    REASON_STT_ERROR,
+    conversation_session
+)
+
 
 async def on_audio_captured(data):
 
@@ -57,6 +62,10 @@ async def on_audio_captured(data):
 
             logger.info(
                 "Transcrição não concluída; voltando ao idle"
+            )
+
+            conversation_session.end(
+                REASON_STT_ERROR
             )
 
             runtime_state.set_idle()

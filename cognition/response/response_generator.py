@@ -313,10 +313,19 @@ class ResponseGenerator:
 
         return messages
 
+    # Comandos que apagam/desligam: na janela de continuação (sem wake
+    # word) só valem se a pessoa chamou "cosmo" na frase.
+    DESTRUCTIVE_COMMANDS = {
+        "system_shutdown",
+        "system_restart",
+        "memory_clear",
+    }
+
     async def generate(
         self,
         user_text: str,
-        llm_provider=None
+        llm_provider=None,
+        allow_destructive: bool = True
     ) -> str:
 
         user_text = user_text.strip()
@@ -329,6 +338,18 @@ class ResponseGenerator:
             local_command = local_command_parser.parse(
                 user_text
             )
+
+            if (
+                local_command in self.DESTRUCTIVE_COMMANDS
+                and not allow_destructive
+            ):
+
+                logger.info(
+                    f"Comando {local_command} ignorado: veio da janela "
+                    f"sem chamar 'cosmo'; segue como conversa"
+                )
+
+                local_command = None
 
             if local_command:
 

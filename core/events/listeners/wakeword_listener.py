@@ -32,6 +32,11 @@ from cosmo.audio.tts.tts_phrases import (
     WAKEWORD_ACK
 )
 
+from cosmo.cognition.conversation.conversation_session import (
+    REASON_NO_SPEECH,
+    conversation_session
+)
+
 
 _wakeword_flow_task = None
 
@@ -85,6 +90,12 @@ async def _handle_wakeword_flow(
 
         runtime_state.set_wake_detected()
 
+        # A sessão de conversa começa na wake word (termina na volta
+        # ao idle, por qualquer caminho).
+        conversation_session.start(
+            "wakeword"
+        )
+
         runtime_state.set_listening()
 
         # Frase fixa: servida do cache do TTS após o warmup.
@@ -106,6 +117,10 @@ async def _handle_wakeword_flow(
                 f"({result.stop_reason}); voltando ao idle"
             )
 
+            conversation_session.end(
+                REASON_NO_SPEECH
+            )
+
             runtime_state.set_idle()
 
             return
@@ -116,6 +131,13 @@ async def _handle_wakeword_flow(
         if runtime_state.mode == runtime_state.LISTENING:
 
             runtime_state.set_transcribing()
+
+    except asyncio.CancelledError:
+
+        # Desligamento: não deixa o modo preso em listening.
+        runtime_state.set_idle()
+
+        raise
 
     except asyncio.TimeoutError:
 

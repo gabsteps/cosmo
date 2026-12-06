@@ -17,7 +17,8 @@ from cosmo.audio.tts.providers.base_tts_provider import (
 )
 
 from cosmo.audio.tts.tts_phrases import (
-    CACHED_PHRASES
+    CACHED_PHRASES,
+    LAZY_CACHED_PHRASES
 )
 
 
@@ -140,6 +141,8 @@ class PiperTTSProvider(BaseTTSProvider):
 
         self._cacheable_phrases = set(
             CACHED_PHRASES
+        ) | set(
+            LAZY_CACHED_PHRASES
         )
 
         self._fallback_mode = None

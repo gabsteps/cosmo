@@ -36,7 +36,7 @@ FORBIDDEN = (
     r"(?i)\byaml\b",
 )
 
-MAX_SYSTEM_TOKENS = 460          # perfil padrão (meta ~450)
+MAX_SYSTEM_TOKENS = 470          # perfil padrão (meta ~450)
 MAX_SYSTEM_TOKENS_EXTREME = 600  # todos os parâmetros nos extremos
 MAX_COMPACT_TOKENS = 160
 
@@ -68,7 +68,7 @@ def load_persona():
 
 def test_profile_fields(persona):
 
-    assert persona.version == "2.0"
+    assert persona.version == "2.1"
     assert persona.char_name == "Cosmo"
     assert persona.tagline and persona.speech_style and persona.boundaries
     assert len(persona.parameters) == 18
@@ -81,7 +81,7 @@ def test_profile_fields(persona):
     assert 35 <= p["humor"] <= 55 and 35 <= p["sarcasm"] <= 55
     assert p["formality"] <= 20 and p["verbosity"] <= 20
 
-    print("[TEST] perfil 2.0 com os 18 parâmetros do personagem")
+    print("[TEST] perfil 2.1 com os 18 parâmetros do personagem")
 
 
 def test_sizes(persona, builder):
@@ -124,6 +124,8 @@ def test_structure_and_cache_prefix(persona, builder):
     assert system.startswith(prefix), "parte fixa no início (cache de prefixo)"
     assert "Exemplos:" in system and "Pessoa:" in system
     assert "markdown" in system
+    # Pedido para mudar o jeito: não finge que obedeceu.
+    assert "finja que mudou" in system
 
     # Comando de voz muda só o fim do prompt.
     personality_state.set("sarcasm", 90)

@@ -49,6 +49,10 @@ from cosmo.core.runtime.runtime_state import (
     runtime_state
 )
 
+from cosmo.cognition.conversation.conversation_session import (
+    conversation_session
+)
+
 from cosmo.tests.test_microphone_stream import (
     CHUNK_SIZE,
     SAMPLE_RATE,
@@ -230,6 +234,11 @@ async def main():
     tts_manager.speak = fake_speak
 
     tts_pipeline.post_tts_cooldown = 0.1
+
+    # Fluxo de uma pergunta por wake word (janela de continuação
+    # desligada = comportamento de antes). Com a janela ligada, o
+    # "Fala de novo?" abre a janela: ver test_follow_up_flow.
+    conversation_session.follow_up_enabled = False
 
     stream = LiveStream()
 

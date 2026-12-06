@@ -54,6 +54,17 @@
     box-shadow: 0 0 14px rgba(34, 197, 94, 0.8);
 }
 
+/* Janela de continuação: ouvindo sem a wake word. */
+.runtime-mode.mode-follow_up {
+    color: #67e8f9;
+    background: rgba(6, 182, 212, 0.12);
+}
+
+.runtime-mode.mode-follow_up::before {
+    background: #06b6d4;
+    box-shadow: 0 0 14px rgba(6, 182, 212, 0.8);
+}
+
 .runtime-mode.mode-thinking {
     color: #fde68a;
     background: rgba(245, 158, 11, 0.14);

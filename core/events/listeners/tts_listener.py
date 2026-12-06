@@ -20,6 +20,14 @@ from cosmo.core.runtime.async_runtime import (
     async_runtime
 )
 
+from cosmo.core.runtime.runtime_state import (
+    runtime_state
+)
+
+from cosmo.cognition.conversation.follow_up import (
+    follow_up_manager
+)
+
 
 async def on_response_generated(
     payload
@@ -34,6 +42,12 @@ async def on_response_generated(
         logger.warning(
             "response_generated ignorado: texto vazio"
         )
+
+        # Nada a falar: não deixa o modo preso em thinking (a wake
+        # word só escuta em idle).
+        if runtime_state.mode == runtime_state.THINKING:
+            runtime_state.set_idle()
+
         return
 
     logger.info(
@@ -42,9 +56,12 @@ async def on_response_generated(
 
     # Rastreada pelo runtime: cancelada cedo no shutdown
     # (o cancelamento mata o aplay em andamento).
+    # Ao fim da fala, a janela de continuação abre se a conversa
+    # seguir (follow_up_manager decide; desligada = como antes).
     task = async_runtime.spawn(
         tts_pipeline.speak_response(
-            text
+            text,
+            follow_up=follow_up_manager
         ),
         name="TTSResponse"
     )

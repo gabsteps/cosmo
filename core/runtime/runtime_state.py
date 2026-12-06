@@ -10,6 +10,9 @@ class RuntimeState:
     THINKING = "thinking"
     SPEAKING = "speaking"
     COOLDOWN = "cooldown"
+    # Janela de continuação (F3.1): ouvindo sem exigir a wake word,
+    # logo depois de o Cosmo terminar de responder.
+    FOLLOW_UP = "follow_up"
 
     def __init__(self):
 
@@ -30,6 +33,20 @@ class RuntimeState:
 
         self.heartbeat_count = 0
         self.last_heartbeat_at = None
+
+        # Chamados (sem argumentos) toda vez que o modo volta a idle:
+        # a sessão de conversa termina aí, por qualquer caminho.
+        self._idle_listeners = []
+
+    def add_idle_listener(
+        self,
+        callback
+    ) -> None:
+
+        if callback not in self._idle_listeners:
+            self._idle_listeners.append(
+                callback
+            )
 
     def _set_mode(
         self,
@@ -58,6 +75,17 @@ class RuntimeState:
             "system ready"
         )
 
+        for callback in tuple(self._idle_listeners):
+
+            try:
+                callback()
+
+            except Exception as error:
+                from cosmo.core.logger.logger_manager import logger
+                logger.warning(
+                    f"Listener de idle falhou: {error}"
+                )
+
     def set_wake_detected(self) -> None:
         self._set_mode(
             self.WAKE_DETECTED,
@@ -69,6 +97,26 @@ class RuntimeState:
         self._set_mode(
             self.LISTENING,
             "audio capture started"
+        )
+
+    def set_follow_up(
+        self,
+        seconds: float | None = None
+    ) -> None:
+        # Mesma guarda do listening: a wake word só escuta em idle,
+        # então fica desligada durante a janela.
+        self.tts_active = False
+        self.llm_active = False
+        self.capture_active = True
+        self.current_transcript = None
+        self._set_mode(
+            self.FOLLOW_UP,
+            "janela de continuação"
+            + (
+                f" {seconds:g}s"
+                if seconds is not None
+                else ""
+            )
         )
 
     def set_transcribing(self) -> None:
@@ -157,6 +205,8 @@ class RuntimeState:
             "tts_active": self.tts_active,
             "llm_active": self.llm_active,
             "capture_active": self.capture_active,
+
+            "follow_up": self.mode == self.FOLLOW_UP,
 
             "current_transcript": self.current_transcript,
             "current_response": self.current_response,

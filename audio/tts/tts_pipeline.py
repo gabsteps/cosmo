@@ -46,8 +46,16 @@ class TTSPipeline:
 
     async def speak_response(
         self,
-        text: str
+        text: str,
+        follow_up=None
     ) -> None:
+
+        """
+        Fala e termina em cooldown -> idle. Com `follow_up` (janela de
+        continuação, cognition/conversation/follow_up.py) e se ele
+        permitir ao fim da fala, entra direto na janela (sem cooldown,
+        sem idle): follow_up.run_window() garante idle ou transcribing.
+        """
 
         if not text or not text.strip():
 
@@ -60,6 +68,10 @@ class TTSPipeline:
         text = text.strip()
 
         cancelled = False
+
+        failed = False
+
+        open_window = False
 
         try:
 
@@ -87,15 +99,37 @@ class TTSPipeline:
 
         except Exception as error:
 
+            failed = True
+
             logger.exception(
                 f"Erro no TTSPipeline: {error}"
             )
 
         finally:
 
-            runtime_state.set_cooldown(
-                seconds=self.post_tts_cooldown
+            open_window = self._should_open_window(
+                follow_up,
+                cancelled,
+                failed
             )
+
+            if open_window:
+
+                # A janela já começa aqui: nada de cooldown/idle no
+                # meio (a wake word segue desligada).
+                runtime_state.set_follow_up(
+                    getattr(
+                        getattr(follow_up, "sessions", None),
+                        "follow_up_seconds",
+                        None
+                    )
+                )
+
+            else:
+
+                runtime_state.set_cooldown(
+                    seconds=self.post_tts_cooldown
+                )
 
             wakeword_engine.reset()
 
@@ -109,20 +143,70 @@ class TTSPipeline:
                     priority=async_event_bus.PRIORITY_AUDIO
                 )
 
+            except asyncio.CancelledError:
+
+                if open_window:
+
+                    # A janela não chegou a abrir: não deixa o modo
+                    # preso em follow_up.
+                    runtime_state.set_idle()
+
+                raise
+
             except Exception as error:
 
                 logger.warning(
                     f"Falha ao emitir TTS_FINISHED: {error}"
                 )
 
-            if not cancelled:
+            if not open_window:
 
-                # Em desligamento/cancelamento não segura o loop no cooldown.
-                await asyncio.sleep(
-                    self.post_tts_cooldown
-                )
+                try:
 
-            runtime_state.set_idle()
+                    if not cancelled:
+
+                        # Em desligamento/cancelamento não segura o loop no cooldown.
+                        await asyncio.sleep(
+                            self.post_tts_cooldown
+                        )
+
+                finally:
+
+                    runtime_state.set_idle()
+
+        if open_window:
+
+            await follow_up.run_window()
+
+    def _should_open_window(
+        self,
+        follow_up,
+        cancelled: bool,
+        failed: bool
+    ) -> bool:
+
+        if follow_up is None or cancelled:
+            return False
+
+        try:
+
+            if failed:
+
+                follow_up.note_speech_failed()
+
+                return False
+
+            return bool(
+                follow_up.should_open_window()
+            )
+
+        except Exception as error:
+
+            logger.warning(
+                f"Falha ao decidir a janela de continuação: {error}"
+            )
+
+            return False
 
 
 tts_pipeline = TTSPipeline()

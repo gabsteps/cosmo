@@ -297,6 +297,71 @@ vision:
   face_clahe_tile_grid_size: 8
 
 
+# Conversa (F3.1): depois de responder, o Cosmo continua ouvindo por
+# uma janela curta SEM exigir a wake word. Com follow_up_enabled:
+# false, tudo funciona como antes (cada wake word = uma pergunta).
+conversation:
+  follow_up_enabled: true
+  # Sem fala nesta janela (contada do fim da resposta), a conversa
+  # termina e a wake word volta a valer.
+  follow_up_seconds: 7
+  # Início da janela ignorado pelo gate de fala: eco/reverberação da
+  # própria voz logo depois de o aplay retornar (latência da fonte do
+  # PulseAudio + 1 chunk de 128 ms). O áudio continua gravado.
+  follow_up_ignore_start_seconds: 0.5
+  # Limites de segurança: ao atingir, a resposta em curso é falada e a
+  # janela não abre (volta ao idle).
+  max_turns: 20
+  max_session_seconds: 600
+  # Frases curtas (até max_words palavras, sem acento/pontuação) que
+  # encerram a conversa sem chamar o LLM. farewell: despedida curta
+  # sorteada; quiet: encerra calado. As wake words, "ei", "tá", "bom",
+  # "ok" etc. são toleradas ("valeu, cosmo", "tá bom, tchau"). "só
+  # isso" e "falou" sozinhos ficaram de fora (respostas comuns).
+  end_phrases:
+    max_words: 5
+    farewell:
+      - tchau
+      - tchauzinho
+      - ate mais
+      - ate logo
+      - ate depois
+      - ate amanha
+      - valeu
+      - obrigado
+      - obrigada
+      - brigado
+      - brigada
+      - muito obrigado
+      - muito obrigada
+      - nao obrigado
+      - nao obrigada
+      - valeu pela ajuda
+      - obrigado pela ajuda
+      - obrigada pela ajuda
+      - obrigado so isso
+      - obrigada so isso
+      - valeu so isso
+      - era so isso
+      - por hoje e so
+    quiet:
+      - fica quieto
+      - fica quieta
+      - fica quietinho
+      - fica quietinha
+      - fica em silencio
+      - silencio
+      - agora nao
+      - deixa pra la
+      - deixa para la
+      - deixa quieto
+      - esquece
+      - esquece isso
+      - pode parar
+      - para de falar
+      - chega
+      - cala a boca
+
 face_recognition:
   confidence_threshold: 70
 

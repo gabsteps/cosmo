@@ -14,6 +14,8 @@ INTENT_GREETING = "greeting"
 INTENT_FAREWELL = "farewell"
 INTENT_NOT_UNDERSTOOD = "not_understood"
 INTENT_SLOW = "slow"
+# Resposta a "valeu"/"obrigado" que encerra a conversa (F3.1).
+INTENT_THANKS = "thanks"
 
 
 TEMPLATES = {
@@ -30,6 +32,12 @@ TEMPLATES = {
         "Tchauzinho! Depois você me conta as novidades.",
         "Até logo! Vou ficar aqui pensando no que a gente conversou.",
         "Falou! Até a próxima!",
+    ],
+    INTENT_THANKS: [
+        "De nada! Qualquer coisa, me chama.",
+        "Imagina! Tô por aqui, tá?",
+        "De nada! Foi legal conversar com você.",
+        "Que isso! Depois a gente conversa mais.",
     ],
     INTENT_NOT_UNDERSTOOD: [
         "Hã? Não entendi direito. Fala de novo?",
@@ -162,6 +170,15 @@ class OfflineResponder:
 
         intent = detect_intent(user_text, purpose)
 
+        return intent, self.pick(intent)
+
+    def pick(
+        self,
+        intent: str
+    ) -> str:
+
+        """Uma frase sorteada do template, sem repetir a anterior."""
+
         options = self.templates.get(intent) or self.templates[INTENT_SLOW]
 
         # Evita repetir a mesma frase duas vezes seguidas.
@@ -175,7 +192,7 @@ class OfflineResponder:
 
         self._last[intent] = choice
 
-        return intent, choice
+        return choice
 
 
 def last_user_text(

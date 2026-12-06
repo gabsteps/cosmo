@@ -63,6 +63,14 @@ CONVERSATION_STARTED = "conversation_started"
 
 CONVERSATION_FINISHED = "conversation_finished"
 
+# Fim de uma sessão de conversa (F3.1): da wake word até a janela de
+# continuação expirar sem fala, uma frase de encerramento ou um limite.
+# Payload (só metadados; é persistido): session_id, started_at,
+# ended_at, duration_seconds, turns, reason, trigger, windows. Os textos
+# ficam em memória: conversation_session.add_ended_listener().
+# Gatilho da futura personalidade evolutiva (F3.10).
+CONVERSATION_ENDED = "conversation_ended"
+
 
 # =========================
 # SYSTEM

@@ -172,23 +172,34 @@ class AudioCaptureManager:
             "cosmo/data/cache/audio/input.wav"
         )
 
-    async def capture(self) -> CaptureResult:
+    async def capture(
+        self,
+        no_speech_timeout_seconds: float | None = None,
+        ignore_start_seconds: float | None = None,
+        preroll_seconds: float | None = None
+    ) -> CaptureResult:
 
         """
         Grava a fala. Sem fala detectada, não grava WAV nem emite
         AUDIO_CAPTURED (não há o que transcrever): quem chamou
         decide voltar ao idle (result.speech_detected=False).
+
+        Os argumentos sobrescrevem a config só nesta captura (janela
+        de continuação: o "sem fala" vira a duração da janela).
         """
 
         logger.info(
             "Iniciando captura de áudio"
         )
 
+        if preroll_seconds is None:
+            preroll_seconds = self.preroll_seconds
+
         # Inscrição ANTES do emit: o emit persiste o evento no
         # SQLite (síncrono) e o início da fala não pode se perder.
         subscription = self.microphone.subscribe(
             "capture",
-            preroll_seconds=self.preroll_seconds
+            preroll_seconds=preroll_seconds
         )
 
         with subscription:
@@ -199,7 +210,9 @@ class AudioCaptureManager:
             )
 
             result = await self.record(
-                subscription
+                subscription,
+                no_speech_timeout_seconds=no_speech_timeout_seconds,
+                ignore_start_seconds=ignore_start_seconds
             )
 
         self.last_result = result
@@ -252,7 +265,9 @@ class AudioCaptureManager:
 
     async def record(
         self,
-        subscription=None
+        subscription=None,
+        no_speech_timeout_seconds: float | None = None,
+        ignore_start_seconds: float | None = None
     ) -> CaptureResult:
 
         """
@@ -274,8 +289,16 @@ class AudioCaptureManager:
             ) as own_subscription:
 
                 return await self.record(
-                    own_subscription
+                    own_subscription,
+                    no_speech_timeout_seconds=no_speech_timeout_seconds,
+                    ignore_start_seconds=ignore_start_seconds
                 )
+
+        if no_speech_timeout_seconds is None:
+            no_speech_timeout_seconds = self.no_speech_timeout_seconds
+
+        if ignore_start_seconds is None:
+            ignore_start_seconds = self.ignore_start_seconds
 
         chunk_seconds = (
             self.chunk_size / self.sample_rate
@@ -307,7 +330,9 @@ class AudioCaptureManager:
         logger.info(
             f"Captura iniciada "
             f"(aguardando silêncio, limiar RMS {threshold:.0f}, "
-            f"pré-roll {preroll_chunks} chunk(s))"
+            f"pré-roll {preroll_chunks} chunk(s), sem fala em "
+            f"{no_speech_timeout_seconds:g}s, ignora o início "
+            f"{ignore_start_seconds:g}s)"
         )
 
         while recorded_chunks < self.max_chunks + preroll_chunks:
@@ -342,7 +367,7 @@ class AudioCaptureManager:
 
             volume = chunk.rms_filtered
 
-            if chunk_start < self.ignore_start_seconds:
+            if chunk_start < ignore_start_seconds:
 
                 # Pré-roll / eco do "Oi?": grava, mas não é fala.
                 continue
@@ -367,9 +392,9 @@ class AudioCaptureManager:
                 silent_chunks += 1
 
             elif (
-                self.no_speech_timeout_seconds > 0
+                no_speech_timeout_seconds > 0
                 and chunk_start + chunk_seconds
-                >= self.no_speech_timeout_seconds
+                >= no_speech_timeout_seconds
             ):
 
                 stop_reason = "nenhuma fala"

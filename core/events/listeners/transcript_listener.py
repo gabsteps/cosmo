@@ -32,13 +32,38 @@ from cosmo.audio.tts.tts_pipeline import (
     tts_pipeline
 )
 
+from cosmo.cognition.conversation.conversation_session import (
+    REASON_EMPTY_TRANSCRIPT,
+    conversation_session
+)
+
+from cosmo.cognition.conversation.follow_up import (
+    follow_up_manager
+)
+
 
 async def _speak_stt_empty():
 
+    message = (
+        fallback_manager.stt_empty() or ""
+    ).strip()
+
+    if not message:
+
+        # O TTSPipeline recusaria o texto sem mudar o modo.
+        runtime_state.set_idle()
+
+        return
+
     try:
 
+        # "Fala de novo?": com a conversa ativa, a janela abre e a
+        # pessoa repete sem a wake word (desligada = como antes). Não
+        # mexe no modo depois: em transcribing pode já ser o turno
+        # seguinte, vindo da janela.
         await tts_pipeline.speak_response(
-            fallback_manager.stt_empty()
+            message,
+            follow_up=follow_up_manager
         )
 
     except Exception as error:
@@ -47,10 +72,8 @@ async def _speak_stt_empty():
             f"Falha ao falar fallback stt_empty: {error}"
         )
 
-    finally:
-
-        # O TTSPipeline já termina em idle; isto cobre o caso de
-        # ele recusar o texto sem mudar o modo.
+        # O TTSPipeline termina em idle/janela mesmo com erro; isto
+        # cobre uma falha antes de ele mudar o modo.
         if runtime_state.mode == runtime_state.TRANSCRIBING:
 
             runtime_state.set_idle()
@@ -64,6 +87,31 @@ async def on_transcript_ready(
         "text",
         ""
     ).strip()
+
+    if (
+        runtime_state.mode == runtime_state.TRANSCRIBING
+        and conversation_session.in_follow_up_turn()
+        and (
+            not text
+            or follow_up_manager.is_noise_transcript(text)
+        )
+    ):
+
+        # Janela de continuação: fala não reconhecida ou só
+        # interjeição costuma ser ruído/TV. Encerra calado (sem o
+        # "Hã? Não ouvi" a cada barulho); a wake word volta a valer.
+        logger.info(
+            "Janela de continuação sem texto útil "
+            f"({text!r}); encerrando a conversa sem falar"
+        )
+
+        conversation_session.end(
+            REASON_EMPTY_TRANSCRIPT
+        )
+
+        runtime_state.set_idle()
+
+        return
 
     if not text:
 

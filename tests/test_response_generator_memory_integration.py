@@ -96,7 +96,7 @@ async def main():
 
     assert messages[0]["role"] == "system"
     assert persona_prompt.startswith("Você é o Cosmo, ")
-    assert len(persona_prompt) <= 1840, len(persona_prompt)
+    assert len(persona_prompt) <= 1900, len(persona_prompt)
     assert messages[-1] == {"role": "user", "content": "qual é o próximo passo?"}
 
     print(
