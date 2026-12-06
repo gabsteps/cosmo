@@ -159,6 +159,7 @@ def test_legacy_discard_once(tmp, capture):
 
     assert persistence.load_merged("cosmo", "2.0", DEFAULTS, legacy_policy="discard")["humor"] == 70
     assert persistence.load_merged("cosmo", "2.1", DEFAULTS, legacy_policy="discard")["humor"] == 70
+    assert persistence.load_merged("cosmo", "2.2", DEFAULTS, legacy_policy="discard")["humor"] == 70
     assert not any("legado" in text for _, text in capture.messages)
 
     print("[TEST] estado legado descartado uma vez e regravado com version 2.0")

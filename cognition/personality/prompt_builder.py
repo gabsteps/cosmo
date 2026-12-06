@@ -5,7 +5,8 @@ Prompts do Cosmo, todos derivados do mesmo perfil (profiles/*.yaml).
 - build_system_prompt: prompt da conversa (~400 tokens). A parte fixa
   (identidade, jeito de falar, limites e exemplos) vem primeiro, igual
   em todo turno, para aproveitar o cache de prefixo do provider; só a
-  última linha ("Seu jeito agora") muda quando a personalidade muda.
+  linha "Seu jeito agora" muda quando a personalidade muda, e a linha
+  final "Agora: <dia>, <hora>, <período>." muda com o relógio (F1.7).
 - build_compact_prompt: versão curta para o modelo local pequeno.
 
 Os parâmetros (0 a 100) viram regras só quando se afastam do neutro
@@ -15,6 +16,8 @@ não sabe que tem "parâmetros".
 
 import math
 import re
+
+from datetime import datetime
 
 from cosmo.cognition.personality.persona import Persona
 from cosmo.cognition.personality.personality_state import (
@@ -122,6 +125,68 @@ PARAMETER_RULES: dict[str, tuple[str, str, str | None]] = {
 }
 
 
+# Data e hora (F1.7), em PT-BR sem depender do locale do sistema.
+WEEKDAYS = (
+    "segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"
+)
+
+# Só mostra a distância da última conversa a partir deste tempo.
+GAP_LINE_MIN_SECONDS = 3600
+
+
+def day_period(hour: int) -> str:
+
+    if hour < 6:
+        return "madrugada"
+
+    if hour < 12:
+        return "manhã"
+
+    if hour < 18:
+        return "tarde"
+
+    return "noite"
+
+
+def time_line(now: datetime | None = None) -> str:
+
+    """Ex.: "Agora: sábado, 01:42, madrugada." (fuso local)."""
+
+    now = now or datetime.now()
+
+    return (
+        f"Agora: {WEEKDAYS[now.weekday()]}, {now:%H:%M}, "
+        f"{day_period(now.hour)}."
+    )
+
+
+def gap_line(seconds: float | None) -> str:
+
+    """Ex.: "A última conversa foi há 3 h." (só a partir de 1 h)."""
+
+    if seconds is None or seconds < GAP_LINE_MIN_SECONDS:
+        return ""
+
+    hours = int(seconds // 3600)
+
+    if hours < 48:
+        return f"A última conversa foi há {hours} h."
+
+    return f"A última conversa foi há {hours // 24} dias."
+
+
+def context_line(
+    now: datetime | None = None,
+    since_last_seconds: float | None = None
+) -> str:
+
+    return " ".join(
+        part
+        for part in (time_line(now), gap_line(since_last_seconds))
+        if part
+    )
+
+
 # Frase do limite que nomeia o que ele nunca diz ser (os testes de
 # termos proibidos ignoram só esta frase).
 MACHINE_RULE_PREFIX = "Nunca diga que é"
@@ -166,7 +231,9 @@ class PromptBuilder:
 
     def build_system_prompt(
         self,
-        persona: Persona
+        persona: Persona,
+        now: datetime | None = None,
+        since_last_seconds: float | None = None
     ) -> str:
 
         sections = [
@@ -177,11 +244,16 @@ class PromptBuilder:
             ),
         ]
 
-        return "\n\n".join(
+        prompt = "\n\n".join(
             section
             for section in sections
             if section
         ).strip()
+
+        # Hora no FIM: o prefixo continua igual entre turnos (cache).
+        return (
+            f"{prompt}\n{context_line(now, since_last_seconds)}"
+        )
 
     def static_prefix(
         self,
@@ -211,7 +283,9 @@ class PromptBuilder:
     def build_compact_prompt(
         self,
         persona: Persona,
-        parameters: dict[str, int] | None = None
+        parameters: dict[str, int] | None = None,
+        now: datetime | None = None,
+        since_last_seconds: float | None = None
     ) -> str:
 
         """Prompt curto para o modelo local (poucos tokens)."""
@@ -240,6 +314,7 @@ class PromptBuilder:
                 header="Seu jeito agora",
                 limit=rules_count
             ),
+            context_line(now, since_last_seconds),
         ]
 
         return " ".join(

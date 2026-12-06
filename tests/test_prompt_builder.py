@@ -8,13 +8,17 @@ import json
 import re
 import tempfile
 
+from datetime import datetime
 from pathlib import Path
 
 from cosmo.cognition.personality.persona_manager import PersonaManager
 from cosmo.cognition.personality.prompt_builder import (
     MACHINE_RULE_PREFIX,
     PromptBuilder,
+    day_period,
     estimate_tokens,
+    gap_line,
+    time_line,
 )
 from cosmo.cognition.personality.personality_state import personality_state
 from cosmo.cognition.personality.personality_persistence import (
@@ -36,7 +40,8 @@ FORBIDDEN = (
     r"(?i)\byaml\b",
 )
 
-MAX_SYSTEM_TOKENS = 470          # perfil padrão (meta ~450)
+# F1.7: +15 (hora no fim + regra de ouvir errado/não repetir).
+MAX_SYSTEM_TOKENS = 485          # perfil padrão (meta ~450)
 MAX_SYSTEM_TOKENS_EXTREME = 600  # todos os parâmetros nos extremos
 MAX_COMPACT_TOKENS = 160
 
@@ -68,7 +73,7 @@ def load_persona():
 
 def test_profile_fields(persona):
 
-    assert persona.version == "2.1"
+    assert persona.version == "2.2"
     assert persona.char_name == "Cosmo"
     assert persona.tagline and persona.speech_style and persona.boundaries
     assert len(persona.parameters) == 18
@@ -81,7 +86,7 @@ def test_profile_fields(persona):
     assert 35 <= p["humor"] <= 55 and 35 <= p["sarcasm"] <= 55
     assert p["formality"] <= 20 and p["verbosity"] <= 20
 
-    print("[TEST] perfil 2.1 com os 18 parâmetros do personagem")
+    print("[TEST] perfil 2.2 com os 18 parâmetros do personagem")
 
 
 def test_sizes(persona, builder):
@@ -166,6 +171,56 @@ def test_structure_and_cache_prefix(persona, builder):
     assert "apelido" not in system and "apelido" not in compact
 
     print("[TEST] estrutura: prefixo fixo, linha de jeito atual no fim")
+
+
+def test_time_line(persona, builder):
+
+    personality_state.load_from_persona(persona.parameters)
+
+    # 06/12/2026 é domingo; 05/12, sábado.
+    assert time_line(datetime(2026, 12, 5, 1, 42)) == (
+        "Agora: sábado, 01:42, madrugada."
+    )
+    assert time_line(datetime(2026, 12, 7, 9, 5)) == (
+        "Agora: segunda, 09:05, manhã."
+    )
+    assert [day_period(h) for h in (0, 5, 6, 11, 12, 17, 18, 23)] == [
+        "madrugada", "madrugada", "manhã", "manhã",
+        "tarde", "tarde", "noite", "noite",
+    ]
+
+    assert gap_line(None) == "" and gap_line(3599) == ""
+    assert gap_line(3 * 3600 + 100) == "A última conversa foi há 3 h."
+    assert gap_line(3 * 86400) == "A última conversa foi há 3 dias."
+
+    night = datetime(2026, 12, 6, 23, 10)
+    prefix = builder.static_prefix(persona)
+    system = builder.build_system_prompt(persona, now=night)
+
+    # Hora na ÚLTIMA linha, depois de "Seu jeito agora" (cache).
+    assert system.startswith(prefix)
+    assert system.splitlines()[-1] == "Agora: domingo, 23:10, noite."
+    assert system.index("Seu jeito agora") < system.index("Agora: domingo")
+
+    gap = builder.build_system_prompt(
+        persona, now=night, since_last_seconds=4 * 3600
+    )
+    assert gap.endswith(
+        "Agora: domingo, 23:10, noite. A última conversa foi há 4 h."
+    )
+
+    compact = builder.build_compact_prompt(persona, now=night)
+    assert compact.endswith("Agora: domingo, 23:10, noite.")
+    assert "\n" not in compact
+
+    # Sem "now": usa o relógio local.
+    assert "Agora: " in builder.build_system_prompt(persona)
+
+    # Regras de ouvir errado e de não se repetir (perfil 2.2).
+    assert "peça pra repetir" in system and "peça pra repetir" in compact
+    assert "não repita frases" in system
+
+    print("[TEST] linha de data/hora no fim (completo e compacto)")
 
 
 def test_no_machine_terms_anywhere(persona, builder):
@@ -284,6 +339,7 @@ def main():
         test_profile_fields(persona)
         test_sizes(persona, builder)
         test_structure_and_cache_prefix(persona, builder)
+        test_time_line(persona, builder)
         test_no_machine_terms_anywhere(persona, builder)
         test_state_merge_and_version(persona, builder)
 

@@ -147,8 +147,21 @@ class ResponseGenerator:
     def build_compact_prompt(self) -> str:
 
         return self.prompt_builder.build_compact_prompt(
-            self.persona
+            self.persona,
+            since_last_seconds=self._expired_gap_seconds()
         )
+
+    def _expired_gap_seconds(self) -> float | None:
+
+        """
+        Tempo desde a última conversa, só quando o histórico já
+        expirou (vira a linha "A última conversa foi há 3 h.").
+        """
+
+        if conversation_manager.get_history():
+            return None
+
+        return conversation_manager.seconds_since_last()
 
     def load_personality(self) -> None:
 
@@ -271,7 +284,8 @@ class ResponseGenerator:
         system_prompt = (
             self.prompt_builder
             .build_system_prompt(
-                self.persona
+                self.persona,
+                since_last_seconds=self._expired_gap_seconds()
             )
         )
 

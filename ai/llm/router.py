@@ -56,6 +56,13 @@ PROVIDER_TYPES = {
 }
 
 
+def _tokens(value) -> str:
+
+    """Contagem de tokens para o log ("?" quando o provider não diz)."""
+
+    return "?" if value is None else str(value)
+
+
 def build_provider(
     cfg: dict,
     defaults: dict | None = None
@@ -696,7 +703,8 @@ class LLMRouter:
             f"LLM respondeu: camada={layer} provider={provider.name} "
             f"modelo={response.model} latência={elapsed_ms} ms "
             f"(total {total_ms} ms, {len(attempts)} tentativa(s)) "
-            f"tokens={response.total_tokens}"
+            f"prompt={_tokens(response.prompt_tokens)} "
+            f"saída={_tokens(response.completion_tokens)}"
         )
 
         return LLMResult(

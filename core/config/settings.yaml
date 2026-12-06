@@ -313,6 +313,14 @@ conversation:
   # janela não abre (volta ao idle).
   max_turns: 20
   max_session_seconds: 600
+  # Histórico enviado ao LLM (F1.7). Expira por tempo: se a última
+  # troca tem mais de history_max_age_seconds, o histórico some (só
+  # entram as mensagens dentro da janela). Até history_max_messages
+  # mensagens (6 = 3 trocas), cada uma cortada em history_max_chars
+  # (na palavra, com "…").
+  history_max_messages: 6
+  history_max_age_seconds: 300
+  history_max_chars: 300
   # Frases curtas (até max_words palavras, sem acento/pontuação) que
   # encerram a conversa sem chamar o LLM. farewell: despedida curta
   # sorteada; quiet: encerra calado. As wake words, "ei", "tá", "bom",
