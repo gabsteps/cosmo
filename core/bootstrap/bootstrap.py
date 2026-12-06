@@ -104,6 +104,10 @@ from cosmo.cognition.behavior.behavior_engine import (
     behavior_engine
 )
 
+from cosmo.cognition.personality.evolution import (
+    personality_evolution
+)
+
 WEBUI_STOP_TIMEOUT = 5.0
 
 # Prazo total do desligamento antes de forçar a saída
@@ -201,6 +205,17 @@ class Bootstrap:
         )
 
         # =========================
+        # CLIMA (F3.4)
+        # =========================
+        # Open-Meteo em segundo plano: a 1ª conversa já tem o clima.
+        # Falhou: só fica fora do prompt.
+
+        async_runtime.create_task(
+            self._weather_warmup(),
+            name="WeatherWarmup"
+        )
+
+        # =========================
         # EVENTO DE STARTUP
         # =========================
 
@@ -284,6 +299,20 @@ class Bootstrap:
             )
 
         # =========================
+        # PERSONALIDADE EVOLUTIVA (F3.10)
+        # =========================
+        # Sinais no fim de cada conversa e a reflexão diária.
+
+        if personality_evolution.enabled:
+
+            personality_evolution.attach()
+
+            async_runtime.create_task(
+                personality_evolution.run(),
+                name="PersonalityEvolution"
+            )
+
+        # =========================
         # VISION AUTO CAPTURE
         # =========================
 
@@ -352,6 +381,26 @@ class Bootstrap:
 
             logger.warning(
                 f"Falha no warmup do LLM: {error}"
+            )
+
+    async def _weather_warmup(self):
+
+        try:
+
+            from cosmo.cognition.world.weather import (
+                weather_service
+            )
+
+            await weather_service.warmup()
+
+        except asyncio.CancelledError:
+
+            raise
+
+        except Exception as error:
+
+            logger.info(
+                f"Clima não buscado no boot: {error}"
             )
 
     async def _main_loop(self):

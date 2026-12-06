@@ -69,9 +69,24 @@ async def on_response_generated(
         )
 
         # Nada a falar: não deixa o modo preso em thinking (a wake
-        # word só escuta em idle).
+        # word só escuta em idle). Com a interjeição (F3.7) tocando,
+        # só depois que ela acabar.
         if runtime_state.mode == runtime_state.THINKING:
-            runtime_state.set_idle()
+
+            from cosmo.cognition.response.response_generator import (
+                playing_interjection
+            )
+
+            pending = playing_interjection()
+
+            if pending is None:
+                runtime_state.set_idle()
+
+            else:
+                async_runtime.spawn(
+                    _idle_after(pending),
+                    name="IdleAfterInterjection"
+                )
 
         return
 
@@ -95,6 +110,24 @@ async def on_response_generated(
     task.add_done_callback(
         _handle_tts_task_result
     )
+
+
+async def _idle_after(
+    task
+) -> None:
+
+    await asyncio.wait({task})
+
+    if runtime_state.mode == runtime_state.THINKING:
+
+        from cosmo.audio.wakeword.wakeword_engine import (
+            wakeword_engine
+        )
+
+        runtime_state.set_idle()
+
+        # O que a wake word ouviu da interjeição não vale.
+        wakeword_engine.reset()
 
 
 def _handle_tts_task_result(

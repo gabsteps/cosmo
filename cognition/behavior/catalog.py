@@ -51,6 +51,8 @@ CONDITIONS = (
     "min_absence_s",
     "cpu_min",
     "temp_min",
+    # F3.10: algum traço mudou o bastante e ele ainda não comentou.
+    "self_perception",
 )
 
 
@@ -70,6 +72,9 @@ class Behavior:
     conditions: dict = field(default_factory=dict)
     # Efeito nos drives ao falar (além do "spoke").
     effects: dict = field(default_factory=dict)
+    # Falas por chave (F3.10: "humor_up", "sarcasm_down"...): o motor
+    # escolhe a chave do momento e sorteia uma fala dela.
+    variants: dict = field(default_factory=dict)
 
 
 def in_hours(
@@ -180,7 +185,18 @@ def _parse(
 
     instruction = str(item.get("instruction") or "").strip()
 
-    if cost == COST_TEMPLATE and not templates:
+    variants = {
+        str(key): [
+            str(text).strip()
+            for text in values or ()
+            if str(text).strip()
+        ]
+        for key, values in (item.get("variants") or {}).items()
+    }
+
+    variants = {key: values for key, values in variants.items() if values}
+
+    if cost == COST_TEMPLATE and not templates and not variants:
         raise ValueError("custo template sem templates")
 
     if cost == COST_LLM and not instruction:
@@ -205,6 +221,7 @@ def _parse(
         follow_up=bool(item.get("follow_up", True)),
         conditions=conditions,
         effects=dict(item.get("effects") or {}),
+        variants=variants,
     )
 
 

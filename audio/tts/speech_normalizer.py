@@ -52,12 +52,16 @@ def _replace(replacement: str):
     return apply
 
 
+# "27 °C", "27ºC" -> "27 graus" (o Piper lê o símbolo mal ou nem lê).
+_DEGREES = re.compile(r"\s*[°º]\s*C(?![\w])")
+
+
 def normalize_speech(text: str) -> str:
 
     if not text:
         return text
 
-    result = text
+    result = _DEGREES.sub(" graus", text)
 
     for pattern, replacement in RULES:
         result = pattern.sub(_replace(replacement), result)

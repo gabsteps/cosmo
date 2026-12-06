@@ -8,6 +8,11 @@ horas (a voz diria "um" e "dois" no masculino: "é uma e dez").
 import random
 from datetime import datetime
 
+from cosmo.cognition.response.variety import FreshPicker
+
+# Mesmo molde duas vezes seguidas, não (F3.3).
+_picker = FreshPicker()
+
 
 HOUR_WORDS = (
     "meia-noite", "uma", "duas", "três", "quatro", "cinco", "seis",
@@ -118,7 +123,7 @@ def time_answer(
     phrase = clock_phrase(now)
     hora = f"{_verb(now)} {phrase}"
 
-    text = rng.choice(TIME_TEMPLATES).format(
+    text = _picker.pick("time", TIME_TEMPLATES, rng).format(
         hora=hora,
         hora_min=phrase,
     )
@@ -140,7 +145,7 @@ def date_answer(
     rng = rng or random
 
     return _first_upper(
-        rng.choice(DATE_TEMPLATES).format(
+        _picker.pick("date", DATE_TEMPLATES, rng).format(
             dia_semana=WEEKDAYS[now.weekday()],
             dia=now.day,
             mes=MONTHS[now.month - 1],
@@ -157,7 +162,7 @@ def weekday_answer(
     rng = rng or random
 
     text = _first_upper(
-        rng.choice(WEEKDAY_TEMPLATES).format(
+        _picker.pick("weekday", WEEKDAY_TEMPLATES, rng).format(
             dia_semana=WEEKDAYS[now.weekday()],
         )
     )

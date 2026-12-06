@@ -153,7 +153,9 @@ class BehaviorEngine:
         speaker=None,
         llm=None,
         sysinfo=None,
-        rng: random.Random | None = None
+        rng: random.Random | None = None,
+        weights=None,
+        perception=None
     ):
 
         settings = dict(DEFAULTS)
@@ -197,6 +199,12 @@ class BehaviorEngine:
         self._speaker = speaker or self._speak
         self._llm = llm or self._generate_llm
         self._sysinfo = sysinfo or self._read_sysinfo
+
+        # F3.10: pesos aprendidos (callable -> {id: 0,5..1,5}) e a
+        # auto-percepção (perception_key() / mark_perceived(key)).
+        self._weights_fn = weights
+        self._perception = perception
+        self._perception_key: str | None = None
 
         now = self.clock()
 
@@ -767,15 +775,56 @@ class BehaviorEngine:
         if not candidates:
             return None
 
-        top = max(behavior.priority for behavior in candidates)
+        # Prioridade efetiva = prioridade x peso aprendido (F3.10).
+        weights = self.behavior_weights()
+
+        def score(behavior: Behavior) -> float:
+            return round(
+                behavior.priority * float(weights.get(behavior.id, 1.0)),
+                6
+            )
+
+        top = max(score(behavior) for behavior in candidates)
 
         return self.rng.choice(
             [
                 behavior
                 for behavior in candidates
-                if behavior.priority == top
+                if score(behavior) == top
             ]
         )
+
+    def behavior_weights(self) -> dict[str, float]:
+
+        try:
+
+            if self._weights_fn is not None:
+                return dict(self._weights_fn() or {})
+
+            from cosmo.cognition.personality.evolution import (
+                personality_evolution
+            )
+
+            return personality_evolution.behavior_weights()
+
+        except Exception as error:
+
+            logger.debug(
+                f"BehaviorEngine: pesos indisponíveis: {error}"
+            )
+
+            return {}
+
+    def _perception_source(self):
+
+        if self._perception is not None:
+            return self._perception
+
+        from cosmo.cognition.personality.evolution import (
+            personality_evolution
+        )
+
+        return personality_evolution
 
     def _eligible(
         self,
@@ -858,6 +907,24 @@ class BehaviorEngine:
             ctx.temp is None or ctx.temp < float(conditions["temp_min"])
         ):
             return False
+
+        if conditions.get("self_perception"):
+
+            try:
+                key = self._perception_source().perception_key()
+
+            except Exception as error:
+
+                logger.debug(
+                    f"BehaviorEngine: auto-percepção indisponível: {error}"
+                )
+
+                key = None
+
+            if not key or (
+                behavior.variants and key not in behavior.variants
+            ):
+                return False
 
         return True
 
@@ -956,6 +1023,21 @@ class BehaviorEngine:
         if behavior.trigger != TRIGGER_TICK:
             self.pending_events.pop(behavior.trigger, None)
 
+        if behavior.variants and self._perception_key:
+
+            try:
+                self._perception_source().mark_perceived(
+                    self._perception_key
+                )
+
+            except Exception as error:
+
+                logger.warning(
+                    f"BehaviorEngine: auto-percepção não registrada: {error}"
+                )
+
+            self._perception_key = None
+
         self.drives.apply("spoke")
         self.drives.apply(behavior.effects)
 
@@ -997,8 +1079,26 @@ class BehaviorEngine:
                     getattr(reply, "emotion", None) or behavior.emotion
                 )
 
+        source = behavior
+
+        if behavior.variants:
+
+            # Auto-percepção (F3.10): falas da chave do momento.
+            try:
+                key = self._perception_source().perception_key()
+
+            except Exception:
+                key = None
+
+            self._perception_key = key
+
+            source = Behavior(
+                id=behavior.id,
+                templates=list(behavior.variants.get(key) or ())
+            )
+
         template = pick_template(
-            behavior,
+            source,
             self.last_template.get(behavior.id),
             self.rng
         )
@@ -1083,7 +1183,10 @@ class BehaviorEngine:
 
         if follow:
 
-            conversation_session.start("behavior")
+            session = conversation_session.start("behavior")
+
+            # A personalidade evolutiva mede se responderam (F3.10).
+            session.behavior_id = behavior.id
 
             conversation_session.record_turn(
                 "",

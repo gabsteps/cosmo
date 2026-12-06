@@ -35,6 +35,8 @@ CASES = {
     "Hahaha, que vacilo": "Hahaha, que vacilo",
     "O homem humilde comeu kiwi.": "O homem humilde comeu kiwi.",
     "Tchau, até amanhã!": "Tchau, até amanhã!",
+    "Lá fora: 27 °C, chuva fraca.": "Lá fora: 27 graus, chuva fraca.",
+    "Tá 30ºC hoje!": "Tá 30 graus hoje!",
     "": "",
 }
 

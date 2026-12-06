@@ -13,7 +13,7 @@ Começa na wake word e termina quando:
 No fim emite CONVERSATION_ENDED só com metadados (o evento é persistido
 no SQLite) e loga um resumo INFO. Os textos da sessão ficam em memória
 e só são entregues aos consumidores internos (add_ended_listener), como
-a futura personalidade evolutiva (F3.10).
+a personalidade evolutiva (F3.10).
 """
 
 import asyncio
@@ -94,6 +94,9 @@ class ConversationSession:
     follow_up_turn: bool = False
 
     windows: int = 0
+
+    # Sessão aberta por uma fala espontânea: qual comportamento (F3.10).
+    behavior_id: str | None = None
 
     @property
     def turns(self) -> int:
@@ -286,6 +289,9 @@ class ConversationSessionManager:
             "windows": session.windows,
         }
 
+        if session.behavior_id:
+            payload["behavior"] = session.behavior_id
+
         # Os textos NÃO vão no evento (que é persistido no SQLite):
         # só os consumidores internos registrados recebem, em memória.
         exchanges = [
@@ -331,7 +337,7 @@ class ConversationSessionManager:
     ) -> None:
 
         """
-        Consumidor interno (ex.: futura personalidade evolutiva, F3.10):
+        Consumidor interno (ex.: personalidade evolutiva, F3.10):
         callback(metadados, exchanges) chamado no fim de cada sessão,
         com os textos [{"user", "cosmo"}] só em memória.
         """

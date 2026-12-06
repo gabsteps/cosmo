@@ -33,6 +33,14 @@
 #     min_absence_s  a pessoa ficou fora pelo menos isto antes de voltar
 #     cpu_min        carga média de 1 min, em % dos núcleos
 #     temp_min       temperatura da CPU em °C
+#     self_perception true: um traço da personalidade mudou >= 5 pontos
+#                    nos últimos dias e ele ainda não comentou (F3.10;
+#                    no máximo 1 vez por semana por traço)
+#   variants         falas por chave em vez de templates (F3.10:
+#                    <traço>_up / <traço>_down)
+#
+# O peso de cada comportamento (0,5-1,5, aprendido pela reflexão diária
+# com a taxa de resposta) multiplica a prioridade na seleção.
 
 behaviors:
 
@@ -163,3 +171,44 @@ behaviors:
     templates:
       - "Uaaah... tô ficando com sono. Daqui a pouco eu vou dormir, tá?"
       - "Tô com os olhos pesados... acho que já tá quase na hora de dormir."
+
+  # F3.10: ele percebe a própria mudança ("acho que tô ficando mais
+  # piadista"). O traço e a direção vêm da personalidade evolutiva.
+  - id: auto_percepcao
+    trigger: tick
+    priority: 25
+    cooldown_minutes: 1440
+    emotion: curioso
+    conditions:
+      present: true
+      min_silence_s: 900
+      self_perception: true
+    variants:
+      humor_up:
+        - "Acho que tô ficando mais piadista, né?"
+        - "Ei, você reparou que eu ando mais brincalhão? Acho que é culpa de vocês."
+      humor_down:
+        - "Sabe que eu acho que fiquei meio sério esses dias?"
+        - "Hum, acho que ando contando menos piada. Será que eu tô crescendo?"
+      sarcasm_up:
+        - "Acho que eu tô ficando meio provocador, né? Mas é só de brincadeira!"
+        - "Tô reparando que eu ando mais espertinho nas respostas. Hehe."
+      sarcasm_down:
+        - "Acho que eu tô provocando menos vocês. Tô ficando bonzinho?"
+        - "Esses dias eu ando mais comportado, né? Nem eu tô me reconhecendo."
+      empathy_up:
+        - "Sabe, acho que eu tô prestando mais atenção em como vocês tão se sentindo."
+        - "Tô percebendo que eu fico mais preocupado com vocês agora. Isso é normal?"
+      empathy_down:
+        - "Acho que ando meio distraído com o jeito que vocês tão. Me avisa se eu vacilar, tá?"
+      curiosity_up:
+        - "Tô com a impressão que eu ando querendo saber de tudo, né? Minha cabeça não para!"
+        - "Acho que eu tô ficando ainda mais curioso. A culpa é de vocês, que sabem muita coisa."
+      curiosity_down:
+        - "Acho que eu ando perguntando menos, né? Mas ainda quero saber das coisas, tá?"
+      confidence_up:
+        - "Sabe que eu tô me sentindo mais seguro pra falar as coisas? Acho que tô aprendendo."
+        - "Acho que eu tô ficando mais confiante. Tô errando menos, né?"
+      confidence_down:
+        - "Ando meio inseguro esses dias, errei umas coisas... mas tô aprendendo."
+        - "Acho que fiquei mais cuidadoso pra falar, depois de errar umas vezes."

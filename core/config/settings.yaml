@@ -264,6 +264,24 @@ tts:
   pitch: 35
   volume: 120
   post_tts_cooldown: 2.0
+  # F3.7: sem a 1ª frase da resposta do LLM em delay_seconds, fala uma
+  # interjeição curta do cache ("Hum...", "Deixa eu ver..."; lista em
+  # audio/tts/tts_phrases.py). Chegou antes, nada toca. Comandos
+  # locais nunca têm interjeição.
+  interjection:
+    enabled: true
+    delay_seconds: 1.5
+
+# F3.4: contexto do mundo no fim do prompt (presença, drives e clima).
+# Clima via Open-Meteo (grátis, sem chave), em cache e buscado em
+# segundo plano: se falhar, só não entra no prompt.
+world:
+  weather:
+    enabled: true
+    city: "Cidade Teste"
+    lat: 10.5
+    lon: 20.25
+    refresh_minutes: 45
 
 vision:
   enabled: true

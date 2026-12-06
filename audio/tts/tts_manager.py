@@ -62,6 +62,20 @@ class TTSManager:
                 sentence
             )
 
+    def is_cached(
+        self,
+        text: str
+    ) -> bool:
+
+        """A frase sai do cache de frases (sem síntese)? Normalizada antes."""
+
+        is_cached = getattr(self.provider, "is_cached", None)
+
+        if is_cached is None:
+            return False
+
+        return bool(is_cached(normalize_speech(text)))
+
     async def warmup(
         self
     ) -> bool:

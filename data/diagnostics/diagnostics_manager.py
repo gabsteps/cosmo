@@ -114,7 +114,29 @@ class DiagnosticsManager:
             ),
             # Drives e proatividade (F2.2).
             "behavior": self._behavior_snapshot(),
+            # Personalidade evolutiva (F3.10).
+            "personality": self._evolution_snapshot(),
         }
+
+    def _evolution_snapshot(
+        self
+    ) -> dict:
+
+        try:
+
+            from cosmo.cognition.personality.evolution import (
+                personality_evolution
+            )
+
+            return personality_evolution.snapshot()
+
+        except Exception as error:
+
+            return {
+                "error": str(
+                    error
+                )
+            }
 
     def _behavior_snapshot(
         self

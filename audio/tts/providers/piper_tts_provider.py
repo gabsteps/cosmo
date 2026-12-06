@@ -243,6 +243,18 @@ class PiperTTSProvider(BaseTTSProvider):
 
         return True
 
+    def is_cached(
+        self,
+        text: str
+    ) -> bool:
+
+        """Frase já sintetizada no cache (sai na hora, sem Piper)."""
+
+        return (
+            self.phrase_cache_enabled
+            and (text or "").strip() in self._phrase_cache
+        )
+
     async def synthesize_pcm(
         self,
         text: str
@@ -498,14 +510,18 @@ class PiperTTSProvider(BaseTTSProvider):
 
                 return sentence, None
 
-        async with self._speak_lock:
+        # A 1ª frase já é sintetizada enquanto outra fala (ex.: a
+        # interjeição da F3.7) segura o _speak_lock: entra logo depois.
+        pending = asyncio.ensure_future(next_audio())
 
-            started_at = time.time()
-            count = 0
+        started_at = time.time()
+        count = 0
 
-            pending = asyncio.ensure_future(next_audio())
+        try:
 
-            try:
+            async with self._speak_lock:
+
+                started_at = time.time()
 
                 while True:
 
@@ -539,33 +555,33 @@ class PiperTTSProvider(BaseTTSProvider):
                             pcm
                         )
 
-            except asyncio.CancelledError:
+        except asyncio.CancelledError:
 
-                logger.info(
-                    "TTS cancelado"
-                )
+            logger.info(
+                "TTS cancelado"
+            )
 
-                raise
+            raise
 
-            finally:
+        finally:
 
-                if not pending.done():
+            if not pending.done():
 
-                    pending.cancel()
+                pending.cancel()
 
-                    try:
-                        await pending
+                try:
+                    await pending
 
-                    except BaseException:
-                        pass
+                except BaseException:
+                    pass
 
-                else:
-                    _consume_future_exception(pending)
+            else:
+                _consume_future_exception(pending)
 
-                logger.info(
-                    f"TTS em partes encerrado em "
-                    f"{time.time() - started_at:.2f}s ({count} frase(s))"
-                )
+            logger.info(
+                f"TTS em partes encerrado em "
+                f"{time.time() - started_at:.2f}s ({count} frase(s))"
+            )
 
     # ------------------------------------------------------------------
     # Voz no processo

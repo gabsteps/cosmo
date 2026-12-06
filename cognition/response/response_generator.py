@@ -51,6 +51,20 @@ from cosmo.cognition.response.speech_stream import (
     parse_emotion
 )
 
+from cosmo.cognition.personality.prompt_builder import (
+    avoid_budget
+)
+
+from cosmo.cognition.response.variety import (
+    AVOID_MAX_CHARS,
+    FreshPicker,
+    recent_phrases
+)
+
+from cosmo.cognition.world.world_context import (
+    world_context
+)
+
 
 # Emojis e símbolos gráficos: viram ruído na voz (o prompt já proíbe,
 # mas o modelo às vezes escapa; validação real de 05/12: "😜").
@@ -98,6 +112,158 @@ SPONTANEOUS_PROMPT = (
     "alta, com quem está aí. {instruction} Não cumprimente de novo e não "
     "diga que alguém pediu. Comece com a tag de emoção.)"
 )
+
+
+# Interjeição (F3.7): sem a 1ª frase depois deste tempo, fala "Hum...".
+INTERJECTION_DELAY_SECONDS = 1.5
+
+_interjection_picker = FreshPicker()
+
+# Task da interjeição que está tocando agora (ou None).
+_playing_task: asyncio.Task | None = None
+
+
+def playing_interjection() -> asyncio.Task | None:
+
+    """Interjeição tocando agora (quem volta ao idle espera ela acabar)."""
+
+    task = _playing_task
+
+    if task is None or task.done():
+        return None
+
+    return task
+
+
+def _thinking() -> bool:
+
+    from cosmo.core.runtime.runtime_state import runtime_state
+
+    return runtime_state.mode == runtime_state.THINKING
+
+
+class InterjectionTimer:
+
+    """
+    Se a 1ª frase não ficar pronta em `delay` segundos, fala uma
+    interjeição curta do cache ("Hum...", sem repetir a última). A
+    resposta de verdade espera só o fim dela (o TTS fala uma coisa por
+    vez); chegou antes, nada toca. stop() desarma o que ainda não tocou.
+    """
+
+    def __init__(
+        self,
+        ready,
+        delay: float,
+        speak=None,
+        phrases=None,
+        spawn=None,
+        allowed=None,
+        cached=None
+    ):
+
+        self.ready = ready
+        # Só num turno de conversa de verdade (modo thinking, depois da
+        # transcrição): nunca por cima de outra fala.
+        self.allowed = allowed or _thinking
+        # Só frases já no cache do TTS: sintetizar agora atrasaria a
+        # resposta de verdade (o TTS fala uma coisa por vez).
+        self._cached = cached
+        self.delay = delay
+        self._speak = speak
+        self._phrases = phrases
+        self.playing = False
+        self.phrase = None
+
+        if spawn is None:
+
+            from cosmo.core.runtime.async_runtime import async_runtime
+
+            spawn = async_runtime.spawn
+
+        self.task = spawn(self._run(), name="Interjection")
+
+    async def _run(self) -> None:
+
+        await asyncio.sleep(self.delay)
+
+        if self.ready() or not self.allowed():
+            return
+
+        if self._phrases is None:
+
+            from cosmo.audio.tts.tts_phrases import INTERJECTIONS
+
+            self._phrases = INTERJECTIONS
+
+        if self._speak is None or self._cached is None:
+
+            from cosmo.audio.tts.tts_manager import tts_manager
+
+            self._speak = self._speak or tts_manager.speak
+            self._cached = self._cached or tts_manager.is_cached
+
+        ready_phrases = [
+            phrase
+            for phrase in self._phrases
+            if self._cached(phrase)
+        ]
+
+        if not ready_phrases:
+
+            logger.info(
+                "Interjeição pulada: nenhuma frase no cache do TTS"
+            )
+
+            return
+
+        self.phrase = _interjection_picker.pick(
+            "interjection",
+            ready_phrases
+        )
+
+        global _playing_task
+
+        self.playing = True
+        _playing_task = asyncio.current_task()
+
+        logger.info(
+            f"Interjeição: 1ª frase não chegou em {self.delay:.1f}s; "
+            f"falando {self.phrase!r}"
+        )
+
+        try:
+            await self._speak(self.phrase)
+
+        except asyncio.CancelledError:
+            raise
+
+        except Exception as error:
+
+            logger.warning(f"Interjeição não falada: {error}")
+
+        finally:
+
+            self.playing = False
+
+            if _playing_task is asyncio.current_task():
+                _playing_task = None
+
+    def stop(self) -> None:
+
+        # Já tocando: deixa terminar (a resposta entra logo depois).
+        if not self.playing and not self.task.done():
+            self.task.cancel()
+
+
+def interjection_settings() -> tuple[bool, float]:
+
+    cfg = config.get("tts", "interjection", default={}) or {}
+
+    return (
+        bool(cfg.get("enabled", True)),
+        float(cfg.get("delay_seconds", INTERJECTION_DELAY_SECONDS)),
+    )
 
 
 class Reply(str):
@@ -238,8 +404,49 @@ class ResponseGenerator:
 
         return self.prompt_builder.build_compact_prompt(
             self.persona,
-            since_last_seconds=self._expired_gap_seconds()
+            since_last_seconds=self._expired_gap_seconds(),
+            presence=world_context.line(compact=True)
         )
+
+    def build_system_prompt(self) -> str:
+
+        """
+        Prompt da conversa com o que varia por turno no fim: "Evite
+        repetir" (F3.3) e o mundo (F3.4), sem esperar rede nenhuma.
+        """
+
+        world = world_context.line()
+
+        try:
+
+            avoid = recent_phrases.avoid_line(
+                max_chars=min(AVOID_MAX_CHARS, avoid_budget(world))
+            )
+
+        except Exception as error:
+
+            logger.debug(f"Sem a linha de frases recentes: {error}")
+
+            avoid = ""
+
+        return self.prompt_builder.build_system_prompt(
+            self.persona,
+            since_last_seconds=self._expired_gap_seconds(),
+            world=world,
+            avoid=avoid
+        )
+
+    def remember_phrases(
+        self,
+        text: str
+    ) -> None:
+
+        try:
+            recent_phrases.record(str(text or ""))
+
+        except Exception as error:
+
+            logger.debug(f"Frases recentes não guardadas: {error}")
 
     def _expired_gap_seconds(self) -> float | None:
 
@@ -371,13 +578,7 @@ class ResponseGenerator:
         user_text: str
     ) -> list[dict[str, str]]:
 
-        system_prompt = (
-            self.prompt_builder
-            .build_system_prompt(
-                self.persona,
-                since_last_seconds=self._expired_gap_seconds()
-            )
-        )
+        system_prompt = self.build_system_prompt()
 
         messages = [
             {
@@ -432,10 +633,7 @@ class ResponseGenerator:
         respondeu ou se não sobrou texto: quem chama usa a reserva.
         """
 
-        system_prompt = self.prompt_builder.build_system_prompt(
-            self.persona,
-            since_last_seconds=self._expired_gap_seconds()
-        )
+        system_prompt = self.build_system_prompt()
 
         messages = [
             {
@@ -515,7 +713,38 @@ class ResponseGenerator:
         if not text:
             return None
 
+        self.remember_phrases(text)
+
         return Reply(text, emotion)
+
+    def _start_interjection(
+        self,
+        speech,
+        done: dict | None = None
+    ) -> InterjectionTimer | None:
+
+        """F3.7 (só para o LLM; comandos locais nunca chegam aqui)."""
+
+        try:
+
+            enabled, delay = interjection_settings()
+
+            if not enabled:
+                return None
+
+            if speech is not None:
+                ready = lambda: speech.started or speech.finished
+            else:
+                done = done if done is not None else {"value": False}
+                ready = lambda: done["value"]
+
+            return InterjectionTimer(ready, delay)
+
+        except Exception as error:
+
+            logger.debug(f"Interjeição desligada neste turno: {error}")
+
+            return None
 
     # Comandos que apagam/desligam: na janela de continuação (sem wake
     # word) só valem se a pessoa chamou "cosmo" na frase.
@@ -597,22 +826,45 @@ class ResponseGenerator:
 
                 llm_provider = get_llm_router()
 
-            if can_stream(llm_provider, speech):
+            streaming = can_stream(llm_provider, speech)
 
-                response_text = await stream_llm(
-                    llm_provider,
-                    messages,
-                    speech,
-                    purpose="chat"
-                )
+            # Sem streaming: "pronta" = a resposta inteira chegou.
+            done = {"value": False}
 
-            else:
+            interjection = self._start_interjection(
+                speech if streaming else None,
+                done
+            )
 
-                response_text = await call_llm(
-                    llm_provider,
-                    messages,
-                    purpose="chat"
-                )
+            try:
+
+                if streaming:
+
+                    response_text = await stream_llm(
+                        llm_provider,
+                        messages,
+                        speech,
+                        purpose="chat"
+                    )
+
+                else:
+
+                    response_text = await call_llm(
+                        llm_provider,
+                        messages,
+                        purpose="chat"
+                    )
+
+                    done["value"] = True
+
+            finally:
+
+                done["value"] = True
+
+                if interjection is not None:
+                    interjection.stop()
+
+            self.remember_phrases(response_text)
 
             conversation_manager.add_user_message(
                 user_text

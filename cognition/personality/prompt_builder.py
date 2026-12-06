@@ -7,7 +7,11 @@ Prompts do Cosmo, todos derivados do mesmo perfil (profiles/*.yaml).
   em todo turno, para aproveitar o cache de prefixo do provider; só a
   linha "Seu jeito agora" muda quando a personalidade muda, e a linha
   final "Agora: <dia>, <hora>, <período>." muda com o relógio (F1.7).
-- build_compact_prompt: versão curta para o modelo local pequeno.
+  O que varia a cada turno fica no fim: "Evite repetir: ..." (F3.3)
+  e, na linha do "Agora", o contexto do mundo (presença, drives e
+  clima, F3.4); os dois juntos cabem em EXTRAS_MAX_CHARS.
+- build_compact_prompt: versão curta para o modelo local pequeno (do
+  mundo, só a presença).
 
 Os parâmetros (0 a 100) viram regras só quando se afastam do neutro
 (<= 30 ou >= 70). O texto gerado não usa palavras técnicas: o Cosmo
@@ -187,6 +191,39 @@ def context_line(
     )
 
 
+# F3.3 + F3.4: o que entra no fim por turno (mundo + "Evite repetir"),
+# no máximo isto a mais que o prompt sem eles (~35 tokens).
+EXTRAS_MAX_CHARS = 140
+
+
+def avoid_budget(world: str = "") -> int:
+
+    """Caracteres que sobram para a linha "Evite repetir" (com a quebra)."""
+
+    used = len(world) + 1 if world else 0
+
+    return max(0, EXTRAS_MAX_CHARS - used - 1)
+
+
+def fit_extras(
+    world: str = "",
+    avoid: str = ""
+) -> tuple[str, str]:
+
+    """Corta o que passar do teto: primeiro o "Evite repetir", depois o mundo."""
+
+    world = (world or "").strip()
+    avoid = (avoid or "").strip()
+
+    if len(world) + 1 > EXTRAS_MAX_CHARS:
+        world = ""
+
+    if avoid and len(avoid) > avoid_budget(world):
+        avoid = ""
+
+    return world, avoid
+
+
 # F1.6: a resposta começa com a emoção (vira a expressão do rosto e
 # nunca é falada; ver cognition/response/speech_stream.py). Os exemplos
 # do perfil já mostram [surpreso], [feliz] e [curioso]; a regra lista
@@ -242,8 +279,12 @@ class PromptBuilder:
         self,
         persona: Persona,
         now: datetime | None = None,
-        since_last_seconds: float | None = None
+        since_last_seconds: float | None = None,
+        world: str = "",
+        avoid: str = ""
     ) -> str:
+
+        world, avoid = fit_extras(world, avoid)
 
         sections = [
             self.static_prefix(persona),
@@ -259,10 +300,18 @@ class PromptBuilder:
             if section
         ).strip()
 
-        # Hora no FIM: o prefixo continua igual entre turnos (cache).
-        return (
-            f"{prompt}\n{context_line(now, since_last_seconds)}"
+        if avoid:
+            prompt = f"{prompt}\n{avoid}"
+
+        # Hora (e o mundo) no FIM: o prefixo continua igual entre
+        # turnos (cache).
+        last_line = " ".join(
+            part
+            for part in (context_line(now, since_last_seconds), world)
+            if part
         )
+
+        return f"{prompt}\n{last_line}"
 
     def static_prefix(
         self,
@@ -295,7 +344,8 @@ class PromptBuilder:
         persona: Persona,
         parameters: dict[str, int] | None = None,
         now: datetime | None = None,
-        since_last_seconds: float | None = None
+        since_last_seconds: float | None = None,
+        presence: str = ""
     ) -> str:
 
         """Prompt curto para o modelo local (poucos tokens)."""
@@ -327,6 +377,7 @@ class PromptBuilder:
             # Sem a regra da [emoção]: o modelo local pequeno quebra
             # (responde só "[feliz]"); sem tag = neutro.
             context_line(now, since_last_seconds),
+            presence,
         ]
 
         return " ".join(

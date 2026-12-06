@@ -17,6 +17,17 @@ WAKEWORD_ACK = "Oi?"
 TIMEOUT_MESSAGE = "Ih, me perdi. Fala de novo?"
 
 
+# Interjeição (F3.7): falada quando a 1ª frase da resposta demora
+# (tts.interjection). Curtas, já na forma do normalizador da fala (o
+# cache só serve o texto exato), sorteadas sem repetir a última.
+# Só as bem curtas: a resposta espera o fim dela.
+INTERJECTIONS = (
+    "Hum...",
+    "Deixa eu ver...",
+    "Hum, peraí...",
+)
+
+
 # Frases curtas e fixas pré-sintetizadas no warmup do TTS.
 # Só entram mensagens que o fluxo realmente fala hoje.
 # A fala usa o cache apenas quando o texto bate exatamente.
@@ -26,6 +37,7 @@ CACHED_PHRASES = (
     FallbackMessages.STT_EMPTY,
     FallbackMessages.LLM_TIMEOUT,
     FallbackMessages.LLM_ERROR,
+    *INTERJECTIONS,
 )
 
 

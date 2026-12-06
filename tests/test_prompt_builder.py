@@ -42,9 +42,19 @@ FORBIDDEN = (
 
 # F1.7: +15 (hora no fim + regra de ouvir errado/não repetir).
 # F1.6: +20 (+80 caracteres: "Comece com [emoção]: ...").
-MAX_SYSTEM_TOKENS = 505          # perfil padrão (meta ~450)
-MAX_SYSTEM_TOKENS_EXTREME = 620  # todos os parâmetros nos extremos
-MAX_COMPACT_TOKENS = 160
+# F3.3 + F3.4: +35 (+140 caracteres: "Evite repetir" e o mundo no fim;
+# compacto: +10, só a presença).
+MAX_SYSTEM_TOKENS = 540          # perfil padrão (meta ~450)
+MAX_SYSTEM_TOKENS_EXTREME = 655  # todos os parâmetros nos extremos
+MAX_COMPACT_TOKENS = 170
+
+# Pior caso do que entra no fim por turno.
+FULL_WORLD = (
+    "Tem alguém na sua frente agora. Você tá entediado. "
+    "Lá fora: 27 graus, pancadas de chuva fortes."
+)
+# Com o mundo cheio, sobram 43 caracteres para o "Evite repetir".
+FULL_AVOID = 'Evite repetir: "Nossa, que legal", "Uau!".'
 
 
 RULE_SENTENCE = re.compile(re.escape(MACHINE_RULE_PREFIX) + r"[^.]*\.")
@@ -94,8 +104,21 @@ def test_sizes(persona, builder):
 
     personality_state.load_from_persona(persona.parameters)
 
-    system = builder.build_system_prompt(persona)
-    compact = builder.build_compact_prompt(persona)
+    system = builder.build_system_prompt(
+        persona, world=FULL_WORLD, avoid=FULL_AVOID
+    )
+    compact = builder.build_compact_prompt(
+        persona, presence="Tem alguém na sua frente agora."
+    )
+
+    assert FULL_WORLD in system and FULL_AVOID in system
+    assert len(system) - len(builder.build_system_prompt(persona)) <= 140
+
+    # Passou do teto de +140: o "Evite repetir" sai, o mundo fica.
+    too_long = builder.build_system_prompt(
+        persona, world=FULL_WORLD, avoid=FULL_AVOID[:-2] + ', "Caramba!".'
+    )
+    assert FULL_WORLD in too_long and "Evite repetir" not in too_long
 
     print(
         f"[TEST] tokens estimados: conversa={estimate_tokens(system)} "
@@ -109,7 +132,9 @@ def test_sizes(persona, builder):
         personality_state.load_from_persona(
             {key: value for key in persona.parameters}
         )
-        extreme = builder.build_system_prompt(persona)
+        extreme = builder.build_system_prompt(
+            persona, world=FULL_WORLD, avoid=FULL_AVOID
+        )
         assert estimate_tokens(extreme) <= MAX_SYSTEM_TOKENS_EXTREME, (
             value, estimate_tokens(extreme)
         )

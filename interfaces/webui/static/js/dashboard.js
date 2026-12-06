@@ -33,6 +33,7 @@ function updateDashboard(status) {
     updateVision(status);
     updateDatabase(status);
     updateBehavior(status);
+    updatePersonality(status);
     updateAlerts(status);
 }
 
@@ -230,6 +231,66 @@ function updateBehavior(status) {
 
     setText("behavior-state", state);
     setText("behavior-last", behavior.last_behavior ?? "-");
+}
+
+let lastPersonalityJson = null;
+
+function updatePersonality(status) {
+    const personality = status.personality ?? {};
+    const json = JSON.stringify(personality);
+
+    // O snapshot muda pouco: só redesenha quando muda.
+    if (json === lastPersonalityJson) {
+        return;
+    }
+
+    lastPersonalityJson = json;
+
+    const traits = document.getElementById("personality-traits");
+
+    if (traits && Array.isArray(personality.traits)) {
+        traits.innerHTML = personality.traits.map(trait => {
+            const trend = trait.trend_7d ?? 0;
+            const arrow = trend > 0 ? `▲ +${trend}` : trend < 0 ? `▼ ${trend}` : "=";
+
+            return `
+                <div class="stat-row">
+                    <div class="stat-label">${escapeHtml(trait.label)}</div>
+                    <div class="stat-value">
+                        ${escapeHtml(trait.value ?? "-")}
+                        <span class="stat-label">(partida ${escapeHtml(trait.base ?? "-")}, 7 dias: ${arrow})</span>
+                    </div>
+                </div>
+            `;
+        }).join("");
+    }
+
+    const last = personality.last_reflection ?? {};
+    let reflection = last.day ? `${last.day} (${last.mode ?? "-"})` : "nenhuma ainda";
+
+    if (personality.pending_sessions) {
+        reflection += ` / ${personality.pending_sessions} conversas na fila`;
+    }
+
+    setText("personality-reflection", reflection);
+
+    const changes = document.getElementById("personality-changes");
+
+    if (changes) {
+        const items = personality.recent_changes ?? [];
+
+        changes.innerHTML = items.length
+            ? items.map(change => `
+                <div class="stat-row">
+                    <div class="stat-label">
+                        ${escapeHtml(String(change.at ?? "").slice(0, 10))}
+                        ${escapeHtml(change.label ?? change.parameter)} ${escapeHtml(change.from)} → ${escapeHtml(change.to)}
+                    </div>
+                    <div class="stat-value">${escapeHtml(change.reason ?? "")}</div>
+                </div>
+            `).join("")
+            : `<div class="stat-label">Nenhuma mudança ainda.</div>`;
+    }
 }
 
 function updateAlerts(status) {
