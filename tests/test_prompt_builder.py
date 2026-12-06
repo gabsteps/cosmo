@@ -159,11 +159,11 @@ def test_structure_and_cache_prefix(persona, builder):
     # Exemplos do prompt: sem termos proibidos nem na fala da pessoa.
     check_clean("exemplos", builder._examples(persona, 3))
 
-    # Gênero e idade fixados (decisão do Gabriel) e apelido só com
-    # permissão.
+    # Gênero e idade fixados (decisão do Gabriel); sem instrução de
+    # apelidos (removida a pedido do Gabriel em 2026-12-06).
     assert system.startswith("Você é o Cosmo, um menino de uns 11 anos")
     assert compact.startswith("Você é o Cosmo, um menino de uns 11 anos")
-    assert "apelido" in system and "pergunt" in system
+    assert "apelido" not in system and "apelido" not in compact
 
     print("[TEST] estrutura: prefixo fixo, linha de jeito atual no fim")
 
