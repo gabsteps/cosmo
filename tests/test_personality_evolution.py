@@ -11,26 +11,19 @@ Personalidade permanente sem comandos de voz.
 import asyncio
 import json
 
-from cosmo.cognition.personality.personality_persistence import (
-    personality_persistence
-)
+from cosmo.cognition.personality.personality_persistence import personality_persistence
 
 from cosmo.cognition.response.response_generator import (
     ResponseGenerator,
-    response_generator
+    response_generator,
 )
 
-from cosmo.cognition.conversation.conversation_manager import (
-    conversation_manager
-)
+from cosmo.cognition.conversation.conversation_manager import conversation_manager
 
-from cosmo.cognition.personality.personality_state import (
-    personality_state
-)
+from cosmo.cognition.personality.personality_state import personality_state
 
 
 class MockLLMProvider:
-
     def __init__(self):
         self.calls = 0
         self.last_messages = None
@@ -57,10 +50,7 @@ async def test_voice_commands_are_just_conversation():
 
         llm = MockLLMProvider()
 
-        response = await response_generator.generate(
-            user_text=text,
-            llm_provider=llm
-        )
+        response = await response_generator.generate(user_text=text, llm_provider=llm)
 
         assert response == "Resposta mock do LLM.", (text, response)
         assert llm.calls == 1, text
@@ -92,9 +82,7 @@ async def test_changes_persist_accumulate_and_survive_restart():
 
     expected = {"humor": 70, "curiosity": 95}
 
-    data = json.loads(
-        personality_persistence.state_file.read_text(encoding="utf-8")
-    )
+    data = json.loads(personality_persistence.state_file.read_text(encoding="utf-8"))
 
     assert data["parameters"] == expected, data
     assert data["version"] == response_generator.persona.version
@@ -112,12 +100,16 @@ async def test_changes_persist_accumulate_and_survive_restart():
 
     history = personality_persistence.read_history()
 
-    assert [(h["parameter"], h["from"], h["to"], h["source"], h["reason"]) for h in history] == [
+    assert [
+        (h["parameter"], h["from"], h["to"], h["source"], h["reason"]) for h in history
+    ] == [
         ("humor", defaults["humor"], 70, "interaction", "riu muito hoje"),
         ("curiosity", defaults["curiosity"], 95, "learning", "aprendeu sobre planetas"),
     ], history
 
-    print("[TEST] 2 mudanças acumuladas, restart preservou, histórico com origem e motivo")
+    print(
+        "[TEST] 2 mudanças acumuladas, restart preservou, histórico com origem e motivo"
+    )
 
 
 async def test_save_failure_reverts():
@@ -164,11 +156,12 @@ async def test_emojis_never_reach_the_voice():
     conversation_manager.clear()
 
     response = await response_generator.generate(
-        user_text="me conta uma novidade",
-        llm_provider=EmojiLLM()
+        user_text="me conta uma novidade", llm_provider=EmojiLLM()
     )
 
-    assert response == "Oi! Tô animado, tipo um foguete! Já tô correndo na imaginação!", response
+    assert (
+        response == "Oi! Tô animado, tipo um foguete! Já tô correndo na imaginação!"
+    ), response
     assert strip_emojis("Coração ❤️ e estrela ⭐ ok") == "Coração e estrela ok"
     assert strip_emojis("Ação, pão, você, é 1º!") == "Ação, pão, você, é 1º!"
     assert strip_emojis("Lá fora tá 25 °C.") == "Lá fora tá 25 °C."
@@ -204,7 +197,9 @@ async def main():
         personality_state.load_from_persona(original_parameters)
         conversation_manager.clear()
 
-    print("\n[TEST] Personalidade permanente (sem comandos de voz) validada com sucesso.")
+    print(
+        "\n[TEST] Personalidade permanente (sem comandos de voz) validada com sucesso."
+    )
 
 
 if __name__ == "__main__":

@@ -31,18 +31,11 @@ import time
 
 import numpy as np
 
-from cosmo.core.config.settings_manager import (
-    config
-)
+from cosmo.core.config.settings_manager import config
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.logger.logger_manager import logger
 
-from cosmo.core.events.event_types import (
-    FACE_ENROLLMENT_FINISHED,
-    PERSON_RECOGNIZED
-)
+from cosmo.core.events.event_types import FACE_ENROLLMENT_FINISHED, PERSON_RECOGNIZED
 
 
 CONFIDENCE_SURE = "certo"
@@ -86,23 +79,14 @@ def _settings(cfg: dict | None) -> dict:
 
     settings = dict(DEFAULTS)
 
-    settings.update(
-        cfg
-        if cfg is not None
-        else (config.get("faces", default={}) or {})
-    )
+    settings.update(cfg if cfg is not None else (config.get("faces", default={}) or {}))
 
     return settings
 
 
 class FaceIdentity:
-
     def __init__(
-        self,
-        repo=None,
-        embedder=None,
-        cfg: dict | None = None,
-        clock=time.time
+        self, repo=None, embedder=None, cfg: dict | None = None, clock=time.time
     ):
 
         self.cfg = _settings(cfg)
@@ -139,9 +123,8 @@ class FaceIdentity:
     def repo(self):
 
         if self._repo is None:
-
             from cosmo.data.database.repositories.person_repository import (
-                person_repository
+                person_repository,
             )
 
             self._repo = person_repository
@@ -152,10 +135,7 @@ class FaceIdentity:
     def embedder(self):
 
         if self._embedder is None:
-
-            from cosmo.vision.recognition.face_embedder import (
-                face_embedder
-            )
+            from cosmo.vision.recognition.face_embedder import face_embedder
 
             self._embedder = face_embedder
 
@@ -182,7 +162,6 @@ class FaceIdentity:
         version = getattr(self.repo, "version", None)
 
         if self._gallery is None or version != self._gallery_version:
-
             persons, ids, matrix = self.repo.gallery()
 
             self._gallery = {
@@ -200,11 +179,7 @@ class FaceIdentity:
         with self._lock:
             self._gallery = None
 
-    def _scores(
-        self,
-        vector
-    ) -> dict[int, float]:
-
+    def _scores(self, vector) -> dict[int, float]:
         """Similaridade de cada pessoa com o embedding."""
 
         gallery = self._load_gallery()
@@ -218,7 +193,6 @@ class FaceIdentity:
         scores = {}
 
         for person_id in np.unique(ids):
-
             values = np.sort(sims[ids == person_id])[::-1]
 
             if top3 and values.size >= 3:
@@ -231,11 +205,7 @@ class FaceIdentity:
 
         return scores
 
-    def match(
-        self,
-        vector
-    ) -> tuple[int | None, float, str | None]:
-
+    def match(self, vector) -> tuple[int | None, float, str | None]:
         """(person_id, similaridade, certo|acho|None)."""
 
         scores = self._scores(vector)
@@ -258,13 +228,7 @@ class FaceIdentity:
     # Observação (thread da câmera)
     # ---------------------------------------------------------
 
-    def observe(
-        self,
-        frame,
-        detection: dict | None,
-        now: float | None = None
-    ) -> list:
-
+    def observe(self, frame, detection: dict | None, now: float | None = None) -> list:
         """
         Um resultado de detecção. Devolve eventos [(nome, payload)].
         Bloqueante (SFace): roda na thread da câmera contínua.
@@ -273,12 +237,9 @@ class FaceIdentity:
         now = self.clock() if now is None else now
 
         with self._lock:
-
             events = self.drain_events()
 
-            events.extend(
-                self._check_enrollment(now)
-            )
+            events.extend(self._check_enrollment(now))
 
             if frame is None or not detection or not self.enabled:
                 return events
@@ -291,7 +252,6 @@ class FaceIdentity:
             enrolling = self.enrollment is not None
 
             if not enrolling and self._last_recognition is not None:
-
                 interval = 1.0 / max(float(self.cfg["recognize_fps"]), 0.01)
 
                 if now - self._last_recognition < interval - 0.05:
@@ -307,19 +267,14 @@ class FaceIdentity:
             result = self.embedder.embed(frame, face["landmarks"])
 
         except Exception as error:
-
             if not self._warned:
-
                 self._warned = True
 
-                logger.warning(
-                    f"Reconhecimento facial: SFace falhou ({error})"
-                )
+                logger.warning(f"Reconhecimento facial: SFace falhou ({error})")
 
             return events
 
         with self._lock:
-
             if result is None:
                 return events
 
@@ -328,15 +283,12 @@ class FaceIdentity:
             elapsed = (time.perf_counter() - started) * 1000.0
             self.recognitions += 1
             self.avg_ms = (
-                elapsed if self.avg_ms == 0.0
-                else self.avg_ms * 0.9 + elapsed * 0.1
+                elapsed if self.avg_ms == 0.0 else self.avg_ms * 0.9 + elapsed * 0.1
             )
 
-            good = (
-                sharpness >= float(self.cfg["min_sharpness"])
-                and float(face.get("confidence") or 0.0)
-                >= float(self.cfg["min_detection_score"])
-            )
+            good = sharpness >= float(self.cfg["min_sharpness"]) and float(
+                face.get("confidence") or 0.0
+            ) >= float(self.cfg["min_detection_score"])
 
             self.last_face = {
                 "at": now,
@@ -346,10 +298,7 @@ class FaceIdentity:
             }
 
             if self.enrollment is not None:
-
-                events.extend(
-                    self._feed_enrollment(vector, sharpness, good, now)
-                )
+                events.extend(self._feed_enrollment(vector, sharpness, good, now))
 
                 return events
 
@@ -377,23 +326,14 @@ class FaceIdentity:
                 return events
 
             if level:
-
-                events.extend(
-                    self._confirm(person_id, score, level, vector, good, now)
-                )
+                events.extend(self._confirm(person_id, score, level, vector, good, now))
 
             else:
-
-                events.extend(
-                    self._unknown_seen(vector, good, now)
-                )
+                events.extend(self._unknown_seen(vector, good, now))
 
             return events
 
-    def _pick_face(
-        self,
-        detection: dict
-    ) -> dict | None:
+    def _pick_face(self, detection: dict) -> dict | None:
 
         faces = [
             face
@@ -412,12 +352,7 @@ class FaceIdentity:
         return face
 
     def _event(
-        self,
-        person: dict,
-        score: float,
-        level: str,
-        source: str,
-        now: float
+        self, person: dict, score: float, level: str, source: str, now: float
     ) -> tuple:
 
         return (
@@ -430,16 +365,10 @@ class FaceIdentity:
                 "confidence": level,
                 "similarity": round(float(score), 3),
                 "source": source,
-            }
+            },
         )
 
-    def _set_current(
-        self,
-        person: dict,
-        score: float,
-        level: str,
-        now: float
-    ) -> None:
+    def _set_current(self, person: dict, score: float, level: str, now: float) -> None:
 
         self.current = {
             "person_id": int(person["id"]),
@@ -452,13 +381,7 @@ class FaceIdentity:
         }
 
     def _confirm(
-        self,
-        person_id: int,
-        score: float,
-        level: str,
-        vector,
-        good: bool,
-        now: float
+        self, person_id: int, score: float, level: str, vector, good: bool, now: float
     ) -> list:
 
         person = self._load_gallery()["persons"].get(person_id)
@@ -474,7 +397,6 @@ class FaceIdentity:
         same = current is not None and current["person_id"] == person_id
 
         if same:
-
             current["last_at"] = now
 
             if score > current["similarity"]:
@@ -482,20 +404,19 @@ class FaceIdentity:
 
         last_write = self._last_seen_write.get(person_id)
 
-        if not same or last_write is None or (
-            now - last_write >= float(self.cfg["seen_write_seconds"])
+        if (
+            not same
+            or last_write is None
+            or (now - last_write >= float(self.cfg["seen_write_seconds"]))
         ):
-
             last_seen = person.get("last_seen")
 
             new_sighting = not same and (
                 last_seen is None
-                or now - float(last_seen)
-                >= float(self.cfg["sighting_gap_seconds"])
+                or now - float(last_seen) >= float(self.cfg["sighting_gap_seconds"])
             )
 
             try:
-
                 self.repo.seen(person_id, now, new_sighting=new_sighting)
 
                 person["last_seen"] = now
@@ -504,23 +425,17 @@ class FaceIdentity:
                     person["sightings"] = int(person.get("sightings") or 0) + 1
 
             except Exception as error:
-
                 logger.debug(f"Pessoas: last_seen não gravado: {error}")
 
             self._last_seen_write[person_id] = now
 
-        if (
-            person.get("provisional")
-            and level == CONFIDENCE_SURE
-            and good
-        ):
+        if person.get("provisional") and level == CONFIDENCE_SURE and good:
             self._grow_provisional(person_id, vector, now)
 
         # Muda a pessoa ou sobe de "acho" para "certo": evento. Cair de
         # "certo" para "acho" com a mesma pessoa não muda nada.
         if same and not (
-            current["confidence"] == CONFIDENCE_MAYBE
-            and level == CONFIDENCE_SURE
+            current["confidence"] == CONFIDENCE_MAYBE and level == CONFIDENCE_SURE
         ):
             return []
 
@@ -532,17 +447,9 @@ class FaceIdentity:
             f"(id {person_id}, {level}, cos {score:.2f})"
         )
 
-        return [
-            self._event(person, score, level, SOURCE_RECOGNITION, now)
-        ]
+        return [self._event(person, score, level, SOURCE_RECOGNITION, now)]
 
-    def _grow_provisional(
-        self,
-        person_id: int,
-        vector,
-        now: float
-    ) -> None:
-
+    def _grow_provisional(self, person_id: int, vector, now: float) -> None:
         """A provisória junta mais algumas amostras boas e diferentes."""
 
         gallery = self._load_gallery()
@@ -552,36 +459,22 @@ class FaceIdentity:
         if count >= int(self.cfg["provisional_max_samples"]):
             return
 
-        if count and float(
-            (gallery["matrix"][mask] @ vector).max()
-        ) >= float(self.cfg["enroll_dedup_similarity"]):
+        if count and float((gallery["matrix"][mask] @ vector).max()) >= float(
+            self.cfg["enroll_dedup_similarity"]
+        ):
             return
 
         try:
-
-            self.repo.add_embeddings(
-                person_id,
-                [vector],
-                source="auto",
-                now=now
-            )
+            self.repo.add_embeddings(person_id, [vector], source="auto", now=now)
 
         except Exception as error:
-
             logger.debug(f"Pessoas: amostra não gravada: {error}")
 
-    def _unknown_seen(
-        self,
-        vector,
-        good: bool,
-        now: float
-    ) -> list:
+    def _unknown_seen(self, vector, good: bool, now: float) -> list:
 
         if self.current is not None:
-
             logger.info(
-                f"Reconhecimento: rosto desconhecido no lugar de "
-                f"{self.current['name']}"
+                f"Reconhecimento: rosto desconhecido no lugar de {self.current['name']}"
             )
 
             self.current = None
@@ -605,11 +498,9 @@ class FaceIdentity:
         sims = samples @ samples.T
         pairs = sims[np.triu_indices(len(samples), k=1)]
 
-        if (
-            float(pairs.min()) < float(self.cfg["maybe_threshold"])
-            or float(pairs.mean()) < float(self.cfg["threshold"])
-        ):
-
+        if float(pairs.min()) < float(self.cfg["maybe_threshold"]) or float(
+            pairs.mean()
+        ) < float(self.cfg["threshold"]):
             # Não é um rosto só (ou amostras ruins): descarta a mais velha.
             self._unknown.pop(0)
 
@@ -617,31 +508,19 @@ class FaceIdentity:
 
         return self._create_visitor(samples, now)
 
-    def _create_visitor(
-        self,
-        samples,
-        now: float
-    ) -> list:
+    def _create_visitor(self, samples, now: float) -> list:
 
         self._unknown = []
 
         try:
-
             name = self.repo.next_visitor_name()
             person_id = self.repo.create(name, provisional=True, now=now)
-            self.repo.add_embeddings(
-                person_id,
-                list(samples),
-                source="auto",
-                now=now
-            )
+            self.repo.add_embeddings(person_id, list(samples), source="auto", now=now)
 
             for old_id in self.repo.provisional_overflow(
                 int(self.cfg["max_provisional"])
             ):
-
                 if old_id != person_id:
-
                     logger.info(
                         f"Pessoas: provisória {old_id} apagada (limite de "
                         f"{self.cfg['max_provisional']})"
@@ -650,7 +529,6 @@ class FaceIdentity:
                     self.repo.delete(old_id)
 
         except Exception as error:
-
             logger.warning(f"Pessoas: visitante não criado: {error}")
 
             return []
@@ -678,9 +556,8 @@ class FaceIdentity:
         person_id: int | None = None,
         now: float | None = None,
         known: bool = False,
-        exclude: int | None = None
+        exclude: int | None = None,
     ) -> dict:
-
         """
         person_id: dica de quem é (o rosto decide no fim). known: a pessoa
         já era reconhecida. exclude: pessoa que o reconhecimento confundiu
@@ -690,7 +567,6 @@ class FaceIdentity:
         now = self.clock() if now is None else now
 
         with self._lock:
-
             self.enrollment = {
                 "name": name,
                 "person_id": person_id,
@@ -714,11 +590,7 @@ class FaceIdentity:
             return dict(self.enrollment, samples=len(self.enrollment["samples"]))
 
     def _feed_enrollment(
-        self,
-        vector,
-        sharpness: float,
-        good: bool,
-        now: float
+        self, vector, sharpness: float, good: bool, now: float
     ) -> list:
 
         enrollment = self.enrollment
@@ -729,11 +601,7 @@ class FaceIdentity:
         samples = enrollment["samples"]
 
         if samples:
-
-            if (
-                enrollment["last_at"] is not None
-                and now - enrollment["last_at"] < 0.25
-            ):
+            if enrollment["last_at"] is not None and now - enrollment["last_at"] < 0.25:
                 return []
 
             sims = np.vstack(samples) @ vector
@@ -755,19 +623,14 @@ class FaceIdentity:
 
         return []
 
-    def _check_enrollment(
-        self,
-        now: float
-    ) -> list:
+    def _check_enrollment(self, now: float) -> list:
 
         enrollment = self.enrollment
 
         if enrollment is None:
             return []
 
-        if now - enrollment["started"] < float(
-            self.cfg["enroll_timeout_seconds"]
-        ):
+        if now - enrollment["started"] < float(self.cfg["enroll_timeout_seconds"]):
             return []
 
         if len(enrollment["samples"]) >= int(self.cfg["enroll_min_samples"]):
@@ -790,12 +653,7 @@ class FaceIdentity:
 
         return [self._finished_event(enrollment)]
 
-    def _face_match(
-        self,
-        samples,
-        exclude: int | None = None
-    ) -> dict[int, float]:
-
+    def _face_match(self, samples, exclude: int | None = None) -> dict[int, float]:
         """Similaridade média das amostras com cada pessoa (pelo rosto)."""
 
         scores: dict[int, list] = {}
@@ -806,15 +664,10 @@ class FaceIdentity:
                     scores.setdefault(person_id, []).append(score)
 
         return {
-            person_id: float(np.mean(values))
-            for person_id, values in scores.items()
+            person_id: float(np.mean(values)) for person_id, values in scores.items()
         }
 
-    def _commit_enrollment(
-        self,
-        now: float
-    ) -> list:
-
+    def _commit_enrollment(self, now: float) -> list:
         """
         Decide pelo ROSTO, nunca pelo nome: as amostras vão para a pessoa
         cujo rosto bate (>= threshold); a dica person_id (provisória
@@ -834,7 +687,6 @@ class FaceIdentity:
         target = None
 
         try:
-
             scores = self._face_match(samples, exclude=exclude)
             best = max(scores, key=scores.get) if scores else None
 
@@ -849,24 +701,18 @@ class FaceIdentity:
                 target = hint
 
             if target is None:
-
                 target = self.repo.create(name, now=now)
 
-                logger.info(
-                    f"Cadastro de rosto: rosto novo, pessoa {target} ({name})"
-                )
+                logger.info(f"Cadastro de rosto: rosto novo, pessoa {target} ({name})")
 
             else:
-
                 person = self.repo.get(target)
 
                 if person["name"] != name:
-
                     if person.get("provisional"):
                         self._name_locked(target, name, now)
 
                     else:
-
                         logger.info(
                             f"Cadastro de rosto: o rosto é de {person['name']} "
                             f"(id {target}), não de {name}; nome mantido"
@@ -878,11 +724,10 @@ class FaceIdentity:
                 quality=enrollment["quality"],
                 source=SOURCE_ENROLLMENT,
                 now=now,
-                max_per_person=int(self.cfg["max_samples_per_person"])
+                max_per_person=int(self.cfg["max_samples_per_person"]),
             )
 
         except Exception as error:
-
             logger.warning(f"Cadastro de rosto de {name} falhou: {error}")
 
             self.last_enrollment = {
@@ -919,12 +764,7 @@ class FaceIdentity:
             self._finished_event(enrollment, person),
         ]
 
-    def _finished_event(
-        self,
-        enrollment: dict,
-        person: dict | None = None
-    ) -> tuple:
-
+    def _finished_event(self, enrollment: dict, person: dict | None = None) -> tuple:
         """Resultado do cadastro (o Cosmo fala; cognition/people/announcer)."""
 
         result = self.last_enrollment or {}
@@ -938,7 +778,7 @@ class FaceIdentity:
                 "person_id": int(person["id"]) if person else None,
                 "samples": len(enrollment["samples"]),
                 "known": bool(enrollment.get("known")),
-            }
+            },
         )
 
     # ---------------------------------------------------------
@@ -950,9 +790,8 @@ class FaceIdentity:
         person_id: int,
         name: str,
         now: float | None = None,
-        allow_named: bool = False
+        allow_named: bool = False,
     ) -> int:
-
         """
         Dá nome à pessoa, que mantém o próprio id (o nome nunca junta
         pessoas). Por voz só a provisória é renomeada; allow_named=True
@@ -962,16 +801,13 @@ class FaceIdentity:
         now = self.clock() if now is None else now
 
         with self._lock:
-
             person = self.repo.get(person_id)
 
             if person is None:
                 raise ValueError(f"pessoa {person_id} não existe")
 
             if not person.get("provisional") and not allow_named:
-
                 if person["name"] != name:
-
                     logger.info(
                         f"Pessoas: {person['name']} (id {person_id}) não é "
                         f"renomeada por voz para {name}"
@@ -981,12 +817,7 @@ class FaceIdentity:
 
             return self._name_locked(person_id, name, now)
 
-    def _name_locked(
-        self,
-        person_id: int,
-        name: str,
-        now: float
-    ) -> int:
+    def _name_locked(self, person_id: int, name: str, now: float) -> int:
 
         self.repo.rename(person_id, name, now=now)
 
@@ -995,7 +826,6 @@ class FaceIdentity:
         current = self.current
 
         if current is not None and current["person_id"] == int(person_id):
-
             changed = current["name"] != person["name"] or current["provisional"]
 
             current.update(
@@ -1004,32 +834,25 @@ class FaceIdentity:
             )
 
             if changed:
-
                 self._outbox.append(
                     self._event(
                         person,
                         current["similarity"],
                         current["confidence"],
                         SOURCE_NAMED,
-                        now
+                        now,
                     )
                 )
 
         return int(person_id)
 
-    def merge(
-        self,
-        source_id: int,
-        target_id: int
-    ) -> int:
-
+    def merge(self, source_id: int, target_id: int) -> int:
         """
         Junta source em target (só por ação explícita na WebUI):
         embeddings e memórias passam para target; source some.
         """
 
         with self._lock:
-
             if int(source_id) == int(target_id):
                 raise ValueError("escolha duas pessoas diferentes")
 
@@ -1041,7 +864,6 @@ class FaceIdentity:
             target = self.repo.get(target_id)
 
             if self.current and self.current["person_id"] == int(source_id):
-
                 self.current.update(
                     person_id=int(target_id),
                     name=target["name"],
@@ -1058,15 +880,10 @@ class FaceIdentity:
 
             return int(target_id)
 
-    def forget(
-        self,
-        person_id: int
-    ) -> None:
-
+    def forget(self, person_id: int) -> None:
         """Apaga a pessoa e os embeddings (WebUI)."""
 
         with self._lock:
-
             self.repo.delete(person_id)
 
             if self.current and self.current["person_id"] == int(person_id):
@@ -1078,12 +895,7 @@ class FaceIdentity:
 
             self._last_seen_write.pop(int(person_id), None)
 
-    def rename(
-        self,
-        person_id: int,
-        name: str
-    ) -> int:
-
+    def rename(self, person_id: int, name: str) -> int:
         """Renomear pela WebUI (qualquer pessoa; nunca junta)."""
 
         return self.name_person(person_id, name, allow_named=True)
@@ -1091,25 +903,17 @@ class FaceIdentity:
     def drain_events(self) -> list:
 
         with self._lock:
-
             events, self._outbox = self._outbox, []
 
             return events
 
-    def reset(
-        self,
-        reason: str = ""
-    ) -> None:
-
+    def reset(self, reason: str = "") -> None:
         """Presença acabou (saiu/escureceu): ninguém na frente."""
 
         with self._lock:
-
             if self.current is not None:
-
                 logger.debug(
-                    f"Reconhecimento: {self.current['name']} fora de vista "
-                    f"({reason})"
+                    f"Reconhecimento: {self.current['name']} fora de vista ({reason})"
                 )
 
             self.current = None
@@ -1129,11 +933,8 @@ class FaceIdentity:
         return dict(current) if current else None
 
     def confirmed_person(
-        self,
-        now: float | None = None,
-        within: float = 30.0
+        self, now: float | None = None, within: float = 30.0
     ) -> dict | None:
-
         """
         Pessoa CONFIRMADA (F4 R2): reconhecida com certeza ("certo") e com
         o rosto visto nos últimos `within` s. É a única que lê e grava
@@ -1153,10 +954,7 @@ class FaceIdentity:
 
         return dict(current)
 
-    def confirmed_person_id(
-        self,
-        now: float | None = None
-    ) -> int | None:
+    def confirmed_person_id(self, now: float | None = None) -> int | None:
 
         person = self.confirmed_person(now)
 
@@ -1168,11 +966,7 @@ class FaceIdentity:
 
         return current["person_id"] if current else None
 
-    def face_visible(
-        self,
-        now: float | None = None,
-        within: float = 5.0
-    ) -> bool:
+    def face_visible(self, now: float | None = None, within: float = 5.0) -> bool:
 
         now = self.clock() if now is None else now
         face = self.last_face
@@ -1182,11 +976,9 @@ class FaceIdentity:
     def snapshot(self) -> dict:
 
         with self._lock:
-
             enrollment = None
 
             if self.enrollment:
-
                 enrollment = {
                     "name": self.enrollment["name"],
                     "person_id": self.enrollment["person_id"],

@@ -60,35 +60,26 @@ PROVIDER_TYPES = {
 
 
 def _tokens(value) -> str:
-
     """Contagem de tokens para o log ("?" quando o provider não diz)."""
 
     return "?" if value is None else str(value)
 
 
-def build_provider(
-    cfg: dict,
-    defaults: dict | None = None
-):
+def build_provider(cfg: dict, defaults: dict | None = None):
 
     provider_type = str(cfg.get("type", "openai_compatible")).lower()
     provider_class = PROVIDER_TYPES.get(provider_type)
 
     if provider_class is None:
-        raise ValueError(
-            f"Tipo de provider de LLM desconhecido: {provider_type}"
-        )
+        raise ValueError(f"Tipo de provider de LLM desconhecido: {provider_type}")
 
     if not cfg.get("name"):
-        raise ValueError(
-            f"Provider de LLM sem nome: {cfg!r}"
-        )
+        raise ValueError(f"Provider de LLM sem nome: {cfg!r}")
 
     return provider_class(cfg, defaults)
 
 
 class LLMRouter:
-
     # Sinaliza ao ResponseGenerator que generate() aceita purpose.
     supports_purpose = True
 
@@ -101,7 +92,7 @@ class LLMRouter:
         budget: LLMBudget | None = None,
         breakers: CircuitBreakerRegistry | None = None,
         offline: OfflineResponder | None = None,
-        clock=time.monotonic
+        clock=time.monotonic,
     ):
 
         if cfg is None:
@@ -124,25 +115,19 @@ class LLMRouter:
         self.providers = []
 
         for item in cfg.get("providers") or []:
-
             try:
                 self.providers.append(build_provider(item, defaults))
 
             except Exception as error:
-
-                logger.error(
-                    f"LLM: provider ignorado por config inválida: {error}"
-                )
+                logger.error(f"LLM: provider ignorado por config inválida: {error}")
 
         self.breakers = breakers or CircuitBreakerRegistry(
-            cfg.get("breaker") or {},
-            clock=clock
+            cfg.get("breaker") or {}, clock=clock
         )
 
         self.budget = budget or LLMBudget(cfg.get("budget") or {})
 
         for provider in self.providers:
-
             self.budget.register_provider(
                 provider.name,
                 reset_timezone=provider.cfg.get("reset_timezone", "UTC"),
@@ -154,7 +139,7 @@ class LLMRouter:
                         if key in entry
                     }
                     for entry in provider.model_entries
-                }
+                },
             )
 
         self.offline = offline or OfflineResponder()
@@ -184,9 +169,8 @@ class LLMRouter:
         max_tokens: int | None = None,
         timeout: float | None = None,
         sink=None,
-        allow_local: bool = True
+        allow_local: bool = True,
     ) -> LLMResult:
-
         """
         Com sink (ex.: SpeechStream), pede streaming: o texto vai para
         sink.feed() aos pedaços. Falha antes de o sink entregar a 1ª
@@ -210,14 +194,16 @@ class LLMRouter:
         attempts: list[dict] = []
 
         remote = [
-            provider for provider in self.providers
+            provider
+            for provider in self.providers
             if provider.enabled and not provider.local
         ]
 
         # allow_local=False: só remotos (+ templates no fim), para
         # tarefas que não valem o modelo local (ex.: curiosidade, F3.8).
         local = [
-            provider for provider in self.providers
+            provider
+            for provider in self.providers
             if provider.enabled and provider.local and allow_local
         ]
 
@@ -225,21 +211,17 @@ class LLMRouter:
 
         if any(self._local_usable(provider, purpose) for provider in local):
             reserve = min(
-                self.local_reserve,
-                max(0.0, deadline - started - self.min_attempt)
+                self.local_reserve, max(0.0, deadline - started - self.min_attempt)
             )
 
         result = None
 
         # Só com sink: a assinatura antiga de _run_tier segue valendo.
         stream_args = (
-            {"sink": sink, "hard_deadline": deadline}
-            if sink is not None
-            else {}
+            {"sink": sink, "hard_deadline": deadline} if sink is not None else {}
         )
 
         if remote:
-
             result = await self._run_tier(
                 remote,
                 LAYER_REMOTE,
@@ -249,15 +231,13 @@ class LLMRouter:
                 deadline - reserve,
                 attempts,
                 started,
-                **stream_args
+                **stream_args,
             )
 
         if result is None and local:
-
             if remote:
                 logger.info(
-                    "LLM: providers remotos indisponíveis; "
-                    "tentando o modelo local"
+                    "LLM: providers remotos indisponíveis; tentando o modelo local"
                 )
 
             result = await self._run_tier(
@@ -269,11 +249,10 @@ class LLMRouter:
                 deadline,
                 attempts,
                 started,
-                **stream_args
+                **stream_args,
             )
 
         if result is None:
-
             result = self._template(messages, purpose, attempts, started)
 
             if sink is not None:
@@ -296,32 +275,25 @@ class LLMRouter:
     async def warmup(self) -> None:
 
         for provider in self.providers:
-
             if not provider.enabled or not provider.has_credentials():
                 continue
 
             try:
-
                 await asyncio.wait_for(
-                    provider.warmup(),
-                    timeout=max(provider.timeout, 30.0)
+                    provider.warmup(), timeout=max(provider.timeout, 30.0)
                 )
 
             except asyncio.CancelledError:
                 raise
 
             except Exception as error:
-
                 logger.info(
                     f"LLM {provider.name}: warmup falhou: {mask_secrets(error)}"
                 )
 
             await self.refresh_quota(provider)
 
-    async def refresh_quota(
-        self,
-        provider
-    ) -> None:
+    async def refresh_quota(self, provider) -> None:
 
         fetch = getattr(provider, "fetch_quota", None)
 
@@ -329,14 +301,12 @@ class LLMRouter:
             return
 
         try:
-
             quota = await fetch()
 
         except asyncio.CancelledError:
             raise
 
         except Exception as error:
-
             logger.info(
                 f"LLM {provider.name}: leitura da cota falhou: {mask_secrets(error)}"
             )
@@ -344,16 +314,12 @@ class LLMRouter:
             return
 
         if quota:
-
             logger.info(
                 f"LLM {provider.name}: cota do provider hoje: "
                 f"usadas {quota.get('used')} de {quota.get('limit')}"
             )
 
-            self.budget.sync_external(
-                provider.name,
-                quota.get("used")
-            )
+            self.budget.sync_external(provider.name, quota.get("used"))
 
     async def aclose(self) -> None:
 
@@ -367,7 +333,6 @@ class LLMRouter:
         providers = []
 
         for provider in self.providers:
-
             item = {
                 "name": provider.name,
                 **provider.status(),
@@ -396,7 +361,6 @@ class LLMRouter:
         summary = {}
 
         for provider in self.providers:
-
             if not provider.enabled:
                 state = "disabled"
 
@@ -429,11 +393,7 @@ class LLMRouter:
     # Internos
     # ---------------------------------------------------------
 
-    def _provider_usable(
-        self,
-        provider,
-        purpose: str
-    ) -> bool:
+    def _provider_usable(self, provider, purpose: str) -> bool:
 
         return (
             provider.enabled
@@ -442,12 +402,7 @@ class LLMRouter:
             and self.budget.check(provider.name, None, purpose) is None
         )
 
-    def _local_usable(
-        self,
-        provider,
-        purpose: str
-    ) -> bool:
-
+    def _local_usable(self, provider, purpose: str) -> bool:
         """Há ao menos um modelo local sem breaker e com orçamento?"""
 
         if not self._provider_usable(provider, purpose):
@@ -459,32 +414,22 @@ class LLMRouter:
             for model in provider.model_names
         )
 
-    async def _models_for(
-        self,
-        provider,
-        tier_deadline: float
-    ) -> list[str]:
+    async def _models_for(self, provider, tier_deadline: float) -> list[str]:
 
         wait = min(
             self.discovery_wait,
-            max(0.0, tier_deadline - self.clock() - self.min_attempt)
+            max(0.0, tier_deadline - self.clock() - self.min_attempt),
         )
 
         if wait <= 0:
             return provider.model_names
 
         try:
-
-            return await asyncio.wait_for(
-                provider.candidate_models(),
-                timeout=wait
-            )
+            return await asyncio.wait_for(provider.candidate_models(), timeout=wait)
 
         except TimeoutError:
-
             logger.info(
-                f"LLM {provider.name}: lista de modelos demorou; "
-                f"usando a configurada"
+                f"LLM {provider.name}: lista de modelos demorou; usando a configurada"
             )
 
             return provider.model_names
@@ -500,25 +445,23 @@ class LLMRouter:
         attempts: list,
         started: float,
         sink=None,
-        hard_deadline: float | None = None
+        hard_deadline: float | None = None,
     ) -> LLMResult | None:
 
         # Limite de tentativas por camada (a local não fica sem vez).
         limit = len(attempts) + self.max_attempts
 
         for provider in providers:
-
             if len(attempts) >= limit:
                 break
 
             if not provider.has_credentials():
-
                 self.breakers.log_once(
                     f"nokey:{provider.name}",
                     "info",
                     f"LLM {provider.name}: variável(is) "
                     f"{', '.join(provider.missing_env())} ausente(s) no "
-                    f"ambiente; provider pulado"
+                    f"ambiente; provider pulado",
                 )
 
                 continue
@@ -532,11 +475,10 @@ class LLMRouter:
             reason = self.budget.check(provider.name, None, purpose)
 
             if reason:
-
                 self.breakers.log_once(
                     f"budget:{provider.name}:{self.budget.day_key(provider.name)}",
                     "info",
-                    f"LLM {provider.name}: {reason}; pulado até o reset"
+                    f"LLM {provider.name}: {reason}; pulado até o reset",
                 )
 
                 continue
@@ -545,7 +487,6 @@ class LLMRouter:
             tried = 0
 
             for model in models:
-
                 if tried >= provider.max_models_per_request:
                     break
 
@@ -555,7 +496,6 @@ class LLMRouter:
                 reason = self.breakers.check(provider.name, model)
 
                 if reason:
-
                     # Provider inteiro em espera: não adianta seguir.
                     if self.breakers.check(provider.name):
                         break
@@ -568,7 +508,6 @@ class LLMRouter:
                 remaining = tier_deadline - self.clock()
 
                 if remaining < self.min_attempt:
-
                     logger.info(
                         f"LLM: sem tempo para mais tentativas na camada "
                         f"{layer} ({remaining:.1f}s restantes)"
@@ -591,7 +530,7 @@ class LLMRouter:
                     attempts,
                     started,
                     sink=sink,
-                    hard_deadline=hard_deadline
+                    hard_deadline=hard_deadline,
                 )
 
                 if result is not None:
@@ -626,27 +565,24 @@ class LLMRouter:
         attempts: list,
         started: float,
         sink=None,
-        hard_deadline: float | None = None
+        hard_deadline: float | None = None,
     ) -> LLMResult | None:
 
         attempt_started = self.clock()
         streamed: list[str] = []
 
         try:
-
             if sink is None:
-
                 response = await provider.complete(
                     model,
                     messages,
                     max_tokens,
                     attempt_timeout,
                     daily_reset_in=self.budget.seconds_until_reset(provider.name),
-                    purpose=purpose
+                    purpose=purpose,
                 )
 
             else:
-
                 response = await self._stream(
                     provider,
                     model,
@@ -656,16 +592,14 @@ class LLMRouter:
                     attempt_timeout,
                     hard_deadline,
                     sink,
-                    streamed
+                    streamed,
                 )
 
         except asyncio.CancelledError:
             raise
 
         except Exception as error:
-
             if sink is not None and sink.committed:
-
                 # A fala já começou: fica o que foi dito.
                 return self._partial(
                     provider,
@@ -676,19 +610,14 @@ class LLMRouter:
                     streamed,
                     attempts,
                     attempt_started,
-                    started
+                    started,
                 )
 
             if sink is not None:
                 sink.reset()
 
             return self._failed(
-                provider,
-                model,
-                purpose,
-                error,
-                attempts,
-                attempt_started
+                provider, model, purpose, error, attempts, attempt_started
             )
 
         return self._succeeded(
@@ -699,7 +628,7 @@ class LLMRouter:
             response,
             attempts,
             attempt_started,
-            started
+            started,
         )
 
     async def _stream(
@@ -712,9 +641,8 @@ class LLMRouter:
         attempt_timeout: float,
         hard_deadline: float | None,
         sink,
-        streamed: list
+        streamed: list,
     ) -> ProviderResponse:
-
         """
         Consome o stream do provider e repassa o texto visível ao sink.
         Até a 1ª frase ir para a fala vale o timeout da tentativa;
@@ -729,7 +657,6 @@ class LLMRouter:
         extended = False
 
         try:
-
             async with (
                 asyncio.timeout(attempt_timeout) as guard,
                 # Fecha a conexão já no cancelamento/timeout.
@@ -741,13 +668,11 @@ class LLMRouter:
                         attempt_timeout,
                         meta,
                         daily_reset_in=self.budget.seconds_until_reset(provider.name),
-                        purpose=purpose
+                        purpose=purpose,
                     )
-                ) as chunks
+                ) as chunks,
             ):
-
                 async for delta in chunks:
-
                     visible = think.feed(delta)
 
                     if visible:
@@ -755,7 +680,6 @@ class LLMRouter:
                         await sink.feed(visible)
 
                     if sink.committed and not extended:
-
                         extended = True
 
                         logger.info(
@@ -765,8 +689,7 @@ class LLMRouter:
 
                         if hard_deadline is not None:
                             guard.reschedule(
-                                loop.time()
-                                + max(0.5, hard_deadline - self.clock())
+                                loop.time() + max(0.5, hard_deadline - self.clock())
                             )
 
                 tail = think.flush()
@@ -776,23 +699,20 @@ class LLMRouter:
                     await sink.feed(tail)
 
         except TimeoutError as error:
-
             raise ProviderError(
                 ERR_TIMEOUT,
                 f"timeout do stream após {attempt_timeout:.1f}s"
                 + (" (depois da 1ª frase)" if extended else ""),
-                reached_server=True
+                reached_server=True,
             ) from error
 
         if think.dropped:
-
             logger.info(
                 f"LLM {provider.name}/{model}: {think.dropped} caractere(s) "
                 f"de <think> descartados do stream"
             )
 
         if meta.get("reasoning_chunks"):
-
             logger.info(
                 f"LLM {provider.name}/{model}: {meta['reasoning_chunks']} "
                 f"pedaço(s) de raciocínio descartados do stream"
@@ -801,13 +721,12 @@ class LLMRouter:
         text = "".join(streamed).strip()
 
         if not text:
-
             raise ProviderError(
                 ERR_BAD_RESPONSE,
                 f"stream sem texto (finish_reason="
                 f"{meta.get('finish_reason')}, "
                 f"raciocínio={bool(meta.get('reasoning_chunks'))})",
-                status=200
+                status=200,
             )
 
         return ProviderResponse(
@@ -828,14 +747,11 @@ class LLMRouter:
         streamed: list,
         attempts: list,
         attempt_started: float,
-        started: float
+        started: float,
     ) -> LLMResult:
 
         if not isinstance(error, ProviderError):
-            error = ProviderError(
-                ERR_BAD_RESPONSE,
-                f"{type(error).__name__}: {error}"
-            )
+            error = ProviderError(ERR_BAD_RESPONSE, f"{type(error).__name__}: {error}")
 
         elapsed_ms = int((self.clock() - attempt_started) * 1000)
         total_ms = int((self.clock() - started) * 1000)
@@ -846,7 +762,7 @@ class LLMRouter:
             provider.name,
             model,
             error,
-            failure_scope=provider.cfg.get("failure_scope", "provider")
+            failure_scope=provider.cfg.get("failure_scope", "provider"),
         )
 
         attempts.append(
@@ -883,11 +799,10 @@ class LLMRouter:
         purpose: str,
         error: Exception,
         attempts: list,
-        attempt_started: float
+        attempt_started: float,
     ) -> None:
 
         if isinstance(error, ProviderError):
-
             elapsed_ms = int((self.clock() - attempt_started) * 1000)
 
             # Toda requisição que chegou ao servidor conta na cota
@@ -899,7 +814,7 @@ class LLMRouter:
                 provider.name,
                 model,
                 error,
-                failure_scope=provider.cfg.get("failure_scope", "provider")
+                failure_scope=provider.cfg.get("failure_scope", "provider"),
             )
 
             if error.kind == ERR_MODEL_GONE:
@@ -925,10 +840,7 @@ class LLMRouter:
 
         elapsed_ms = int((self.clock() - attempt_started) * 1000)
 
-        wrapped = ProviderError(
-            ERR_BAD_RESPONSE,
-            f"{type(error).__name__}: {error}"
-        )
+        wrapped = ProviderError(ERR_BAD_RESPONSE, f"{type(error).__name__}: {error}")
 
         self.breakers.record_failure(provider.name, model, wrapped)
 
@@ -958,22 +870,15 @@ class LLMRouter:
         response: ProviderResponse,
         attempts: list,
         attempt_started: float,
-        started: float
+        started: float,
     ) -> LLMResult:
 
         elapsed_ms = int((self.clock() - attempt_started) * 1000)
 
-        self.budget.record(
-            provider.name,
-            model,
-            purpose,
-            tokens=response.total_tokens
-        )
+        self.budget.record(provider.name, model, purpose, tokens=response.total_tokens)
 
         self.breakers.record_success(
-            provider.name,
-            model,
-            remote=(layer == LAYER_REMOTE)
+            provider.name, model, remote=(layer == LAYER_REMOTE)
         )
 
         attempts.append(
@@ -1008,17 +913,10 @@ class LLMRouter:
         )
 
     def _template(
-        self,
-        messages,
-        purpose: str,
-        attempts: list,
-        started: float
+        self, messages, purpose: str, attempts: list, started: float
     ) -> LLMResult:
 
-        intent, text = self.offline.respond(
-            last_user_text(messages),
-            purpose
-        )
+        intent, text = self.offline.respond(last_user_text(messages), purpose)
 
         total_ms = int((self.clock() - started) * 1000)
 
@@ -1051,7 +949,6 @@ def get_llm_router() -> LLMRouter:
 
 
 def get_llm_router_if_ready() -> LLMRouter | None:
-
     """Para diagnóstico: não cria o roteador só para mostrar status."""
 
     return _router

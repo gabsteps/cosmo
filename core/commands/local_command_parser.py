@@ -1,17 +1,14 @@
 import re
 import unicodedata
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.logger.logger_manager import logger
 
 from cosmo.data.database.repositories.local_command_repository import (
-    local_command_repository
+    local_command_repository,
 )
 
 
 class LocalCommandParser:
-
     def __init__(self):
 
         self.fallback_commands = {
@@ -120,37 +117,25 @@ class LocalCommandParser:
     # Únicas palavras aceitas DEPOIS do verbo quando a frase usa "pode".
     POLITE_TAIL = ("por gentileza", "por favor", "agora", "ja", "mesmo")
 
-    def parse(
-        self,
-        text: str
-    ) -> str | None:
-
+    def parse(self, text: str) -> str | None:
         """
         Casa a frase INTEIRA (normalizada), sem substring: "você sabe
         desligar a luz?" não desliga o Cosmo. Só cortesias no começo ou
         no fim são toleradas.
         """
 
-        candidates = self._candidates(
-            self._normalize(text)
-        )
+        candidates = self._candidates(self._normalize(text))
 
         if not candidates:
             return None
 
-        command = self._parse_from_database(
-            candidates
-        ) or self._parse_from_fallback(
-            candidates
-        ) or self._parse_info(
-            text
+        command = (
+            self._parse_from_database(candidates)
+            or self._parse_from_fallback(candidates)
+            or self._parse_info(text)
         )
 
-        if (
-            command in self.CRITICAL_INTENTS
-            and not self._is_deliberate(text)
-        ):
-
+        if command in self.CRITICAL_INTENTS and not self._is_deliberate(text):
             logger.info(
                 f"Comando {command} ignorado: frase com cara de "
                 f"pergunta ou dirigida a outra pessoa"
@@ -160,11 +145,7 @@ class LocalCommandParser:
 
         return command
 
-    def _is_deliberate(
-        self,
-        text: str
-    ) -> bool:
-
+    def _is_deliberate(self, text: str) -> bool:
         """
         Desligar/reiniciar só com pedido inequívoco ao Cosmo:
 
@@ -185,64 +166,43 @@ class LocalCommandParser:
         if "pode" not in words:
             return True
 
-        rest = " ".join(
-            words[words.index("pode") + 1:]
-        )
+        rest = " ".join(words[words.index("pode") + 1 :])
 
         stripped = True
 
         while stripped:
-
             stripped = False
 
             for tail in self.POLITE_TAIL:
-
                 if rest.endswith(" " + tail):
-
-                    rest = rest[:-(len(tail) + 1)]
+                    rest = rest[: -(len(tail) + 1)]
 
                     stripped = True
 
         return len(rest.split()) == 1
 
-    def _parse_info(
-        self,
-        text: str
-    ) -> str | None:
-
+    def _parse_info(self, text: str) -> str | None:
         """Hora/data (F1.8): frase inteira, com mais cortesias nas pontas."""
 
         candidates = self._candidates(
-            self._normalize(text),
-            extra=self.INFO_COURTESY_WORDS
+            self._normalize(text), extra=self.INFO_COURTESY_WORDS
         )
 
         for phrase, intent in self.info_commands.items():
-
             if phrase in candidates:
                 return intent
 
         return None
 
-    def _candidates(
-        self,
-        normalized: str,
-        extra: tuple = ()
-    ) -> set[str]:
-
+    def _candidates(self, normalized: str, extra: tuple = ()) -> set[str]:
         """A frase e as versões sem cortesias nas pontas."""
 
-        courtesy = sorted(
-            (*self.COURTESY_WORDS, *extra),
-            key=len,
-            reverse=True
-        )
+        courtesy = sorted((*self.COURTESY_WORDS, *extra), key=len, reverse=True)
 
         found = set()
         pending = [normalized]
 
         while pending:
-
             text = pending.pop()
 
             if not text or text in found:
@@ -251,69 +211,39 @@ class LocalCommandParser:
             found.add(text)
 
             for word in courtesy:
-
                 if text.startswith(word + " "):
-                    pending.append(text[len(word) + 1:])
+                    pending.append(text[len(word) + 1 :])
 
                 if text.endswith(" " + word):
-                    pending.append(text[:-(len(word) + 1)])
+                    pending.append(text[: -(len(word) + 1)])
 
-        return found | {
-            self._without_articles(text)
-            for text in found
-        }
+        return found | {self._without_articles(text) for text in found}
 
-    def _without_articles(
-        self,
-        text: str
-    ) -> str:
+    def _without_articles(self, text: str) -> str:
 
-        return " ".join(
-            word
-            for word in text.split()
-            if word not in self.ARTICLES
-        )
+        return " ".join(word for word in text.split() if word not in self.ARTICLES)
 
-    def _parse_from_database(
-        self,
-        candidates: set[str]
-    ) -> str | None:
+    def _parse_from_database(self, candidates: set[str]) -> str | None:
 
         try:
-            commands = (
-                local_command_repository
-                .get_active_commands()
-            )
+            commands = local_command_repository.get_active_commands()
 
             for command in commands:
+                phrase = self._normalize(command["phrase"])
 
-                phrase = self._normalize(
-                    command["phrase"]
-                )
-
-                if (
-                    phrase in candidates
-                    or self._without_articles(phrase) in candidates
-                ):
+                if phrase in candidates or self._without_articles(phrase) in candidates:
                     return command["intent"]
 
             return None
 
         except Exception as error:
-
-            logger.exception(
-                f"Falha ao consultar comandos locais no banco: {error}"
-            )
+            logger.exception(f"Falha ao consultar comandos locais no banco: {error}")
 
             return None
 
-    def _parse_from_fallback(
-        self,
-        candidates: set[str]
-    ) -> str | None:
+    def _parse_from_fallback(self, candidates: set[str]) -> str | None:
 
         for phrase, intent in self.fallback_commands.items():
-
             normalized = self._normalize(phrase)
 
             if (
@@ -324,23 +254,13 @@ class LocalCommandParser:
 
         return None
 
-    def _normalize(
-        self,
-        text: str
-    ) -> str:
+    def _normalize(self, text: str) -> str:
 
         text = text.lower().strip()
 
-        text = unicodedata.normalize(
-            "NFD",
-            text
-        )
+        text = unicodedata.normalize("NFD", text)
 
-        text = "".join(
-            char
-            for char in text
-            if unicodedata.category(char) != "Mn"
-        )
+        text = "".join(char for char in text if unicodedata.category(char) != "Mn")
 
         # Pontuação vira espaço; espaços colapsados.
         text = re.sub(r"[^a-z0-9]+", " ", text)

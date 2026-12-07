@@ -15,13 +15,9 @@ import random
 import sys
 import time
 
-from cosmo.core.config.settings_manager import (
-    config
-)
+from cosmo.core.config.settings_manager import config
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.logger.logger_manager import logger
 
 
 OK_REPLIES = (
@@ -44,18 +40,13 @@ DEFAULT_WAIT_SECONDS = 600.0
 POLL_SECONDS = 1.0
 
 
-def message_for(
-    payload: dict,
-    rng: random.Random | None = None
-) -> tuple[str, str]:
-
+def message_for(payload: dict, rng: random.Random | None = None) -> tuple[str, str]:
     """(texto, emoção) para o resultado do cadastro."""
 
     rng = rng or random
     name = (payload or {}).get("name") or ""
 
     if (payload or {}).get("status") == "ok" and name:
-
         options = KNOWN_REPLIES if payload.get("known") else OK_REPLIES
 
         return rng.choice(options).format(name=name), "feliz"
@@ -78,9 +69,8 @@ def _can_speak() -> bool:
         return False
 
     try:
-
         from cosmo.cognition.conversation.conversation_session import (
-            conversation_session
+            conversation_session,
         )
 
         return conversation_session.current is None
@@ -89,35 +79,22 @@ def _can_speak() -> bool:
         return True
 
 
-async def _speak(
-    text: str,
-    emotion: str
-) -> None:
+async def _speak(text: str, emotion: str) -> None:
 
     from cosmo.audio.tts.tts_pipeline import tts_pipeline
-    from cosmo.cognition.conversation.conversation_manager import (
-        conversation_manager
-    )
+    from cosmo.cognition.conversation.conversation_manager import conversation_manager
     from cosmo.core.runtime.runtime_state import runtime_state
 
-    conversation_manager.add_assistant_message(
-        text,
-        spontaneous=True
-    )
+    conversation_manager.add_assistant_message(text, spontaneous=True)
 
     # Fecha a porta para a wake word antes de começar (como o
     # BehaviorEngine); o TTSPipeline termina em cooldown -> idle.
     runtime_state.set_speaking(text)
 
     try:
-
-        await tts_pipeline.speak_response(
-            text,
-            emotion=emotion
-        )
+        await tts_pipeline.speak_response(text, emotion=emotion)
 
     except Exception as error:
-
         logger.warning(f"Cadastro de rosto: aviso não falado: {error}")
 
         if runtime_state.mode == runtime_state.SPEAKING:
@@ -131,31 +108,23 @@ async def announce(
     wait_seconds: float | None = None,
     poll_seconds: float = POLL_SECONDS,
     clock=time.monotonic,
-    rng: random.Random | None = None
+    rng: random.Random | None = None,
 ) -> bool:
-
     """Espera uma brecha e fala. True se falou."""
 
     can_speak = can_speak or _can_speak
     speak = speak or _speak
 
     if wait_seconds is None:
-
         wait_seconds = float(
-            config.get(
-                "faces",
-                "announce_wait_seconds",
-                default=DEFAULT_WAIT_SECONDS
-            )
+            config.get("faces", "announce_wait_seconds", default=DEFAULT_WAIT_SECONDS)
         )
 
     text, emotion = message_for(payload, rng)
     deadline = clock() + max(float(wait_seconds), 0.0)
 
     while True:
-
         if can_speak():
-
             logger.info(f"Cadastro de rosto: [{emotion}] {text}")
 
             await speak(text, emotion)
@@ -163,7 +132,6 @@ async def announce(
             return True
 
         if clock() >= deadline:
-
             logger.info(
                 f"Cadastro de rosto: sem brecha para avisar "
                 f"({payload.get('status')}, {payload.get('name')})"
@@ -179,7 +147,4 @@ async def on_enrollment_finished(payload) -> None:
     from cosmo.core.runtime.async_runtime import async_runtime
 
     # Em task própria: o barramento não fica esperando a brecha.
-    async_runtime.spawn(
-        announce(payload or {}),
-        name="FaceEnrollmentAnnounce"
-    )
+    async_runtime.spawn(announce(payload or {}), name="FaceEnrollmentAnnounce")

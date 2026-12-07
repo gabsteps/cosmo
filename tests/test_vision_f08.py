@@ -21,23 +21,16 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from cosmo.core.config.settings_manager import (
-    config
-)
+from cosmo.core.config.settings_manager import config
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.logger.logger_manager import logger
 
 import cosmo.vision.analysis.vision_analyzer as analyzer_module
 import cosmo.vision.camera.camera_manager as camera_module
 import cosmo.vision.detection.face_detector as face_module
 import cosmo.vision.vision_manager as vision_module
 
-from cosmo.vision.analysis.vision_analyzer import (
-    VisionAnalyzer,
-    DEFAULT_BLUR_THRESHOLD
-)
+from cosmo.vision.analysis.vision_analyzer import VisionAnalyzer, DEFAULT_BLUR_THRESHOLD
 
 from cosmo.vision.camera.camera_manager import (
     CameraManager,
@@ -46,187 +39,109 @@ from cosmo.vision.camera.camera_manager import (
     CAMERA_STATE_DARK,
 )
 
-from cosmo.vision.camera.frame_store import (
-    frame_store
-)
+from cosmo.vision.camera.frame_store import frame_store
 
 
 # =========================
 # FRAMES SINTÉTICOS
 # =========================
 
+
 def black_frame():
 
-    return np.zeros(
-        (480, 640, 3),
-        dtype=np.uint8
-    )
+    return np.zeros((480, 640, 3), dtype=np.uint8)
 
 
-def textured_frame(
-    seed: int = 1
-):
+def textured_frame(seed: int = 1):
 
     # Ruído em faixa média: brilho ~130, contraste alto, nitidez alta.
-    rng = np.random.default_rng(
-        seed
-    )
+    rng = np.random.default_rng(seed)
 
-    gray = rng.integers(
-        60,
-        200,
-        size=(480, 640),
-        dtype=np.uint8
-    )
+    gray = rng.integers(60, 200, size=(480, 640), dtype=np.uint8)
 
-    return cv2.cvtColor(
-        gray,
-        cv2.COLOR_GRAY2BGR
-    )
+    return cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
 
 
-def frame_with_blur_score_between(
-    low: float,
-    high: float
-):
+def frame_with_blur_score_between(low: float, high: float):
 
     # Ruído suavizado por gaussiano até a variância do Laplaciano cair na
     # faixa da webcam real (66-79), mantendo brilho/contraste "ok".
-    rng = np.random.default_rng(
-        7
-    )
+    rng = np.random.default_rng(7)
 
-    base = rng.integers(
-        0,
-        256,
-        size=(480, 640),
-        dtype=np.uint8
-    )
+    base = rng.integers(0, 256, size=(480, 640), dtype=np.uint8)
 
     for sigma in np.arange(0.5, 6.0, 0.05):
+        gray = cv2.GaussianBlur(base, (0, 0), float(sigma))
 
-        gray = cv2.GaussianBlur(
-            base,
-            (0, 0),
-            float(sigma)
-        )
+        gray = cv2.normalize(gray, None, 40, 215, cv2.NORM_MINMAX)
 
-        gray = cv2.normalize(
-            gray,
-            None,
-            40,
-            215,
-            cv2.NORM_MINMAX
-        )
-
-        score = cv2.Laplacian(
-            gray,
-            cv2.CV_64F
-        ).var()
+        score = cv2.Laplacian(gray, cv2.CV_64F).var()
 
         if low < score < high:
-
             return gray, float(score)
 
-    raise AssertionError(
-        "não consegui gerar frame na faixa de blur pedida"
-    )
+    raise AssertionError("não consegui gerar frame na faixa de blur pedida")
 
 
 # =========================
 # CÂMERA FALSA
 # =========================
 
-class FakeCapture:
 
+class FakeCapture:
     opened = 0
     released = 0
     frame_factory = staticmethod(textured_frame)
 
-    def __init__(
-        self,
-        index
-    ):
+    def __init__(self, index):
 
         FakeCapture.opened += 1
         self._open = True
 
-    def isOpened(
-        self
-    ):
+    def isOpened(self):
 
         return self._open
 
-    def set(
-        self,
-        prop,
-        value
-    ):
+    def set(self, prop, value):
 
         return True
 
-    def read(
-        self
-    ):
+    def read(self):
 
         return True, FakeCapture.frame_factory()
 
-    def release(
-        self
-    ):
+    def release(self):
 
         FakeCapture.released += 1
         self._open = False
 
 
 class FakeClock:
-
-    def __init__(
-        self
-    ):
+    def __init__(self):
 
         self.now = 1000.0
 
-    def __call__(
-        self
-    ):
+    def __call__(self):
 
         return self.now
 
 
 class LogCapture(logging.Handler):
-
-    def __init__(
-        self
-    ):
+    def __init__(self):
 
         super().__init__()
         self.records = []
 
-    def emit(
-        self,
-        record
-    ):
+    def emit(self, record):
 
-        self.records.append(
-            record
-        )
+        self.records.append(record)
 
-    def messages(
-        self,
-        level
-    ):
+    def messages(self, level):
 
-        return [
-            r.getMessage()
-            for r in self.records
-            if r.levelno == level
-        ]
+        return [r.getMessage() for r in self.records if r.levelno == level]
 
 
-def reset_fake(
-    factory=textured_frame
-):
+def reset_fake(factory=textured_frame):
 
     FakeCapture.opened = 0
     FakeCapture.released = 0
@@ -244,32 +159,19 @@ def reset_frame_store():
 
 
 class FakeFaceDetector:
-
-    def __init__(
-        self,
-        delay: float = 0.0
-    ):
+    def __init__(self, delay: float = 0.0):
 
         self.delay = delay
         self.calls = 0
         self.threads = []
 
-    def detect(
-        self,
-        frame,
-        image_metrics=None
-    ):
+    def detect(self, frame, image_metrics=None):
 
         self.calls += 1
-        self.threads.append(
-            threading.get_ident()
-        )
+        self.threads.append(threading.get_ident())
 
         if self.delay:
-
-            time.sleep(
-                self.delay
-            )
+            time.sleep(self.delay)
 
         return {
             "enabled": True,
@@ -285,20 +187,14 @@ class FakeFaceDetector:
 
 
 def make_camera(
-    tmpdir: Path,
-    black_frame_limit: int = 3,
-    cooldown: float = 60.0
+    tmpdir: Path, black_frame_limit: int = 3, cooldown: float = 60.0
 ) -> CameraManager:
 
     camera = CameraManager()
 
-    camera.snapshot_path = str(
-        tmpdir / "latest.jpg"
-    )
+    camera.snapshot_path = str(tmpdir / "latest.jpg")
 
-    camera.dark_snapshot_path = str(
-        tmpdir / "latest_dark.jpg"
-    )
+    camera.dark_snapshot_path = str(tmpdir / "latest_dark.jpg")
 
     camera.black_frame_limit = black_frame_limit
     camera.black_frame_reopen_cooldown = cooldown
@@ -312,19 +208,13 @@ def make_camera(
 
 
 class Patched:
-
     """Troca cv2.VideoCapture e o face_detector do camera_manager."""
 
-    def __init__(
-        self,
-        detector=None
-    ):
+    def __init__(self, detector=None):
 
         self.detector = detector or FakeFaceDetector()
 
-    def __enter__(
-        self
-    ):
+    def __enter__(self):
 
         self._orig_capture = camera_module.cv2.VideoCapture
         self._orig_detector = camera_module.face_detector
@@ -334,10 +224,7 @@ class Patched:
 
         return self
 
-    def __exit__(
-        self,
-        *exc
-    ):
+    def __exit__(self, *exc):
 
         camera_module.cv2.VideoCapture = self._orig_capture
         camera_module.face_detector = self._orig_detector
@@ -349,6 +236,7 @@ class Patched:
 # 1. LIMIAR DE BLUR
 # =========================
 
+
 def test_blur_threshold_default_and_config():
 
     assert DEFAULT_BLUR_THRESHOLD == 48.0
@@ -356,12 +244,10 @@ def test_blur_threshold_default_and_config():
     original_get = config.get
 
     try:
-
         # Chave ausente -> default 48.
         def get_without_key(*keys, default=None):
 
             if keys == ("vision", "blur_threshold"):
-
                 return default
 
             return original_get(*keys, default=default)
@@ -374,7 +260,6 @@ def test_blur_threshold_default_and_config():
         def get_with_key(*keys, default=None):
 
             if keys == ("vision", "blur_threshold"):
-
                 return 30
 
             return original_get(*keys, default=default)
@@ -387,7 +272,6 @@ def test_blur_threshold_default_and_config():
         def get_invalid(*keys, default=None):
 
             if keys == ("vision", "blur_threshold"):
-
                 return "abc"
 
             return original_get(*keys, default=default)
@@ -397,7 +281,6 @@ def test_blur_threshold_default_and_config():
         assert VisionAnalyzer().blur_threshold == 48.0
 
     finally:
-
         config.get = original_get
 
     print("blur_threshold: default 48, configurável, inválido -> default: ok")
@@ -406,22 +289,11 @@ def test_blur_threshold_default_and_config():
 def test_blur_threshold_classification():
 
     # Frame sintético com nitidez na faixa medida na webcam real (66-79).
-    gray, score = frame_with_blur_score_between(
-        66,
-        79
-    )
+    gray, score = frame_with_blur_score_between(66, 79)
 
-    old = VisionAnalyzer(
-        blur_threshold=80.0
-    ).analyze(
-        gray
-    )
+    old = VisionAnalyzer(blur_threshold=80.0).analyze(gray)
 
-    new = VisionAnalyzer(
-        blur_threshold=48.0
-    ).analyze(
-        gray
-    )
+    new = VisionAnalyzer(blur_threshold=48.0).analyze(gray)
 
     assert old["image_quality"] == "blurred", old
     assert old["face_ready"] is False
@@ -430,17 +302,9 @@ def test_blur_threshold_classification():
     assert new["face_ready"] is True
 
     # Desfoque de verdade continua sendo rejeitado com 48.
-    really_blurred = cv2.GaussianBlur(
-        gray,
-        (0, 0),
-        2.0
-    )
+    really_blurred = cv2.GaussianBlur(gray, (0, 0), 2.0)
 
-    blurred = VisionAnalyzer(
-        blur_threshold=48.0
-    ).analyze(
-        really_blurred
-    )
+    blurred = VisionAnalyzer(blur_threshold=48.0).analyze(really_blurred)
 
     assert blurred["image_quality"] == "blurred", blurred
 
@@ -464,31 +328,19 @@ def test_face_detector_floor_follows_low_threshold():
     original_floor = detector.min_blur_score
 
     try:
+        detector.min_blur_score = min(face_module.DETECTION_MIN_BLUR_SCORE, 48.0)
 
-        detector.min_blur_score = min(
-            face_module.DETECTION_MIN_BLUR_SCORE,
-            48.0
-        )
-
-        allowed, reason = detector._is_detection_allowed(
-            metrics
-        )
+        allowed, reason = detector._is_detection_allowed(metrics)
 
         assert not allowed and reason == "too_blurred_for_detection"
 
-        detector.min_blur_score = min(
-            face_module.DETECTION_MIN_BLUR_SCORE,
-            35.0
-        )
+        detector.min_blur_score = min(face_module.DETECTION_MIN_BLUR_SCORE, 35.0)
 
-        allowed, reason = detector._is_detection_allowed(
-            metrics
-        )
+        allowed, reason = detector._is_detection_allowed(metrics)
 
         assert allowed, reason
 
     finally:
-
         detector.min_blur_score = original_floor
 
     print("piso do FaceDetector acompanha blur_threshold baixo: ok")
@@ -498,33 +350,24 @@ def test_face_detector_floor_follows_low_threshold():
 # 2. VIGIA DE FRAMES PRETOS
 # =========================
 
+
 def test_black_frame_watchdog_reopens_with_backoff():
 
-    reset_fake(
-        black_frame
-    )
+    reset_fake(black_frame)
 
     reset_frame_store()
 
     logs = LogCapture()
 
-    logger.addHandler(
-        logs
-    )
+    logger.addHandler(logs)
 
     original_level = logger.level
 
-    logger.setLevel(
-        logging.DEBUG
-    )
+    logger.setLevel(logging.DEBUG)
 
     try:
-
         with tempfile.TemporaryDirectory() as tmp, Patched():
-
-            camera = make_camera(
-                Path(tmp)
-            )
+            camera = make_camera(Path(tmp))
 
             clock = camera._monotonic
 
@@ -533,7 +376,6 @@ def test_black_frame_watchdog_reopens_with_backoff():
 
             # Frames 1 e 2: pretos, abaixo do limite -> sem reabrir.
             for _ in range(2):
-
                 assert camera.capture_frame() is not None
 
                 clock.now += 10
@@ -551,19 +393,15 @@ def test_black_frame_watchdog_reopens_with_backoff():
             assert FakeCapture.released == 1
             assert camera.active is True
 
-            warnings = logs.messages(
-                logging.WARNING
-            )
+            warnings = logs.messages(logging.WARNING)
 
             assert any(
-                "totalmente pretos" in m
-                and "lente/obturador coberto" in m
+                "totalmente pretos" in m and "lente/obturador coberto" in m
                 for m in warnings
             ), warnings
 
             # Continua preto dentro de 60 s: nada de reabrir em loop.
             for _ in range(5):
-
                 clock.now += 10
                 camera.capture_frame()
 
@@ -581,33 +419,23 @@ def test_black_frame_watchdog_reopens_with_backoff():
             # saem em DEBUG.
             def warnings_with(text):
 
-                return [
-                    m
-                    for m in logs.messages(logging.WARNING)
-                    if text in m
-                ]
+                return [m for m in logs.messages(logging.WARNING) if text in m]
 
             assert len(warnings_with("totalmente pretos")) == 1
             assert len(warnings_with("reabrindo câmera")) == 0
 
             assert any(
-                "reabrindo câmera" in m
-                and "#2" in m
+                "reabrindo câmera" in m and "#2" in m
                 for m in logs.messages(logging.DEBUG)
             ), logs.messages(logging.DEBUG)
 
             # Lente coberta por mais de 10 min: um INFO de resumo, sem
             # novos WARNINGs (sequência começou em t=1020).
             while clock.now < 1020 + 600 + 60:
-
                 clock.now += 10
                 camera.capture_frame()
 
-            summaries = [
-                m
-                for m in logs.messages(logging.INFO)
-                if "ainda preta" in m
-            ]
+            summaries = [m for m in logs.messages(logging.INFO) if "ainda preta" in m]
 
             assert len(summaries) == 1, summaries
             assert "reaberturas" in summaries[0]
@@ -639,15 +467,19 @@ def test_black_frame_watchdog_reopens_with_backoff():
             assert camera._reopen_delay == 60.0
 
             # Logs de rotina da reabertura (abrir/online) saíram em DEBUG.
-            assert len([
-                m
-                for m in logs.messages(logging.INFO)
-                if "Tentando abrir câmera" in m
-            ]) == 1
+            assert (
+                len(
+                    [
+                        m
+                        for m in logs.messages(logging.INFO)
+                        if "Tentando abrir câmera" in m
+                    ]
+                )
+                == 1
+            )
 
             assert any(
-                "voltou a entregar imagem" in m
-                for m in logs.messages(logging.INFO)
+                "voltou a entregar imagem" in m for m in logs.messages(logging.INFO)
             )
 
             # Nova sequência preta (backoff já vencido): volta a avisar em
@@ -657,7 +489,6 @@ def test_black_frame_watchdog_reopens_with_backoff():
             clock.now += 60
 
             for _ in range(3):
-
                 clock.now += 10
                 camera.capture_frame()
 
@@ -667,14 +498,9 @@ def test_black_frame_watchdog_reopens_with_backoff():
             camera.stop()
 
     finally:
+        logger.setLevel(original_level)
 
-        logger.setLevel(
-            original_level
-        )
-
-        logger.removeHandler(
-            logs
-        )
+        logger.removeHandler(logs)
 
     print(
         "vigia de pretos: reabre no 3º, backoff de 60 s, 1 WARNING por "
@@ -693,7 +519,6 @@ def dim_frame():
 
 
 def test_black_relapse_keeps_sequence():
-
     """
     Pouca luz (2026-12-07): a reabertura traz a imagem escura por uns
     segundos e ela cai de novo. É a mesma sequência: 1 WARNING, backoff
@@ -709,9 +534,7 @@ def test_black_relapse_keeps_sequence():
     logger.setLevel(logging.DEBUG)
 
     try:
-
         with tempfile.TemporaryDirectory() as tmp, Patched():
-
             camera = make_camera(Path(tmp))
             camera.black_frame_reopen_max_cooldown = 900.0
             camera.black_frame_relapse_seconds = 30.0
@@ -723,18 +546,15 @@ def test_black_relapse_keeps_sequence():
             states = set()
 
             for _ in range(500):
-
                 before = camera.camera_reopen_count
 
                 camera.capture_frame()
 
                 if camera.camera_reopen_count != before:
-
                     reopen_times.append(clock.now)
 
                     # Depois de reabrir: 2 frames escuros e volta o preto.
                     for _ in range(2):
-
                         FakeCapture.frame_factory = staticmethod(dim_frame)
                         clock.now += 1
                         camera.capture_frame()
@@ -751,13 +571,11 @@ def test_black_relapse_keeps_sequence():
             assert intervals[:5] == [62, 122, 242, 482, 902], intervals
 
             warnings = [
-                m for m in logs.messages(logging.WARNING)
-                if "totalmente pretos" in m
+                m for m in logs.messages(logging.WARNING) if "totalmente pretos" in m
             ]
             assert len(warnings) == 1, warnings
             assert not [
-                m for m in logs.messages(logging.INFO)
-                if "voltou a entregar" in m
+                m for m in logs.messages(logging.INFO) if "voltou a entregar" in m
             ]
             assert "dark" in states
 
@@ -766,14 +584,10 @@ def test_black_relapse_keeps_sequence():
             FakeCapture.frame_factory = staticmethod(dim_frame)
 
             for _ in range(5):
-
                 clock.now += 10
                 camera.capture_frame()
 
-            ends = [
-                m for m in logs.messages(logging.INFO)
-                if "voltou a entregar" in m
-            ]
+            ends = [m for m in logs.messages(logging.INFO) if "voltou a entregar" in m]
             assert len(ends) == 1 and "recaídas" in ends[0], ends
             assert camera._reopen_delay == 60.0
             assert camera.camera_state == "dark"
@@ -801,7 +615,6 @@ def test_black_relapse_keeps_sequence():
             camera.stop()
 
     finally:
-
         logger.setLevel(original_level)
         logger.removeHandler(logs)
 
@@ -813,9 +626,7 @@ def test_black_relapse_keeps_sequence():
 
 def test_diagnostics_exposes_camera_state():
 
-    from cosmo.data.diagnostics.diagnostics_manager import (
-        diagnostics_manager
-    )
+    from cosmo.data.diagnostics.diagnostics_manager import diagnostics_manager
 
     normalized = diagnostics_manager._normalize_vision_snapshot(
         {
@@ -829,9 +640,7 @@ def test_diagnostics_exposes_camera_state():
     assert normalized["consecutive_black_frames"] == 7
     assert normalized["camera_reopen_count"] == 2
 
-    empty = diagnostics_manager._normalize_vision_snapshot(
-        {}
-    )
+    empty = diagnostics_manager._normalize_vision_snapshot({})
 
     assert empty["camera_state"] == "unknown"
     assert empty["camera_reopen_count"] == 0
@@ -841,19 +650,12 @@ def test_diagnostics_exposes_camera_state():
 
 def test_black_reopen_exponential_backoff():
 
-    reset_fake(
-        black_frame
-    )
+    reset_fake(black_frame)
 
     reset_frame_store()
 
     with tempfile.TemporaryDirectory() as tmp, Patched():
-
-        camera = make_camera(
-            Path(tmp),
-            black_frame_limit=1,
-            cooldown=60.0
-        )
+        camera = make_camera(Path(tmp), black_frame_limit=1, cooldown=60.0)
 
         camera.black_frame_reopen_max_cooldown = 900.0
 
@@ -864,23 +666,16 @@ def test_black_reopen_exponential_backoff():
         reopen_times = []
 
         for _ in range(450):
-
             before = camera.camera_reopen_count
 
             camera.capture_frame()
 
             if camera.camera_reopen_count != before:
-
-                reopen_times.append(
-                    clock.now
-                )
+                reopen_times.append(clock.now)
 
             clock.now += 10
 
-        intervals = [
-            b - a
-            for a, b in zip(reopen_times, reopen_times[1:])
-        ]
+        intervals = [b - a for a, b in zip(reopen_times, reopen_times[1:])]
 
         assert intervals[:6] == [60, 120, 240, 480, 900, 900], intervals
 
@@ -911,11 +706,9 @@ def test_snapshot_does_not_touch_cv2_during_release():
     touched_from_main = []
 
     class SlowCapture(FakeCapture):
-
         def isOpened(self):
 
             if threading.get_ident() == main_thread:
-
                 touched_from_main.append(True)
 
             return super().isOpened()
@@ -926,19 +719,14 @@ def test_snapshot_does_not_touch_cv2_during_release():
 
             super().release()
 
-    reset_fake(
-        textured_frame
-    )
+    reset_fake(textured_frame)
 
     reset_frame_store()
 
     with tempfile.TemporaryDirectory() as tmp, Patched():
-
         camera_module.cv2.VideoCapture = SlowCapture
 
-        camera = make_camera(
-            Path(tmp)
-        )
+        camera = make_camera(Path(tmp))
 
         stop = threading.Event()
         errors = []
@@ -946,41 +734,31 @@ def test_snapshot_does_not_touch_cv2_during_release():
         def churn():
 
             try:
-
                 while not stop.is_set():
-
                     camera.start()
                     camera.capture_frame()
                     camera.stop()
 
             except Exception as error:
-
                 errors.append(error)
 
-        worker = threading.Thread(
-            target=churn
-        )
+        worker = threading.Thread(target=churn)
 
         worker.start()
 
         seen = set()
 
         try:
-
             deadline = time.monotonic() + 1.0
 
             while time.monotonic() < deadline:
-
                 status = camera.snapshot()
 
-                seen.add(
-                    status["camera_available"]
-                )
+                seen.add(status["camera_available"])
 
                 camera.is_available()
 
         finally:
-
             stop.set()
             worker.join()
 
@@ -988,7 +766,9 @@ def test_snapshot_does_not_touch_cv2_during_release():
     assert not touched_from_main, "snapshot()/is_available() tocou no cv2"
     assert seen <= {True, False}
 
-    print(f"snapshot() concorrente com start/release em thread, sem cv2 no loop (viu {sorted(seen)}): ok")
+    print(
+        f"snapshot() concorrente com start/release em thread, sem cv2 no loop (viu {sorted(seen)}): ok"
+    )
 
 
 def test_snapshot_write_is_atomic():
@@ -997,9 +777,7 @@ def test_snapshot_write_is_atomic():
 
     reset_frame_store()
 
-    frame_store.set_frame(
-        textured_frame()
-    )
+    frame_store.set_frame(textured_frame())
 
     replaced = []
     original_replace = store_module.os.replace
@@ -1012,13 +790,11 @@ def test_snapshot_write_is_atomic():
         return original_replace(src, dst)
 
     with tempfile.TemporaryDirectory() as tmp:
-
         target = Path(tmp) / "latest.jpg"
 
         store_module.os.replace = spy_replace
 
         try:
-
             assert frame_store.save_snapshot(str(target)) == str(target)
 
             assert len(replaced) == 1
@@ -1043,14 +819,10 @@ def test_snapshot_write_is_atomic():
             assert replaced[-1][1] == str(dark)
 
         finally:
-
             store_module.os.replace = original_replace
             store_module.cv2.imwrite = original_imwrite
 
-        leftovers = sorted(
-            p.name
-            for p in Path(tmp).iterdir()
-        )
+        leftovers = sorted(p.name for p in Path(tmp).iterdir())
 
         assert leftovers == ["latest.jpg", "latest_dark.jpg"], leftovers
 
@@ -1071,10 +843,7 @@ async def test_disabled_vision_is_info_not_error():
     original_camera = vision_module.vision_manager.camera_manager
 
     with tempfile.TemporaryDirectory() as tmp, Patched():
-
-        camera = make_camera(
-            Path(tmp)
-        )
+        camera = make_camera(Path(tmp))
 
         camera.enabled = False
 
@@ -1082,11 +851,9 @@ async def test_disabled_vision_is_info_not_error():
         vision_module.vision_manager.camera_manager = camera
 
         try:
-
             assert await vision_module.vision_manager.start() is False
 
         finally:
-
             vision_module.async_event_bus.emit = original_emit
             vision_module.vision_manager.camera_manager = original_camera
 
@@ -1118,11 +885,9 @@ def test_api_vision_status_survives_errors():
     vision_module.vision_manager.snapshot = boom
 
     try:
-
         broken = client.get("/api/vision/status")
 
     finally:
-
         vision_module.vision_manager.snapshot = original
 
     assert broken.status_code == 200
@@ -1135,26 +900,20 @@ def test_api_vision_status_survives_errors():
 def test_dark_but_not_black_is_dark_state():
 
     reset_fake(
-        lambda: np.full(
-            (480, 640, 3),
-            2,
-            dtype=np.uint8
+        lambda: (
+            np.full((480, 640, 3), 2, dtype=np.uint8)
+            + (np.indices((480, 640, 3)).sum(axis=0) % 3).astype(np.uint8)
         )
-        + (np.indices((480, 640, 3)).sum(axis=0) % 3).astype(np.uint8)
     )
 
     reset_frame_store()
 
     with tempfile.TemporaryDirectory() as tmp, Patched():
-
-        camera = make_camera(
-            Path(tmp)
-        )
+        camera = make_camera(Path(tmp))
 
         assert camera.start()
 
         for _ in range(5):
-
             camera.capture_frame()
 
         # Escuro com variação (não é lente coberta): sem reabrir.
@@ -1172,22 +931,17 @@ def test_dark_but_not_black_is_dark_state():
 # 3. SNAPSHOT
 # =========================
 
+
 def test_dark_frame_does_not_overwrite_snapshot():
 
-    reset_fake(
-        textured_frame
-    )
+    reset_fake(textured_frame)
 
     reset_frame_store()
 
     with tempfile.TemporaryDirectory() as tmp, Patched():
-
         tmpdir = Path(tmp)
 
-        camera = make_camera(
-            tmpdir,
-            black_frame_limit=3
-        )
+        camera = make_camera(tmpdir, black_frame_limit=3)
 
         assert camera.start()
 
@@ -1205,7 +959,6 @@ def test_dark_frame_does_not_overwrite_snapshot():
         FakeCapture.frame_factory = staticmethod(black_frame)
 
         for _ in range(4):
-
             dark_path = camera.save_snapshot()
 
             assert dark_path == str(latest_dark), dark_path
@@ -1218,17 +971,12 @@ def test_dark_frame_does_not_overwrite_snapshot():
         assert status["last_snapshot_path"] == str(latest)
         assert status["last_dark_snapshot_path"] == str(latest_dark)
 
-        written = cv2.imread(
-            str(latest),
-            cv2.IMREAD_GRAYSCALE
-        )
+        written = cv2.imread(str(latest), cv2.IMREAD_GRAYSCALE)
 
         assert written.mean() > 50, written.mean()
 
         # Voltou ao normal: latest.jpg atualizado de novo.
-        FakeCapture.frame_factory = staticmethod(
-            lambda: textured_frame(seed=99)
-        )
+        FakeCapture.frame_factory = staticmethod(lambda: textured_frame(seed=99))
 
         assert camera.save_snapshot() == str(latest)
         assert latest.read_bytes() != good_bytes
@@ -1242,40 +990,31 @@ def test_dark_frame_does_not_overwrite_snapshot():
 # 4. FORA DO EVENT LOOP
 # =========================
 
+
 async def test_capture_and_detection_run_in_thread():
 
-    reset_fake(
-        textured_frame
-    )
+    reset_fake(textured_frame)
 
     reset_frame_store()
 
-    detector = FakeFaceDetector(
-        delay=0.4
-    )
+    detector = FakeFaceDetector(delay=0.4)
 
     emitted = []
 
     async def fake_emit(event_name, data=None, priority=None):
 
-        emitted.append(
-            (event_name, data)
-        )
+        emitted.append((event_name, data))
 
     original_emit = vision_module.async_event_bus.emit
     original_camera = vision_module.vision_manager.camera_manager
 
     with tempfile.TemporaryDirectory() as tmp, Patched(detector):
-
-        camera = make_camera(
-            Path(tmp)
-        )
+        camera = make_camera(Path(tmp))
 
         vision_module.async_event_bus.emit = fake_emit
         vision_module.vision_manager.camera_manager = camera
 
         try:
-
             assert await vision_module.vision_manager.start()
 
             loop_thread = threading.get_ident()
@@ -1287,14 +1026,11 @@ async def test_capture_and_detection_run_in_thread():
                 nonlocal ticks
 
                 while not stop_ticker.is_set():
-
                     ticks += 1
 
                     await asyncio.sleep(0.02)
 
-            ticker_task = asyncio.create_task(
-                ticker()
-            )
+            ticker_task = asyncio.create_task(ticker())
 
             path = await vision_module.vision_manager.save_snapshot()
 
@@ -1320,20 +1056,16 @@ async def test_capture_and_detection_run_in_thread():
 
             # Cancelamento gracioso: cancela no meio da detecção e o stop
             # espera a thread terminar antes de liberar a câmera.
-            task = asyncio.create_task(
-                vision_module.vision_manager.save_snapshot()
-            )
+            task = asyncio.create_task(vision_module.vision_manager.save_snapshot())
 
             await asyncio.sleep(0.1)
 
             task.cancel()
 
             try:
-
                 await task
 
             except asyncio.CancelledError:
-
                 pass
 
             await vision_module.vision_manager.stop()
@@ -1343,7 +1075,6 @@ async def test_capture_and_detection_run_in_thread():
             assert detector.calls == 2
 
         finally:
-
             vision_module.async_event_bus.emit = original_emit
             vision_module.vision_manager.camera_manager = original_camera
 
@@ -1366,14 +1097,12 @@ def test_face_detector_serializes_classifier():
         nonlocal active, max_active
 
         with guard:
-
             active += 1
             max_active = max(max_active, active)
 
         time.sleep(0.05)
 
         with guard:
-
             active -= 1
 
         return {}
@@ -1383,25 +1112,17 @@ def test_face_detector_serializes_classifier():
     detector._detect_locked = slow_detect
 
     try:
-
         threads = [
-            threading.Thread(
-                target=detector.detect,
-                args=(None,)
-            )
-            for _ in range(4)
+            threading.Thread(target=detector.detect, args=(None,)) for _ in range(4)
         ]
 
         for thread in threads:
-
             thread.start()
 
         for thread in threads:
-
             thread.join()
 
     finally:
-
         detector._detect_locked = original
 
     assert max_active == 1, max_active
@@ -1411,11 +1132,7 @@ def test_face_detector_serializes_classifier():
 
 def test_log_line_separator():
 
-    source = Path(
-        camera_module.__file__
-    ).read_text(
-        encoding="utf-8"
-    )
+    source = Path(camera_module.__file__).read_text(encoding="utf-8")
 
     assert "face_ready={analysis.get('face_ready', False)}, \"" in source
     # Independente da formatação (ruff format junta as linhas).

@@ -61,9 +61,7 @@ TimeZone = Annotated[str, AfterValidator(_check_timezone)]
 
 def _check_log_level(value: str) -> str:
 
-    if value.upper() not in (
-        "DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"
-    ):
+    if value.upper() not in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
         raise ValueError(f"nível de log desconhecido: {value!r}")
 
     return value
@@ -73,7 +71,6 @@ LogLevel = Annotated[str, AfterValidator(_check_log_level)]
 
 
 class Section(BaseModel):
-
     # extra="allow": chave desconhecida não derruba, vira aviso
     # (unknown_keys).
     model_config = ConfigDict(
@@ -91,6 +88,7 @@ def _ascending(values, name):
 # --------------------------------------------------------------------
 # Seções
 # --------------------------------------------------------------------
+
 
 class SystemCfg(Section):
     name: str | None = None
@@ -183,9 +181,14 @@ class DiscoveryCfg(Section):
 
 
 PROVIDER_TYPES = (
-    "openai_compatible", "openai", "groq", "gemini", "openrouter",
+    "openai_compatible",
+    "openai",
+    "groq",
+    "gemini",
+    "openrouter",
     "ollama",
 )
+
 
 class ProviderCfg(Section):
     name: str
@@ -556,10 +559,13 @@ class PeopleCfg(Section):
     daily_cap: NonNeg | None = None
     decay_after_days: NonNeg | None = None
     decay_per_day: NonNeg | None = None
-    bands: Annotated[
-        list[Annotated[float, Field(ge=0, le=100)]],
-        Field(min_length=3, max_length=3),
-    ] | None = None
+    bands: (
+        Annotated[
+            list[Annotated[float, Field(ge=0, le=100)]],
+            Field(min_length=3, max_length=3),
+        ]
+        | None
+    ) = None
     seed_named_intimacy: Percent | None = None
     greet_cooldown_hours: NonNeg | None = None
 
@@ -671,9 +677,9 @@ class CuriosityCfg(Section):
     enabled: bool | None = None
     behavior_id: str | None = None
     catalog_path: str | None = None
-    interval_minutes: Annotated[
-        list[NonNeg], Field(min_length=2, max_length=2)
-    ] | None = None
+    interval_minutes: (
+        Annotated[list[NonNeg], Field(min_length=2, max_length=2)] | None
+    ) = None
     decline_cooldown_minutes: NonNeg | None = None
     ignored_cooldown_minutes: NonNeg | None = None
     retry_days: dict[str, NonNeg] | None = None
@@ -741,12 +747,12 @@ class Settings(Section):
 # API
 # --------------------------------------------------------------------
 
+
 def _path(loc) -> str:
 
     out = ""
 
     for part in loc:
-
         if isinstance(part, int):
             out += f"[{part}]"
 
@@ -773,7 +779,6 @@ def _format_errors(error: ValidationError) -> list[str]:
     lines = []
 
     for item in error.errors(include_url=False):
-
         key = _path(item["loc"])
         message = item["msg"].removeprefix("Value error, ")
 
@@ -794,25 +799,21 @@ def _format_errors(error: ValidationError) -> list[str]:
 
 
 def unknown_keys(model: BaseModel, prefix: str = "") -> list[str]:
-
     """Chaves do YAML que nenhuma seção declara (só aviso)."""
 
     found = []
 
-    for key in (model.__pydantic_extra__ or {}):
+    for key in model.__pydantic_extra__ or {}:
         found.append(f"{prefix}{key}")
 
     for name in type(model).model_fields:
-
         value = getattr(model, name)
 
         if isinstance(value, BaseModel):
             found += unknown_keys(value, f"{prefix}{name}.")
 
         elif isinstance(value, list):
-
             for index, item in enumerate(value):
-
                 if isinstance(item, BaseModel):
                     found += unknown_keys(item, f"{prefix}{name}[{index}].")
 
@@ -820,7 +821,6 @@ def unknown_keys(model: BaseModel, prefix: str = "") -> list[str]:
 
 
 def validate_settings(data) -> tuple[list[str], list[str]]:
-
     """
     Confere o settings.yaml já carregado.
 
@@ -839,7 +839,10 @@ def validate_settings(data) -> tuple[list[str], list[str]]:
 
     return (
         [],
-        [f"chave desconhecida no settings.yaml: {key}" for key in unknown_keys(settings)],
+        [
+            f"chave desconhecida no settings.yaml: {key}"
+            for key in unknown_keys(settings)
+        ],
     )
 
 
@@ -849,7 +852,6 @@ CONFIG_ERROR_EXIT_CODE = 78
 
 
 def check_settings_or_exit(data) -> list[str]:
-
     """
     Boot: com erro, escreve a lista no stderr (vai para o journal) e
     sai com CONFIG_ERROR_EXIT_CODE. Sem erro, devolve os avisos para
@@ -859,7 +861,6 @@ def check_settings_or_exit(data) -> list[str]:
     errors, warnings = validate_settings(data)
 
     if errors:
-
         sys.stderr.write(
             "Cosmo não iniciou: core/config/settings.yaml inválido:\n"
             + "".join(f"  - {line}\n" for line in errors)

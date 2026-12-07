@@ -6,13 +6,9 @@ streaming. Sem som: provider falso.
 
 import asyncio
 
-from cosmo.audio.tts.speech_normalizer import (
-    normalize_speech
-)
+from cosmo.audio.tts.speech_normalizer import normalize_speech
 
-from cosmo.audio.tts.tts_manager import (
-    TTSManager
-)
+from cosmo.audio.tts.tts_manager import TTSManager
 
 
 CASES = {
@@ -42,7 +38,6 @@ CASES = {
 
 
 class FakeProvider:
-
     def __init__(self):
 
         self.spoken = []

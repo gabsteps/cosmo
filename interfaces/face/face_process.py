@@ -25,15 +25,12 @@ import sys
 import time
 from pathlib import Path
 
-from cosmo.interfaces.face.face_model import (
-    ASLEEP,
-    FaceModel
-)
+from cosmo.interfaces.face.face_model import ASLEEP, FaceModel
 
 from cosmo.interfaces.face.face_render import (
     BufferOutput,
     FaceRenderer,
-    FramebufferOutput
+    FramebufferOutput,
 )
 
 
@@ -50,24 +47,18 @@ def _warn(message: str) -> None:
 
 
 class Backlight:
-
     """Brilho do painel, só se o /sys permitir escrita."""
 
-    def __init__(
-        self,
-        percent: float
-    ):
+    def __init__(self, percent: float):
 
         self.path = None
         self.original = None
         self.percent = percent
 
         for device in sorted(Path("/sys/class/backlight").glob("*")):
-
             brightness = device / "brightness"
 
             if os.access(brightness, os.W_OK):
-
                 self.path = brightness
                 self.max = int((device / "max_brightness").read_text())
                 self.original = int(brightness.read_text())
@@ -75,47 +66,31 @@ class Backlight:
 
         self.dimmed = False
 
-    def set_dim(
-        self,
-        dim: bool
-    ) -> None:
+    def set_dim(self, dim: bool) -> None:
 
         if self.path is None or dim == self.dimmed:
             return
 
         try:
-
-            value = (
-                max(1, int(self.max * self.percent / 100))
-                if dim
-                else self.original
-            )
+            value = max(1, int(self.max * self.percent / 100)) if dim else self.original
 
             self.path.write_text(str(value))
             self.dimmed = dim
 
         except OSError as error:
-
             _warn(f"backlight indisponível: {error}")
             self.path = None
 
 
 def _parse_color(value):
 
-    if (
-        isinstance(value, (list, tuple))
-        and len(value) == 3
-    ):
+    if isinstance(value, (list, tuple)) and len(value) == 3:
         return tuple(int(c) for c in value)
 
     return None
 
 
-def _handle(
-    model: FaceModel,
-    message: dict,
-    now: float
-) -> None:
+def _handle(model: FaceModel, message: dict, now: float) -> None:
 
     if "mode" in message:
         model.set_mode(str(message["mode"]), now)
@@ -128,7 +103,7 @@ def _handle(
         model.speech(
             speech.get("t0", now),
             speech.get("dt", 0.04),
-            [value / 99.0 for value in speech.get("env", [])]
+            [value / 99.0 for value in speech.get("env", [])],
         )
 
     if message.get("speech_stop"):
@@ -144,26 +119,15 @@ def _handle(
         model.close(now)
 
 
-def run(
-    cfg: dict,
-    output=None,
-    stdin_fd: int = 0
-) -> int:
+def run(cfg: dict, output=None, stdin_fd: int = 0) -> int:
 
     try:
-
         if output is None:
-
             device = cfg.get("fb_device", "/dev/fb0")
 
-            output = (
-                BufferOutput()
-                if device == "dummy"
-                else FramebufferOutput(device)
-            )
+            output = BufferOutput() if device == "dummy" else FramebufferOutput(device)
 
     except Exception as error:
-
         _warn(f"tela indisponível: {error}")
 
         return EXIT_NO_DISPLAY
@@ -178,9 +142,7 @@ def run(
     model = FaceModel(cfg)
 
     renderer = FaceRenderer(
-        output.width,
-        output.height,
-        _parse_color(cfg.get("color")) or (120, 225, 255)
+        output.width, output.height, _parse_color(cfg.get("color")) or (120, 225, 255)
     )
 
     backlight = (
@@ -208,11 +170,9 @@ def run(
     last_full = 0.0
 
     try:
-
         output.flush(renderer.frame)
 
         while True:
-
             now = time.time()
             pose = model.update(now)
 
@@ -227,8 +187,7 @@ def run(
 
             if backlight is not None:
                 backlight.set_dim(
-                    pose["sleep_state"] == ASLEEP
-                    and model.closing_since is None
+                    pose["sleep_state"] == ASLEEP and model.closing_since is None
                 )
 
             if model.finished:
@@ -238,7 +197,6 @@ def run(
             deadline = now + model.frame_interval()
 
             while True:
-
                 timeout = deadline - time.time()
 
                 if timeout <= 0:
@@ -269,7 +227,6 @@ def run(
                 *lines, pending = pending.split(b"\n")
 
                 for line in lines:
-
                     if not line.strip():
                         continue
 
@@ -286,7 +243,6 @@ def run(
                 model.close()
 
     finally:
-
         if backlight is not None:
             backlight.set_dim(False)
 
@@ -307,12 +263,10 @@ def main() -> int:
         return run(cfg)
 
     except Exception as error:
-
         _warn(f"falha no rosto: {error!r}")
 
         return 1
 
 
 if __name__ == "__main__":
-
     sys.exit(main())

@@ -21,30 +21,19 @@ from cosmo.ai.llm.budget import LLMBudget
 
 from cosmo.audio.stt import stt_engine as stt_engine_module
 
-from cosmo.audio.stt.groq_stt import (
-    BUDGET_PROVIDER,
-    GroqSTT,
-    GroqSTTError
-)
+from cosmo.audio.stt.groq_stt import BUDGET_PROVIDER, GroqSTT, GroqSTTError
 
-from cosmo.audio.stt.stt_engine import (
-    stt_engine
-)
+from cosmo.audio.stt.stt_engine import stt_engine
 
-from cosmo.core.commands.local_command_parser import (
-    local_command_parser
-)
+from cosmo.core.commands.local_command_parser import local_command_parser
 
-from cosmo.cognition.conversation.follow_up import (
-    follow_up_manager
-)
+from cosmo.cognition.conversation.follow_up import follow_up_manager
 
 
 KEY_ENV = "COSMO_TEST_GROQ_KEY"
 
 
 class Clock:
-
     def __init__(self):
         self.now = 1000.0
 
@@ -52,11 +41,7 @@ class Clock:
         return self.now
 
 
-def make_stt(
-    handler,
-    clock=None,
-    **cfg
-) -> tuple[GroqSTT, LLMBudget]:
+def make_stt(handler, clock=None, **cfg) -> tuple[GroqSTT, LLMBudget]:
 
     budget = LLMBudget(
         {
@@ -70,26 +55,21 @@ def make_stt(
             "api_key_env": KEY_ENV,
             "timeout_seconds": 0.5,
             "timeout_per_audio_second": 0.0,
-            **cfg
+            **cfg,
         },
         provider="groq",
         budget=budget,
-        clock=clock or Clock()
+        clock=clock or Clock(),
     )
 
-    stt._client = httpx.AsyncClient(
-        transport=httpx.MockTransport(handler)
-    )
+    stt._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
 
     stt._client_loop = asyncio.get_running_loop()
 
     return stt, budget
 
 
-def ok_handler(
-    seen: list,
-    payload: dict | None = None
-):
+def ok_handler(seen: list, payload: dict | None = None):
 
     async def handler(request: httpx.Request):
 
@@ -97,7 +77,8 @@ def ok_handler(
 
         return httpx.Response(
             200,
-            json=payload or {
+            json=payload
+            or {
                 "text": " Cosmo, que horas são?",
                 "segments": [
                     {
@@ -106,15 +87,13 @@ def ok_handler(
                         "avg_logprob": -0.2,
                     }
                 ],
-            }
+            },
         )
 
     return handler
 
 
-def usage(
-    budget: LLMBudget
-) -> tuple[int, int]:
+def usage(budget: LLMBudget) -> tuple[int, int]:
 
     data = budget.snapshot()[BUDGET_PROVIDER]
 
@@ -125,20 +104,13 @@ async def test_success_and_budget():
 
     seen = []
 
-    stt, budget = make_stt(
-        ok_handler(seen)
-    )
+    stt, budget = make_stt(ok_handler(seen))
 
-    text = await stt.transcribe(
-        b"RIFF-fake-wav",
-        2.4
-    )
+    text = await stt.transcribe(b"RIFF-fake-wav", 2.4)
 
     body = seen[0].content.decode("latin-1")
 
-    print(
-        f"[TEST] texto={text!r} uso={usage(budget)}"
-    )
+    print(f"[TEST] texto={text!r} uso={usage(budget)}")
 
     assert text == "Cosmo, que horas são?", text
     assert seen[0].url.path.endswith("/audio/transcriptions")
@@ -161,7 +133,7 @@ async def test_silence_and_hallucination():
                     {"text": " oi Cosmo", "no_speech_prob": 0.1, "avg_logprob": -0.3},
                     {"text": " obrigado.", "no_speech_prob": 0.9, "avg_logprob": -1.4},
                 ],
-            }
+            },
         )
     )
 
@@ -169,12 +141,7 @@ async def test_silence_and_hallucination():
 
     assert text == "oi Cosmo", text
 
-    stt, _ = make_stt(
-        ok_handler(
-            [],
-            {"text": " Legendas pela comunidade Amara.org"}
-        )
-    )
+    stt, _ = make_stt(ok_handler([], {"text": " Legendas pela comunidade Amara.org"}))
 
     text = await stt.transcribe(b"x", 1.0)
 
@@ -187,9 +154,11 @@ async def test_silence_and_hallucination():
         ("Legendas pela comunidade.", ""),
         (" Obrigado por assistir!", ""),
         ("Os aplausos foram altos na escola.", "Os aplausos foram altos na escola."),
-        ("Obrigado por assistir o filme comigo, Cosmo.", "Obrigado por assistir o filme comigo, Cosmo."),
+        (
+            "Obrigado por assistir o filme comigo, Cosmo.",
+            "Obrigado por assistir o filme comigo, Cosmo.",
+        ),
     ):
-
         stt, _ = make_stt(ok_handler([], {"text": heard}))
 
         text = await stt.transcribe(b"x", 1.0)
@@ -203,19 +172,13 @@ async def test_silence_and_hallucination():
         ("cosmo", ""),
         (" Cosmo, tudo bem?", "Cosmo, tudo bem?"),
     ):
-
-        stt, _ = make_stt(
-            ok_handler([], {"text": heard}),
-            prompt="Cosmo."
-        )
+        stt, _ = make_stt(ok_handler([], {"text": heard}), prompt="Cosmo.")
 
         text = await stt.transcribe(b"x", 1.0)
 
         assert text == expected, (heard, text)
 
-    print(
-        "[TEST] silêncio, alucinação e eco do prompt descartados"
-    )
+    print("[TEST] silêncio, alucinação e eco do prompt descartados")
 
 
 async def test_rate_limit_pause():
@@ -229,15 +192,12 @@ async def test_rate_limit_pause():
         return httpx.Response(
             429,
             headers={"retry-after": "120"},
-            json={"error": {"message": "rate limit"}}
+            json={"error": {"message": "rate limit"}},
         )
 
     clock = Clock()
 
-    stt, budget = make_stt(
-        handler,
-        clock=clock
-    )
+    stt, budget = make_stt(handler, clock=clock)
 
     try:
         await stt.transcribe(b"x", 1.0)
@@ -276,10 +236,7 @@ async def test_timeout_and_network():
 
     clock = Clock()
 
-    stt, _ = make_stt(
-        slow,
-        clock=clock
-    )
+    stt, _ = make_stt(slow, clock=clock)
 
     started = asyncio.get_running_loop().time()
 
@@ -299,10 +256,7 @@ async def test_timeout_and_network():
 
         raise httpx.ConnectError("sem rede", request=request)
 
-    stt, _ = make_stt(
-        offline,
-        clock=clock
-    )
+    stt, _ = make_stt(offline, clock=clock)
 
     try:
         await stt.transcribe(b"x", 1.0)
@@ -323,19 +277,14 @@ async def test_timeout_and_network():
 
     second = stt._cooldown_until - clock.now
 
-    print(
-        f"[TEST] pausas por falha de rede: {first:.0f}s, {second:.0f}s"
-    )
+    print(f"[TEST] pausas por falha de rede: {first:.0f}s, {second:.0f}s")
 
     assert first == 30 and second == 60, (first, second)
 
 
 async def test_daily_cap_and_no_key():
 
-    stt, budget = make_stt(
-        ok_handler([]),
-        daily_requests=2
-    )
+    stt, budget = make_stt(ok_handler([]), daily_requests=2)
 
     await stt.transcribe(b"x", 1.0)
     await stt.transcribe(b"x", 1.0)
@@ -349,25 +298,19 @@ async def test_daily_cap_and_no_key():
     os.environ.pop(KEY_ENV)
 
     try:
-
         reason = stt.unavailable_reason()
 
         assert reason == f"sem {KEY_ENV}", reason
 
     finally:
-
         os.environ[KEY_ENV] = "test-key"
 
-    off = GroqSTT(
-        cfg={"api_key_env": KEY_ENV},
-        provider="vosk"
-    )
+    off = GroqSTT(cfg={"api_key_env": KEY_ENV}, provider="vosk")
 
     assert off.unavailable_reason().startswith("desligado")
 
 
 class FakeGroq:
-
     def __init__(self, result=None, error=None):
 
         self.result = result
@@ -389,7 +332,6 @@ class FakeGroq:
 
 
 class FakeRecognizer:
-
     calls = 0
 
     def __init__(self, model, sample_rate):
@@ -408,15 +350,11 @@ class FakeRecognizer:
 
 def write_wav(seconds: float) -> str:
 
-    handle = tempfile.NamedTemporaryFile(
-        suffix=".wav",
-        delete=False
-    )
+    handle = tempfile.NamedTemporaryFile(suffix=".wav", delete=False)
 
     handle.close()
 
     with wave.open(handle.name, "wb") as wav:
-
         wav.setnchannels(1)
         wav.setsampwidth(2)
         wav.setframerate(16000)
@@ -435,7 +373,6 @@ async def test_engine_fallback():
     path = write_wav(1.5)
 
     try:
-
         fake = FakeGroq(result="Cosmo, tudo bem?")
 
         stt_engine_module.groq_stt = fake
@@ -451,9 +388,7 @@ async def test_engine_fallback():
 
         text = await stt_engine.transcribe(path)
 
-        print(
-            f"[TEST] fallback -> {text!r} ({stt_engine.last_source})"
-        )
+        print(f"[TEST] fallback -> {text!r} ({stt_engine.last_source})")
 
         assert text == "texto do vosk", text
         assert stt_engine.last_source == "vosk"
@@ -486,7 +421,6 @@ async def test_engine_fallback():
             pass
 
     finally:
-
         stt_engine_module.groq_stt = original_groq
         stt_engine_module.KaldiRecognizer = original_recognizer
 
@@ -497,16 +431,14 @@ def test_whisper_text_compat():
 
     # Whisper pontua e capitaliza; o Vosk não. Os casadores normalizam.
     assert local_command_parser.parse("Que horas são?") == "time_now"
-    assert follow_up_manager.strip_wake_word(
-        "Cosmo, que horas são?"
-    ).lower().startswith("que horas"), follow_up_manager.strip_wake_word(
-        "Cosmo, que horas são?"
-    )
+    assert (
+        follow_up_manager.strip_wake_word("Cosmo, que horas são?")
+        .lower()
+        .startswith("que horas")
+    ), follow_up_manager.strip_wake_word("Cosmo, que horas são?")
     assert follow_up_manager.is_noise_transcript("Hum.")
 
-    print(
-        "[TEST] texto pontuado do Whisper casa com comandos locais"
-    )
+    print("[TEST] texto pontuado do Whisper casa com comandos locais")
 
 
 async def main():
@@ -514,7 +446,6 @@ async def main():
     os.environ[KEY_ENV] = "test-key"
 
     try:
-
         await test_success_and_budget()
         await test_silence_and_hallucination()
         await test_rate_limit_pause()
@@ -524,16 +455,10 @@ async def main():
         test_whisper_text_compat()
 
     finally:
-
         os.environ.pop(KEY_ENV, None)
 
-    print(
-        "\n[TEST] STT Groq + Vosk de reserva validado."
-    )
+    print("\n[TEST] STT Groq + Vosk de reserva validado.")
 
 
 if __name__ == "__main__":
-
-    asyncio.run(
-        main()
-    )
+    asyncio.run(main())

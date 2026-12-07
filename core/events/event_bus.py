@@ -2,7 +2,6 @@ from collections import defaultdict
 
 
 class EventBus:
-
     def __init__(self):
         self.listeners = defaultdict(list)
 
@@ -20,14 +19,14 @@ class EventBus:
 
 event_bus = EventBus()
 
-#Próximo Upgrade Futuro
+# Próximo Upgrade Futuro
 
-#Depois:
+# Depois:
 
-#async event bus
-#prioridades
-#middlewares
-#fila
-#debounce
-#IPC
-#distributed events
+# async event bus
+# prioridades
+# middlewares
+# fila
+# debounce
+# IPC
+# distributed events

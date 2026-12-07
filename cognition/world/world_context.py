@@ -32,7 +32,6 @@ _IDENTITY_MODULE = "cosmo.vision.recognition.identity"
 
 
 def _loaded_engine():
-
     """O behavior_engine, se já foi carregado (nunca cria um)."""
 
     module = sys.modules.get(_ENGINE_MODULE)
@@ -41,7 +40,6 @@ def _loaded_engine():
 
 
 def _current_person():
-
     """Pessoa reconhecida agora, se a visão já carregou (nunca a cria)."""
 
     module = sys.modules.get(_IDENTITY_MODULE)
@@ -51,13 +49,7 @@ def _current_person():
 
 
 class WorldContext:
-
-    def __init__(
-        self,
-        weather=None,
-        engine_getter=None,
-        person_getter=None
-    ):
+    def __init__(self, weather=None, engine_getter=None, person_getter=None):
 
         self._weather = weather
         self.engine_getter = engine_getter or _loaded_engine
@@ -67,7 +59,6 @@ class WorldContext:
     def weather(self):
 
         if self._weather is None:
-
             from cosmo.cognition.world.weather import weather_service
 
             self._weather = weather_service
@@ -84,14 +75,12 @@ class WorldContext:
         return ""
 
     def who(self) -> str:
-
         """Quem está na frente pelo nome (F4.1); "" se não se sabe."""
 
         try:
             person = self.person_getter()
 
         except Exception as error:
-
             logger.debug(f"Contexto: reconhecimento indisponível: {error}")
 
             return ""
@@ -123,7 +112,6 @@ class WorldContext:
             return MOOD_TEXTS.get(engine.current_mood(), "")
 
         except Exception as error:
-
             logger.debug(f"Contexto: drives indisponíveis: {error}")
 
             return ""
@@ -134,15 +122,11 @@ class WorldContext:
             return self.weather.line()
 
         except Exception as error:
-
             logger.debug(f"Contexto: clima indisponível: {error}")
 
             return ""
 
-    def line(
-        self,
-        compact: bool = False
-    ) -> str:
+    def line(self, compact: bool = False) -> str:
 
         if compact:
             return self.presence()
@@ -150,7 +134,6 @@ class WorldContext:
         parts = []
 
         for part in (self.presence(), self.mood(), self.weather_text()):
-
             if not part:
                 continue
 

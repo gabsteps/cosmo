@@ -27,7 +27,6 @@ from cosmo.vision.camera.frame_store import frame_store
 
 
 class CameraStateGuard:
-
     """Salva e restaura o estado do camera_manager e do frame_store."""
 
     FIELDS = (
@@ -40,10 +39,7 @@ class CameraStateGuard:
 
     def __enter__(self):
 
-        self.saved = {
-            name: getattr(camera_manager, name)
-            for name in self.FIELDS
-        }
+        self.saved = {name: getattr(camera_manager, name) for name in self.FIELDS}
         self.saved_store = frame_store.last_snapshot_path
         self.tmp = tempfile.TemporaryDirectory()
         self.path = Path(self.tmp.name) / "latest.jpg"
@@ -59,10 +55,7 @@ class CameraStateGuard:
 
     def write(self, age_seconds: float = 0.0):
 
-        cv2.imwrite(
-            str(self.path),
-            np.full((48, 64), 120, dtype=np.uint8)
-        )
+        cv2.imwrite(str(self.path), np.full((48, 64), 120, dtype=np.uint8))
 
         mtime = time.time() - age_seconds
 
@@ -80,7 +73,6 @@ class CameraStateGuard:
 def test_status_by_state_and_age():
 
     with CameraStateGuard() as guard:
-
         info = camera_manager.served_snapshot_info()
         assert info == {"file_at": None, "age_seconds": None, "status": "none"}, info
 
@@ -127,7 +119,6 @@ def test_snapshot_endpoint_headers():
     client = TestClient(app)
 
     with CameraStateGuard() as guard:
-
         guard.write(age_seconds=300)
         camera_manager.camera_state = camera_module.CAMERA_STATE_BLACK
 

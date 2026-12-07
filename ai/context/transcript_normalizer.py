@@ -1,14 +1,7 @@
 class TranscriptNormalizer:
-
     def __init__(self):
 
-        self.wake_words = {
-            "cosmo",
-            "cosmos",
-            "cosme",
-            "zenith",
-            "zênite"
-        }
+        self.wake_words = {"cosmo", "cosmos", "cosme", "zenith", "zênite"}
 
     def normalize(self, text: str) -> str:
 

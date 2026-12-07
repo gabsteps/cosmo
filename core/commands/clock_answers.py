@@ -15,18 +15,44 @@ _picker = FreshPicker()
 
 
 HOUR_WORDS = (
-    "meia-noite", "uma", "duas", "três", "quatro", "cinco", "seis",
-    "sete", "oito", "nove", "dez", "onze", "meio-dia",
+    "meia-noite",
+    "uma",
+    "duas",
+    "três",
+    "quatro",
+    "cinco",
+    "seis",
+    "sete",
+    "oito",
+    "nove",
+    "dez",
+    "onze",
+    "meio-dia",
 )
 
 WEEKDAYS = (
-    "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira",
-    "sexta-feira", "sábado", "domingo",
+    "segunda-feira",
+    "terça-feira",
+    "quarta-feira",
+    "quinta-feira",
+    "sexta-feira",
+    "sábado",
+    "domingo",
 )
 
 MONTHS = (
-    "janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho",
-    "agosto", "setembro", "outubro", "novembro", "dezembro",
+    "janeiro",
+    "fevereiro",
+    "março",
+    "abril",
+    "maio",
+    "junho",
+    "julho",
+    "agosto",
+    "setembro",
+    "outubro",
+    "novembro",
+    "dezembro",
 )
 
 TIME_TEMPLATES = (
@@ -75,7 +101,6 @@ def period(hour: int) -> str:
 
 
 def clock_phrase(now: datetime) -> str:
-
     """
     14:20 -> "duas e vinte da tarde"; 12:00 -> "meio-dia";
     00:05 -> "meia-noite e 5"; 13:00 -> "uma da tarde em ponto".
@@ -112,10 +137,7 @@ def _verb(now: datetime) -> str:
     return "é" if now.hour in (0, 1, 12, 13) else "são"
 
 
-def time_answer(
-    now: datetime | None = None,
-    rng: random.Random | None = None
-) -> str:
+def time_answer(now: datetime | None = None, rng: random.Random | None = None) -> str:
 
     now = now or datetime.now()
     rng = rng or random
@@ -136,10 +158,7 @@ def time_answer(
     return _first_upper(text)
 
 
-def date_answer(
-    now: datetime | None = None,
-    rng: random.Random | None = None
-) -> str:
+def date_answer(now: datetime | None = None, rng: random.Random | None = None) -> str:
 
     now = now or datetime.now()
     rng = rng or random
@@ -154,8 +173,7 @@ def date_answer(
 
 
 def weekday_answer(
-    now: datetime | None = None,
-    rng: random.Random | None = None
+    now: datetime | None = None, rng: random.Random | None = None
 ) -> str:
 
     now = now or datetime.now()
@@ -168,8 +186,10 @@ def weekday_answer(
     )
 
     comments = (
-        FRIDAY_COMMENTS if now.weekday() == 4
-        else WEEKEND_COMMENTS if now.weekday() >= 5
+        FRIDAY_COMMENTS
+        if now.weekday() == 4
+        else WEEKEND_COMMENTS
+        if now.weekday() >= 5
         else ()
     )
 

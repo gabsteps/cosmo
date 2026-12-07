@@ -11,107 +11,69 @@ import asyncio
 import collections
 import time
 
-from cosmo.audio.input.microphone_stream import (
-    MicrophoneStream
-)
+from cosmo.audio.input.microphone_stream import MicrophoneStream
 
-from cosmo.audio.tts.tts_manager import (
-    tts_manager
-)
+from cosmo.audio.tts.tts_manager import tts_manager
 
-from cosmo.audio.tts.tts_pipeline import (
-    tts_pipeline
-)
+from cosmo.audio.tts.tts_pipeline import tts_pipeline
 
-from cosmo.audio.stt.stt_engine import (
-    stt_engine
-)
+from cosmo.audio.stt.stt_engine import stt_engine
 
-from cosmo.audio.capture.audio_capture_manager import (
-    audio_capture_manager
-)
+from cosmo.audio.capture.audio_capture_manager import audio_capture_manager
 
-from cosmo.audio.wakeword.wakeword_manager import (
-    wakeword_manager
-)
+from cosmo.audio.wakeword.wakeword_manager import wakeword_manager
 
-from cosmo.core.events.async_event_bus import (
-    async_event_bus
-)
+from cosmo.core.events.async_event_bus import async_event_bus
 
 from cosmo.core.events.listeners import (
     wakeword_listener,
     stt_listener,
-    transcript_listener
+    transcript_listener,
 )
 
-from cosmo.core.runtime.runtime_state import (
-    runtime_state
-)
+from cosmo.core.runtime.runtime_state import runtime_state
 
-from cosmo.cognition.conversation.conversation_session import (
-    conversation_session
-)
+from cosmo.cognition.conversation.conversation_session import conversation_session
 
 from cosmo.tests.test_microphone_stream import (
     CHUNK_SIZE,
     SAMPLE_RATE,
     FakePyAudio,
-    LogCapture
+    LogCapture,
 )
 
-from cosmo.tests.test_audio_capture import (
-    loud,
-    silence
-)
+from cosmo.tests.test_audio_capture import loud, silence
 
 
 class LiveStream:
-
     """
     Stream falso contínuo (~5ms por chunk): silêncio, ou o roteiro
     carregado quando a captura se inscreve.
     """
 
-    def __init__(
-        self
-    ):
+    def __init__(self):
 
         self.script = collections.deque()
         self.index = 0
 
-    def read(
-        self,
-        chunk_size,
-        exception_on_overflow=False
-    ):
+    def read(self, chunk_size, exception_on_overflow=False):
 
-        time.sleep(
-            0.005
-        )
+        time.sleep(0.005)
 
         self.index += 1
 
         try:
-
             builder = self.script.popleft()
 
         except IndexError:
-
             builder = silence
 
-        return builder(
-            self.index % 30000
-        )
+        return builder(self.index % 30000)
 
-    def stop_stream(
-        self
-    ):
+    def stop_stream(self):
         pass
 
-    def close(
-        self
-    ):
+    def close(self):
         pass
 
 
@@ -120,51 +82,30 @@ spoken = []
 transcribe_calls = []
 
 
-async def fake_speak(
-    text,
-    *args,
-    **kwargs
-):
+async def fake_speak(text, *args, **kwargs):
 
     # Nada toca: só registra o texto.
-    spoken.append(
-        text
-    )
+    spoken.append(text)
 
-    await asyncio.sleep(
-        0.01
-    )
+    await asyncio.sleep(0.01)
 
 
-async def wait_until(
-    condition,
-    timeout: float
-) -> bool:
+async def wait_until(condition, timeout: float) -> bool:
 
     deadline = time.perf_counter() + timeout
 
     while time.perf_counter() < deadline:
-
         if condition():
             return True
 
-        await asyncio.sleep(
-            0.02
-        )
+        await asyncio.sleep(0.02)
 
     return condition()
 
 
-async def run_case(
-    name: str,
-    stream: LiveStream,
-    script: list,
-    transcribe
-) -> None:
+async def run_case(name: str, stream: LiveStream, script: list, transcribe) -> None:
 
-    print(
-        f"\n[TEST] {name}"
-    )
+    print(f"\n[TEST] {name}")
 
     spoken.clear()
 
@@ -175,23 +116,14 @@ async def run_case(
     previous_subscription = wakeword_manager._subscription
 
     if previous_subscription is None:
-        raise AssertionError(
-            "Wake word deveria estar inscrita antes do caso"
-        )
+        raise AssertionError("Wake word deveria estar inscrita antes do caso")
 
     # O roteiro entra quando a captura se inscrever.
     stream.pending_script = script
 
-    await wakeword_listener.on_wake_word_detected(
-        {
-            "word": "cosmo"
-        }
-    )
+    await wakeword_listener.on_wake_word_detected({"word": "cosmo"})
 
-    left_idle = await wait_until(
-        lambda: runtime_state.mode != "idle",
-        timeout=2
-    )
+    left_idle = await wait_until(lambda: runtime_state.mode != "idle", timeout=2)
 
     back = await wait_until(
         lambda: (
@@ -203,7 +135,7 @@ async def run_case(
                 or wakeword_listener._wakeword_flow_task.done()
             )
         ),
-        timeout=15
+        timeout=15,
     )
 
     result = audio_capture_manager.last_result
@@ -222,9 +154,7 @@ async def run_case(
         )
 
     # Deixa passar o cooldown curto do TTS antes do próximo caso.
-    await asyncio.sleep(
-        0.3
-    )
+    await asyncio.sleep(0.3)
 
     return result
 
@@ -244,9 +174,7 @@ async def main():
 
     stream.pending_script = []
 
-    service = MicrophoneStream(
-        pyaudio_factory=lambda: FakePyAudio(stream=stream)
-    )
+    service = MicrophoneStream(pyaudio_factory=lambda: FakePyAudio(stream=stream))
 
     service.sample_rate = SAMPLE_RATE
     service.chunk_size = CHUNK_SIZE
@@ -257,23 +185,12 @@ async def main():
 
     original_subscribe = service.subscribe
 
-    def subscribe(
-        name,
-        *args,
-        **kwargs
-    ):
+    def subscribe(name, *args, **kwargs):
 
-        subscription = original_subscribe(
-            name,
-            *args,
-            **kwargs
-        )
+        subscription = original_subscribe(name, *args, **kwargs)
 
         if name == "capture":
-
-            stream.script.extend(
-                stream.pending_script
-            )
+            stream.script.extend(stream.pending_script)
 
         return subscription
 
@@ -292,34 +209,21 @@ async def main():
     ]
 
     try:
-
         if not await wait_until(
-            lambda: (
-                service.ready
-                and wakeword_manager._subscription is not None
-            ),
-            timeout=10
+            lambda: service.ready and wakeword_manager._subscription is not None,
+            timeout=10,
         ):
-            raise AssertionError(
-                "Microfone/wake word não ficaram prontos"
-            )
+            raise AssertionError("Microfone/wake word não ficaram prontos")
 
         # 1) Falso positivo + silêncio: sem STT, sem fala, idle.
-        async def never_called(
-            file_path
-        ):
+        async def never_called(file_path):
 
-            transcribe_calls.append(
-                file_path
-            )
+            transcribe_calls.append(file_path)
 
             return "não deveria ser chamado"
 
         result = await run_case(
-            "Sem fala: volta a idle sem STT e sem falar",
-            stream,
-            [],
-            never_called
+            "Sem fala: volta a idle sem STT e sem falar", stream, [], never_called
         )
 
         if (
@@ -329,28 +233,22 @@ async def main():
             or len(spoken) != 1
         ):
             raise AssertionError(
-                "Sem fala: deveria parar em 47 chunks (6s), sem STT "
-                "e só com o 'Oi?'"
+                "Sem fala: deveria parar em 47 chunks (6s), sem STT e só com o 'Oi?'"
             )
 
         # 2) Fala detectada, mas o STT não reconhece nada.
-        async def empty_transcript(
-            file_path
-        ):
+        async def empty_transcript(file_path):
 
-            transcribe_calls.append(
-                file_path
-            )
+            transcribe_calls.append(file_path)
 
             return ""
 
         with LogCapture() as logs:
-
             result = await run_case(
                 "Transcript vazio: fala o stt_empty e volta a idle",
                 stream,
                 [silence] * 3 + [loud] * 8,
-                empty_transcript
+                empty_transcript,
             )
 
         if (
@@ -359,61 +257,40 @@ async def main():
             or len(spoken) != 2
         ):
             raise AssertionError(
-                "Transcript vazio: deveria transcrever 1x e falar "
-                "o stt_empty"
+                "Transcript vazio: deveria transcrever 1x e falar o stt_empty"
             )
 
-        transitions = logs.messages(
-            "-> transcribing"
-        )
+        transitions = logs.messages("-> transcribing")
 
-        print(
-            f"[TEST] transições para transcribing: {transitions}"
-        )
+        print(f"[TEST] transições para transcribing: {transitions}")
 
-        if (
-            len(transitions) != 1
-            or "listening -> transcribing" not in transitions[0]
-        ):
+        if len(transitions) != 1 or "listening -> transcribing" not in transitions[0]:
             raise AssertionError(
-                "Deveria haver uma única transição listening -> "
-                "transcribing"
+                "Deveria haver uma única transição listening -> transcribing"
             )
 
         if not logs.messages("Captura encerrada por silêncio: "):
-            raise AssertionError(
-                "Faltou o log de fim da captura"
-            )
+            raise AssertionError("Faltou o log de fim da captura")
 
         # 3) Exceção no STT (gera log ERROR esperado).
-        async def failing_transcribe(
-            file_path
-        ):
+        async def failing_transcribe(file_path):
 
-            transcribe_calls.append(
-                file_path
-            )
+            transcribe_calls.append(file_path)
 
-            raise RuntimeError(
-                "STT falhou (simulado)"
-            )
+            raise RuntimeError("STT falhou (simulado)")
 
         result = await run_case(
             "Exceção no STT: volta a idle (log ERROR esperado)",
             stream,
             [silence] * 3 + [loud] * 8,
-            failing_transcribe
+            failing_transcribe,
         )
 
         if len(transcribe_calls) != 1 or len(spoken) != 1:
-            raise AssertionError(
-                "Exceção no STT: deveria tentar 1x e não falar"
-            )
+            raise AssertionError("Exceção no STT: deveria tentar 1x e não falar")
 
         # 4) Detecção ignorada (modo segue idle): sem cooldown.
-        print(
-            "\n[TEST] Detecção ignorada: sem cooldown de 2s"
-        )
+        print("\n[TEST] Detecção ignorada: sem cooldown de 2s")
 
         started_at = time.perf_counter()
 
@@ -421,32 +298,19 @@ async def main():
 
         elapsed = time.perf_counter() - started_at
 
-        print(
-            f"[TEST] tratada={handled} em {elapsed:.2f}s"
-        )
+        print(f"[TEST] tratada={handled} em {elapsed:.2f}s")
 
         if handled or elapsed > 1.5:
-            raise AssertionError(
-                "Detecção com modo idle deveria contar como ignorada"
-            )
+            raise AssertionError("Detecção com modo idle deveria contar como ignorada")
 
-        print(
-            "\n[TEST] Fluxo captura -> idle validado."
-        )
+        print("\n[TEST] Fluxo captura -> idle validado.")
 
     finally:
-
         for task in tasks:
             task.cancel()
 
-        await asyncio.gather(
-            *tasks,
-            return_exceptions=True
-        )
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 if __name__ == "__main__":
-
-    asyncio.run(
-        main()
-    )
+    asyncio.run(main())

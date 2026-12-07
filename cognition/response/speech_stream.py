@@ -82,32 +82,25 @@ _LEADING_TAG = re.compile(
 )
 
 _NAMES = "|".join(
-    sorted(
-        {*EMOTIONS, "sem graça", *EMOTION_ALIASES},
-        key=len,
-        reverse=True
-    )
+    sorted({*EMOTIONS, "sem graça", *EMOTION_ALIASES}, key=len, reverse=True)
 ).replace("_", "[ _]")
 
 # Tag sem fecho, mas com nome conhecido ("[feliz Oi!").
 _LOOSE_TAG = re.compile(
     r"^\s*[*_]*\s*[\[(]\s*(" + _NAMES + r")\b\s*[\])]?\s*[*_]*\s*[:\-–]?\s*",
-    re.IGNORECASE
+    re.IGNORECASE,
 )
 
 # Tag de emoção conhecida no meio do texto (o modelo às vezes repete).
 _INLINE_TAG = re.compile(
-    r"\s*[*_]*[\[(]\s*(?:" + _NAMES + r")\s*[\])][*_]*",
-    re.IGNORECASE
+    r"\s*[*_]*[\[(]\s*(?:" + _NAMES + r")\s*[\])][*_]*", re.IGNORECASE
 )
 
 # Quanto texto esperar pela tag antes de desistir (no streaming).
 TAG_WAIT_CHARS = 40
 
 # Fim de frase: . ! ? … (repetidos), aspas/parênteses de fecho e espaço.
-_BOUNDARY = re.compile(
-    r"[.!?…]+[\"'”’)\]]*\s+"
-)
+_BOUNDARY = re.compile(r"[.!?…]+[\"'”’)\]]*\s+")
 
 MIN_SENTENCE_CHARS = 12
 
@@ -119,17 +112,12 @@ def _normalize(name: str) -> str:
 
     name = unicodedata.normalize("NFD", name.lower().strip())
 
-    name = "".join(
-        char
-        for char in name
-        if unicodedata.category(char) != "Mn"
-    )
+    name = "".join(char for char in name if unicodedata.category(char) != "Mn")
 
     return re.sub(r"[\s\-]+", "_", name)
 
 
 def emotion_from_name(name: str | None) -> str:
-
     """Nome da tag -> emoção conhecida (desconhecida = neutro)."""
 
     if not name:
@@ -149,7 +137,6 @@ def strip_inline_tags(text: str) -> str:
 
 
 def parse_emotion(text: str) -> tuple[str, str]:
-
     """
     "[Feliz] Oi!" -> ("feliz", "Oi!"). Sem tag: ("neutro", texto).
     Tag com cara de tag mas desconhecida sai do texto do mesmo jeito.
@@ -164,12 +151,11 @@ def parse_emotion(text: str) -> tuple[str, str]:
 
     return (
         emotion_from_name(match.group(1)),
-        strip_inline_tags(text[match.end():]).strip(),
+        strip_inline_tags(text[match.end() :]).strip(),
     )
 
 
 class TagReader:
-
     """Separa a tag do início de um texto que chega aos pedaços."""
 
     def __init__(self):
@@ -178,11 +164,7 @@ class TagReader:
         self.resolved = False
         self.emotion = NEUTRAL
 
-    def feed(
-        self,
-        chunk: str
-    ) -> str:
-
+    def feed(self, chunk: str) -> str:
         """Devolve o texto já livre da tag ("" enquanto espera)."""
 
         if self.resolved:
@@ -201,10 +183,9 @@ class TagReader:
         match = _LEADING_TAG.match(self.buffer)
 
         if match is not None:
-
             # Espera o caractere seguinte: "**" e ":" depois da tag
             # também saem.
-            rest = self.buffer[match.end():]
+            rest = self.buffer[match.end() :]
 
             if rest or len(self.buffer) >= TAG_WAIT_CHARS:
                 return self._resolve(match)
@@ -225,14 +206,10 @@ class TagReader:
             return ""
 
         return self._resolve(
-            _LEADING_TAG.match(self.buffer)
-            or _LOOSE_TAG.match(self.buffer)
+            _LEADING_TAG.match(self.buffer) or _LOOSE_TAG.match(self.buffer)
         )
 
-    def _resolve(
-        self,
-        match
-    ) -> str:
+    def _resolve(self, match) -> str:
 
         self.resolved = True
 
@@ -241,7 +218,7 @@ class TagReader:
 
         else:
             self.emotion = emotion_from_name(match.group(1))
-            text = self.buffer[match.end():]
+            text = self.buffer[match.end() :]
 
         self.buffer = ""
 
@@ -258,8 +235,8 @@ DATA_TAGS = (
 # Marcação sem fecho: depois disto, decide com o que tem.
 MAX_DATA_TAG_CHARS = 300
 
-class DataTagReader:
 
+class DataTagReader:
     """
     Separa as marcações de dados de um texto que chega aos pedaços.
     Só vale "[nome:" ou "[nome]" com um nome conhecido; um "[" segura o
@@ -273,17 +250,12 @@ class DataTagReader:
         self.tags: list[tuple[str, str]] = []
         self._hold = ""
 
-    def feed(
-        self,
-        chunk: str
-    ) -> str:
+    def feed(self, chunk: str) -> str:
 
         out = []
 
         for char in chunk or "":
-
             if not self._hold:
-
                 if char == "[":
                     self._hold = char
 
@@ -297,7 +269,6 @@ class DataTagReader:
             state = self._state(final=False)
 
             if state == "release":
-
                 hold, self._hold = self._hold, ""
 
                 out.append(hold[0])
@@ -322,11 +293,7 @@ class DataTagReader:
 
         return hold[0] + self.feed(hold[1:]) + self.flush()
 
-    def _state(
-        self,
-        final: bool
-    ) -> str:
-
+    def _state(self, final: bool) -> str:
         """wait | release | done (guardada em self.tags) | drop."""
 
         body = self._hold[1:]
@@ -334,7 +301,6 @@ class DataTagReader:
         name = ""
 
         for char in stripped:
-
             letter = _normalize(char)
 
             if not letter.isalpha():
@@ -342,11 +308,10 @@ class DataTagReader:
 
             name += letter
 
-        rest = stripped[len(name):]
+        rest = stripped[len(name) :]
         prefix = any(key.startswith(name) for key in DATA_TAGS)
 
         if not rest:
-
             if not final:
                 return "wait" if prefix else "release"
 
@@ -366,7 +331,6 @@ class DataTagReader:
             return "release"
 
         if body.endswith("]"):
-
             value = after[1:-1].strip() if after[0] == ":" else ""
 
             self.tags.append((name, value))
@@ -380,8 +344,7 @@ class DataTagReader:
 
 
 def parse_data_tags(text: str) -> tuple[str, list[tuple[str, str]]]:
-
-    """"Legal! [aprendi: x]" -> ("Legal!", [("aprendi", "x")])."""
+    """ "Legal! [aprendi: x]" -> ("Legal!", [("aprendi", "x")])."""
 
     reader = DataTagReader()
 
@@ -391,24 +354,17 @@ def parse_data_tags(text: str) -> tuple[str, list[tuple[str, str]]]:
 
 
 class SentenceSplitter:
-
     """
     Corta frases completas: . ! ? ou … seguidos de espaço (ou o fim do
     stream). Frase com menos de min_chars junta com a seguinte.
     """
 
-    def __init__(
-        self,
-        min_chars: int = MIN_SENTENCE_CHARS
-    ):
+    def __init__(self, min_chars: int = MIN_SENTENCE_CHARS):
 
         self.min_chars = min_chars
         self.buffer = ""
 
-    def feed(
-        self,
-        chunk: str
-    ) -> list[str]:
+    def feed(self, chunk: str) -> list[str]:
 
         self.buffer += chunk or ""
 
@@ -416,8 +372,7 @@ class SentenceSplitter:
         start = 0
 
         for match in _BOUNDARY.finditer(self.buffer):
-
-            candidate = self.buffer[start:match.end()].strip()
+            candidate = self.buffer[start : match.end()].strip()
 
             if len(candidate) < self.min_chars:
                 continue
@@ -437,10 +392,7 @@ class SentenceSplitter:
         return rest
 
 
-def split_sentences(
-    text: str,
-    min_chars: int = MIN_SENTENCE_CHARS
-) -> list[str]:
+def split_sentences(text: str, min_chars: int = MIN_SENTENCE_CHARS) -> list[str]:
 
     splitter = SentenceSplitter(min_chars)
 
@@ -454,7 +406,6 @@ def split_sentences(
 
 
 class SpeechStream:
-
     """
     Destino do texto do LLM em streaming (sink do LLMRouter).
 
@@ -474,7 +425,7 @@ class SpeechStream:
         on_start=None,
         text_filter=None,
         min_chars: int = MIN_SENTENCE_CHARS,
-        on_emotion=None
+        on_emotion=None,
     ):
 
         self.on_start = on_start
@@ -498,12 +449,7 @@ class SpeechStream:
         self._head = ""
         self._emotion_sent = False
 
-    def _notify_emotion(
-        self,
-        text: str = "",
-        force: bool = False
-    ) -> None:
-
+    def _notify_emotion(self, text: str = "", force: bool = False) -> None:
         """Avisa a emoção quando já dá para ver o começo da fala."""
 
         if self._emotion_sent or self.on_emotion is None:
@@ -547,10 +493,7 @@ class SpeechStream:
 
         return self.parts[0] if self.parts else ""
 
-    async def feed(
-        self,
-        chunk: str
-    ) -> None:
+    async def feed(self, chunk: str) -> None:
 
         if self.finished or not chunk:
             return
@@ -572,10 +515,7 @@ class SpeechStream:
 
         self._new_parsers()
 
-    async def finish(
-        self,
-        drop_partial: bool = False
-    ) -> None:
+    async def finish(self, drop_partial: bool = False) -> None:
 
         if self.finished:
             return
@@ -595,10 +535,7 @@ class SpeechStream:
         if rest and not drop_partial:
             await self._emit(rest)
 
-    async def _emit(
-        self,
-        sentence: str
-    ) -> None:
+    async def _emit(self, sentence: str) -> None:
 
         sentence = strip_inline_tags(sentence)
 
@@ -616,7 +553,6 @@ class SpeechStream:
         self._notify_emotion(force=True)
 
         if not self.started:
-
             self.started = True
 
             if self.on_start is not None:
@@ -626,18 +562,15 @@ class SpeechStream:
             self.queue.put_nowait(sentence)
 
     def close(self) -> None:
-
         """Sem mais frases: o TTS termina depois da última."""
 
         if not self.closed:
-
             self.closed = True
             self.queue.put_nowait(None)
 
     async def sentences(self):
 
         while True:
-
             sentence = await self.queue.get()
 
             if sentence is None:

@@ -50,8 +50,8 @@ from cosmo.cognition.world.world_context import (
 # APOIO
 # =========================
 
-class TestDB:
 
+class TestDB:
     """Mesma interface do Database (execute/fetchone/fetchall)."""
 
     def __init__(self):
@@ -105,7 +105,6 @@ def random_unit():
 
 
 def near(base, cos: float):
-
     """Vetor com cosseno ~cos em relação a base."""
 
     noise = RNG.normal(size=DIM).astype(np.float32)
@@ -116,7 +115,6 @@ def near(base, cos: float):
 
 
 class FakeEmbedder:
-
     """landmarks = o próprio vetor (o teste escolhe o embedding)."""
 
     ready = True
@@ -141,7 +139,10 @@ def detection(vector, width=120, confidence=0.95):
         "face_count": 1,
         "faces": [
             {
-                "x": 100, "y": 80, "width": width, "height": width,
+                "x": 100,
+                "y": 80,
+                "width": width,
+                "height": width,
                 "confidence": confidence,
                 "landmarks": vector,
             }
@@ -181,7 +182,6 @@ CFG = {
 
 
 class Clock:
-
     def __init__(self, t=1_800_000_000.0):
 
         self.t = t
@@ -197,10 +197,7 @@ def make(cfg=None):
     repo = PersonRepository(database=db)
     clock = Clock()
     identity = FaceIdentity(
-        repo=repo,
-        embedder=FakeEmbedder(),
-        cfg=dict(CFG, **(cfg or {})),
-        clock=clock
+        repo=repo, embedder=FakeEmbedder(), cfg=dict(CFG, **(cfg or {})), clock=clock
     )
 
     return identity, repo, clock, db
@@ -211,7 +208,6 @@ def feed(identity, clock, vector, times=1, dt=1.0, **kwargs):
     events = []
 
     for _ in range(times):
-
         events.extend(identity.observe(FRAME, detection(vector, **kwargs)))
         clock.t += dt
 
@@ -219,7 +215,6 @@ def feed(identity, clock, vector, times=1, dt=1.0, **kwargs):
 
 
 def named(repo, name):
-
     """Pessoas com este nome (o nome não é chave: pode haver várias)."""
 
     return [p for p in repo.list() if p["name"] == name]
@@ -239,6 +234,7 @@ def recognized(events):
 # 1. BANCO
 # =========================
 
+
 def test_repository_schema_and_crud():
 
     db = TestDB()
@@ -248,10 +244,7 @@ def test_repository_schema_and_crud():
     repo.ensure_schema()
     PersonRepository(database=db).ensure_schema()
 
-    tables = {
-        row["name"]
-        for row in db.fetchall("SELECT name FROM sqlite_master")
-    }
+    tables = {row["name"] for row in db.fetchall("SELECT name FROM sqlite_master")}
     assert {"persons", "face_embeddings"} <= tables, tables
 
     assert repo.next_visitor_name() == "visitante 1"
@@ -295,12 +288,15 @@ def test_repository_schema_and_crud():
     assert db.fetchone("SELECT COUNT(*) AS n FROM memories")["n"] == 0
     assert db.fetchone("SELECT COUNT(*) AS n FROM curiosities")["n"] == 0
 
-    print("banco: persons/face_embeddings idempotente, promover, juntar, teto, apagar: ok")
+    print(
+        "banco: persons/face_embeddings idempotente, promover, juntar, teto, apagar: ok"
+    )
 
 
 # =========================
 # 2. IDENTIDADE
 # =========================
+
 
 def test_unknown_recurring_becomes_visitor():
 
@@ -341,7 +337,9 @@ def test_unknown_recurring_becomes_visitor():
         feed(third, clock3, random_unit())
     assert repo3.list() == [], repo3.list()
 
-    print("visitante: rosto recorrente coerente vira 'visitante 1'; borrado/misturado não: ok")
+    print(
+        "visitante: rosto recorrente coerente vira 'visitante 1'; borrado/misturado não: ok"
+    )
 
 
 def test_thresholds_confirmation_and_rate():
@@ -395,7 +393,9 @@ def test_thresholds_confirmation_and_rate():
     identity.reset("teste")
     assert identity.current_person() is None
 
-    print("limiares: certo >= 0,42, 'acho' 0,30-0,42, 2 frames, 1/s, top3 x max, reset: ok")
+    print(
+        "limiares: certo >= 0,42, 'acho' 0,30-0,42, 2 frames, 1/s, top3 x max, reset: ok"
+    )
 
 
 def test_sightings_and_seen():
@@ -454,7 +454,9 @@ def test_enrollment():
     assert identity.enrollment is None
     assert identity.last_enrollment["status"] == "incompleto"
     done = finished(events)
-    assert done and done[0]["status"] == "incompleto" and done[0]["name"] == "Pedro", done
+    assert done and done[0]["status"] == "incompleto" and done[0]["name"] == "Pedro", (
+        done
+    )
 
     # Mais amostras de quem já era conhecido: known no resultado.
     identity.start_enrollment("Gabriel", person_id=pid, now=clock.t, known=True)
@@ -490,7 +492,9 @@ def test_enrollment():
     assert len(lucas) == 1 and lucas[0]["id"] == visitor["person_id"], (lucas, visitor)
     assert len(repo3.list()) == 1
 
-    print("cadastro: 8 amostras diferentes, prazo (<5 nada, 5 grava), promove provisória: ok")
+    print(
+        "cadastro: 8 amostras diferentes, prazo (<5 nada, 5 grava), promove provisória: ok"
+    )
 
 
 def test_name_never_merges_and_forget():
@@ -543,7 +547,9 @@ def test_name_never_merges_and_forget():
     assert db.fetchone("SELECT COUNT(*) AS n FROM memories")["n"] == 0
     assert identity.current_person() is None
 
-    print("nome: promove sem juntar, nome repetido = pessoas distintas, junção só explícita, apagar: ok")
+    print(
+        "nome: promove sem juntar, nome repetido = pessoas distintas, junção só explícita, apagar: ok"
+    )
 
 
 def enroll(identity, clock, name, face, cos=0.8, n=8, **kwargs):
@@ -611,12 +617,15 @@ def test_two_gabriels_never_mix():
     rows = db.fetchall("SELECT person_id FROM memories")
     assert [r["person_id"] for r in rows] == [id_a]
 
-    print("dois Gabriel: ids, embeddings e memórias separados; rosto decide, nome nunca: ok")
+    print(
+        "dois Gabriel: ids, embeddings e memórias separados; rosto decide, nome nunca: ok"
+    )
 
 
 # =========================
 # 3. APRESENTAÇÕES POR VOZ
 # =========================
+
 
 def test_parse_phrases():
 
@@ -652,13 +661,21 @@ def test_parse_phrases():
     from cosmo.cognition.people.introductions import parse_utterance
 
     assert parse_utterance("Meu nome é Gabriel. E você, qual o seu nome?") == (
-        "intro", "Gabriel", False
+        "intro",
+        "Gabriel",
+        False,
     )
     assert parse_utterance("Eu estou bem também. Meu nome é Gabriel.") == (
-        "intro", "Gabriel", False
+        "intro",
+        "Gabriel",
+        False,
     )
     assert parse_utterance("Meu nome é Gabriel.") == ("intro", "Gabriel", True)
-    assert parse_utterance("Oi, Cosmo. Meu nome é Gabriel!") == ("intro", "Gabriel", True)
+    assert parse_utterance("Oi, Cosmo. Meu nome é Gabriel!") == (
+        "intro",
+        "Gabriel",
+        True,
+    )
     assert parse_utterance("Tô bem. Meu nome é difícil de falar.") is None
     assert parse_utterance("Aplausos.") is None
 
@@ -666,7 +683,6 @@ def test_parse_phrases():
 
 
 class FakeIdentity:
-
     enabled = True
 
     def __init__(self, current=None, visible=True):
@@ -683,8 +699,9 @@ class FakeIdentity:
     def face_visible(self, now=None, within=5.0):
         return self.visible
 
-    def start_enrollment(self, name, person_id=None, now=None, known=False,
-                         exclude=None):
+    def start_enrollment(
+        self, name, person_id=None, now=None, known=False, exclude=None
+    ):
         self.enrollments.append((name, person_id))
         self.excluded = exclude
 
@@ -705,25 +722,40 @@ def test_introductions_flow():
 
     # Ninguém reconhecido: cadastro de pessoa nova.
     ident = FakeIdentity()
-    intro = Introductions(identity=ident, repo=repo, cfg=CFG, clock=clock,
-                          rng=random.Random(1), vision_running=lambda: True)
+    intro = Introductions(
+        identity=ident,
+        repo=repo,
+        cfg=CFG,
+        clock=clock,
+        rng=random.Random(1),
+        vision_running=lambda: True,
+    )
     reply = intro.handle_text("Cosmo, esse sou eu, Gabriel")
     assert "Gabriel" in reply and ident.enrollments == [("Gabriel", None)]
     assert intro.handle_text("que horas são") is None
 
     # Provisória na frente: promove (mesmo id) e cadastra mais amostras.
-    ident = FakeIdentity({"person_id": 7, "name": "visitante 1",
-                          "provisional": True, "confidence": "certo"})
-    intro = Introductions(identity=ident, repo=repo, cfg=CFG, clock=clock,
-                          vision_running=lambda: True)
+    ident = FakeIdentity(
+        {
+            "person_id": 7,
+            "name": "visitante 1",
+            "provisional": True,
+            "confidence": "certo",
+        }
+    )
+    intro = Introductions(
+        identity=ident, repo=repo, cfg=CFG, clock=clock, vision_running=lambda: True
+    )
     reply = intro.handle_text("meu nome é Ana")
     assert ident.named == [(7, "Ana")] and ident.enrollments == [("Ana", 7)]
 
     # Nomeada certa: "eu sei".
-    ident = FakeIdentity({"person_id": 3, "name": "Gabriel",
-                          "provisional": False, "confidence": "certo"})
-    intro = Introductions(identity=ident, repo=repo, cfg=CFG, clock=clock,
-                          vision_running=lambda: True)
+    ident = FakeIdentity(
+        {"person_id": 3, "name": "Gabriel", "provisional": False, "confidence": "certo"}
+    )
+    intro = Introductions(
+        identity=ident, repo=repo, cfg=CFG, clock=clock, vision_running=lambda: True
+    )
     reply = intro.handle_text("meu nome é gabriel")
     assert reply.startswith(("Eu sei", "Claro")), reply
 
@@ -735,15 +767,21 @@ def test_introductions_flow():
     assert "Pedro" in reply
 
     # Frases comuns não viram nome.
-    for text in ("não sei se sou capaz", "não sou bobo", "meu nome é bonito",
-                 "me chamo atenção", "meu nome é difícil de falar"):
+    for text in (
+        "não sei se sou capaz",
+        "não sou bobo",
+        "meu nome é bonito",
+        "me chamo atenção",
+        "meu nome é difícil de falar",
+    ):
         assert intro.handle_text(text) is None, text
 
     # Reconhecimento desligado: segue para a conversa.
     ident = FakeIdentity()
     ident.enabled = False
-    intro = Introductions(identity=ident, repo=repo, cfg=CFG, clock=clock,
-                          vision_running=lambda: True)
+    intro = Introductions(
+        identity=ident, repo=repo, cfg=CFG, clock=clock, vision_running=lambda: True
+    )
     assert intro.handle_text("meu nome é Ana") is None
 
     # Fala do Whisper com várias frases (transcrições reais): visitante 1
@@ -753,39 +791,48 @@ def test_introductions_flow():
         "Meu nome é Gabriel. E você, qual o seu nome?",
         "Eu estou bem também. Meu nome é Gabriel.",
     ):
-        ident = FakeIdentity({"person_id": 1, "name": "visitante 1",
-                              "provisional": True, "confidence": "certo"})
-        intro = Introductions(identity=ident, repo=repo, cfg=CFG, clock=clock,
-                              vision_running=lambda: True)
+        ident = FakeIdentity(
+            {
+                "person_id": 1,
+                "name": "visitante 1",
+                "provisional": True,
+                "confidence": "certo",
+            }
+        )
+        intro = Introductions(
+            identity=ident, repo=repo, cfg=CFG, clock=clock, vision_running=lambda: True
+        )
         assert intro.handle_text(text) is None, text
         assert ident.named == [(1, "Gabriel")], (text, ident.named)
         assert ident.enrollments == [("Gabriel", 1)], (text, ident.enrollments)
 
     # Só a apresentação (com vocativo em outra frase): resposta local.
     ident = FakeIdentity()
-    intro = Introductions(identity=ident, repo=repo, cfg=CFG, clock=clock,
-                          vision_running=lambda: True)
+    intro = Introductions(
+        identity=ident, repo=repo, cfg=CFG, clock=clock, vision_running=lambda: True
+    )
     reply = intro.handle_text("Oi, Cosmo. Meu nome é Gabriel!")
     assert reply and "Gabriel" in reply and ident.enrollments == [("Gabriel", None)]
 
     # Frases comuns em fala longa continuam não sendo nome.
     ident = FakeIdentity()
-    intro = Introductions(identity=ident, repo=repo, cfg=CFG, clock=clock,
-                          vision_running=lambda: True)
+    intro = Introductions(
+        identity=ident, repo=repo, cfg=CFG, clock=clock, vision_running=lambda: True
+    )
     assert intro.handle_text("Não sei se sou capaz. Meu nome é bonito, né?") is None
     assert ident.enrollments == [] and ident.named == []
 
     # Câmera contínua parada: "meu nome é" vai para o LLM.
     ident = FakeIdentity()
-    intro = Introductions(identity=ident, repo=repo, cfg=CFG, clock=clock,
-                          vision_running=lambda: False)
+    intro = Introductions(
+        identity=ident, repo=repo, cfg=CFG, clock=clock, vision_running=lambda: False
+    )
     assert intro.handle_text("meu nome é Ana") is None and ident.enrollments == []
 
     print("apresentação: nova, promove provisória, 'eu sei', correção sem renomear: ok")
 
 
 def test_whisper_intro_end_to_end():
-
     """
     Caso real (2026-12-07): visitante 1 reconhecido com certeza diz
     "Meu nome é Gabriel. E você, qual o seu nome?". A fala vai ao LLM, o
@@ -799,8 +846,9 @@ def test_whisper_intro_end_to_end():
     assert visitor["provisional"] and visitor["name"] == "visitante 1"
     before = repo.count_embeddings(visitor["person_id"])
 
-    intro = Introductions(identity=identity, repo=repo, cfg=CFG, clock=clock,
-                          vision_running=lambda: True)
+    intro = Introductions(
+        identity=identity, repo=repo, cfg=CFG, clock=clock, vision_running=lambda: True
+    )
 
     assert intro.handle_text("Meu nome é Gabriel. E você, qual o seu nome?") is None
     assert identity.enrollment is not None
@@ -816,7 +864,9 @@ def test_whisper_intro_end_to_end():
     assert repo.count_embeddings(visitor["person_id"]) == before + 8
     assert len(repo.list()) == 1
 
-    print("fala do Whisper com apresentação no meio: LLM responde, visitante 1 vira Gabriel com +8 amostras: ok")
+    print(
+        "fala do Whisper com apresentação no meio: LLM responde, visitante 1 vira Gabriel com +8 amostras: ok"
+    )
 
 
 def test_ask_name_and_answer():
@@ -826,10 +876,17 @@ def test_ask_name_and_answer():
     clock = Clock()
     pid = repo.create("visitante 1", provisional=True, now=clock.t)
 
-    ident = FakeIdentity({"person_id": pid, "name": "visitante 1",
-                          "provisional": True, "confidence": "certo"})
-    intro = Introductions(identity=ident, repo=repo, cfg=CFG, clock=clock,
-                          vision_running=lambda: True)
+    ident = FakeIdentity(
+        {
+            "person_id": pid,
+            "name": "visitante 1",
+            "provisional": True,
+            "confidence": "certo",
+        }
+    )
+    intro = Introductions(
+        identity=ident, repo=repo, cfg=CFG, clock=clock, vision_running=lambda: True
+    )
 
     # Só 1 aparição: ainda não pergunta.
     assert intro.ask_candidate() is None
@@ -864,13 +921,21 @@ def test_ask_name_and_answer():
 
     # Outra pessoa na frente na hora da resposta: descarta (não junta).
     intro.mark_asked(pid)
-    ident.current = {"person_id": pid + 1, "name": "visitante 2",
-                     "provisional": True, "confidence": "certo"}
+    ident.current = {
+        "person_id": pid + 1,
+        "name": "visitante 2",
+        "provisional": True,
+        "confidence": "certo",
+    }
     named_before = list(ident.named)
     assert intro.handle_text("Gabriel") is None
     assert ident.named == named_before and intro.pending is None
-    ident.current = {"person_id": pid, "name": "visitante 1",
-                     "provisional": True, "confidence": "certo"}
+    ident.current = {
+        "person_id": pid,
+        "name": "visitante 1",
+        "provisional": True,
+        "confidence": "certo",
+    }
 
     # Teto de perguntas.
     repo.db.execute("UPDATE persons SET ask_count = 2 WHERE id = ?", (pid,))
@@ -879,7 +944,9 @@ def test_ask_name_and_answer():
     assert repo.get(pid)["ask_count"] == 3
     assert intro.ask_candidate() is None
 
-    print("'quem é você?': só recorrente e certo, cooldown, teto, resposta na janela: ok")
+    print(
+        "'quem é você?': só recorrente e certo, cooldown, teto, resposta na janela: ok"
+    )
 
 
 def test_behavior_quem_e_voce():
@@ -888,7 +955,6 @@ def test_behavior_quem_e_voce():
     from cosmo.tests.test_behavior_engine import make_engine, tick
 
     class People:
-
         def __init__(self):
             self.person = {"id": 5, "name": "visitante 1"}
             self.asked = []
@@ -921,7 +987,9 @@ def test_behavior_quem_e_voce():
     asyncio.run(engine2.on_person_appeared({"face_count": 1}))
     assert tick(engine2) is None and engine2.last_block == "quiet_hours"
 
-    print("comportamento quem_e_voce: só com visitante, marca a pergunta, respeita silêncio: ok")
+    print(
+        "comportamento quem_e_voce: só com visitante, marca a pergunta, respeita silêncio: ok"
+    )
 
 
 def test_enrollment_announcer():
@@ -940,6 +1008,7 @@ def test_enrollment_announcer():
 
     class FakeClock:
         t = 0.0
+
         def __call__(self):
             return self.t
 
@@ -959,8 +1028,12 @@ def test_enrollment_announcer():
 
         result = await announce(
             {"status": "ok", "name": "Ana"},
-            can_speak=can_speak, speak=speak, wait_seconds=wait,
-            poll_seconds=0, clock=clock, rng=random.Random(1)
+            can_speak=can_speak,
+            speak=speak,
+            wait_seconds=wait,
+            poll_seconds=0,
+            clock=clock,
+            rng=random.Random(1),
         )
 
         return result, spoken, checks["n"]
@@ -994,7 +1067,9 @@ def test_enrollment_announcer():
         for h in async_event_bus.listeners.get(FACE_ENROLLMENT_FINISHED, [])
     )
 
-    print("aviso do cadastro: frases locais, espera o idle sem falar por cima, desiste no prazo: ok")
+    print(
+        "aviso do cadastro: frases locais, espera o idle sem falar por cima, desiste no prazo: ok"
+    )
 
 
 def test_world_context_names():
@@ -1012,20 +1087,25 @@ def test_world_context_names():
 
     cases = [
         (None, "Tem alguém na sua frente agora."),
-        ({"name": "Gabriel", "provisional": False, "confidence": "certo"},
-         "Gabriel está na sua frente agora."),
-        ({"name": "Gabriel", "provisional": False, "confidence": "acho"},
-         "Acho que é Gabriel na sua frente agora."),
-        ({"name": "visitante 2", "provisional": True, "confidence": "certo"},
-         "Tem alguém na sua frente que você já viu, mas não sabe o nome."),
+        (
+            {"name": "Gabriel", "provisional": False, "confidence": "certo"},
+            "Gabriel está na sua frente agora.",
+        ),
+        (
+            {"name": "Gabriel", "provisional": False, "confidence": "acho"},
+            "Acho que é Gabriel na sua frente agora.",
+        ),
+        (
+            {"name": "visitante 2", "provisional": True, "confidence": "certo"},
+            "Tem alguém na sua frente que você já viu, mas não sabe o nome.",
+        ),
     ]
 
     for person, expected in cases:
-
         ctx = WorldContext(
             weather=NoWeather(),
             engine_getter=lambda: Engine(),
-            person_getter=lambda person=person: person
+            person_getter=lambda person=person: person,
         )
 
         assert ctx.line() == expected, (ctx.line(), expected)
@@ -1034,8 +1114,11 @@ def test_world_context_names():
     # Ninguém presente: nada, mesmo com pessoa "lembrada".
     absent = Engine()
     absent.present = False
-    ctx = WorldContext(weather=NoWeather(), engine_getter=lambda: absent,
-                       person_getter=lambda: cases[1][0])
+    ctx = WorldContext(
+        weather=NoWeather(),
+        engine_getter=lambda: absent,
+        person_getter=lambda: cases[1][0],
+    )
     assert ctx.line() == ""
 
     print("contexto do mundo: quem está na frente pelo nome: ok")
@@ -1045,12 +1128,12 @@ def test_world_context_names():
 # 4. CÂMERA CONTÍNUA
 # =========================
 
+
 def test_stream_calls_identity():
 
     from cosmo.tests.test_vision_f26 import Env, static_frame
 
     class Recorder:
-
         def __init__(self):
             self.calls = []
             self.resets = 0
@@ -1067,7 +1150,6 @@ def test_stream_calls_identity():
             return {"enabled": True}
 
     with Env() as env:
-
         recorder = Recorder()
         env.stream.identity = recorder
 
@@ -1092,12 +1174,15 @@ def test_stream_calls_identity():
 
         assert env.stream.snapshot()["recognition"] == {"enabled": True}
 
-    print("câmera contínua: reconhecimento com o frame colorido, reset na saída, cadastro a 4 fps: ok")
+    print(
+        "câmera contínua: reconhecimento com o frame colorido, reset na saída, cadastro a 4 fps: ok"
+    )
 
 
 # =========================
 # 5. WEBUI
 # =========================
+
 
 def test_webui_persons():
 
@@ -1115,7 +1200,6 @@ def test_webui_persons():
     repo_module.person_repository = repo
 
     try:
-
         client = TestClient(app)
 
         page = client.get("/pessoas")
@@ -1135,8 +1219,16 @@ def test_webui_persons():
         assert data["pessoas"][0]["nome"] == "Gabriel"
         assert not data["pessoas"][0]["provisoria"]
 
-        assert client.post(f"/api/persons/{person['id']}/rename", json={"nome": " "}).status_code == 400
-        assert client.post("/api/persons/999/rename", json={"nome": "X"}).status_code == 404
+        assert (
+            client.post(
+                f"/api/persons/{person['id']}/rename", json={"nome": " "}
+            ).status_code
+            == 400
+        )
+        assert (
+            client.post("/api/persons/999/rename", json={"nome": "X"}).status_code
+            == 404
+        )
 
         # Outro "Gabriel": nome repetido aparece com o id; renomear não junta.
         identity.reset("troca")
@@ -1147,11 +1239,15 @@ def test_webui_persons():
         people = client.get("/api/persons").json()["pessoas"]
         assert len(people) == 2 and all(p["nome_repetido"] for p in people)
         assert {p["rotulo"] for p in people} == {
-            f"Gabriel #{person['id']}", f"Gabriel #{other}"
+            f"Gabriel #{person['id']}",
+            f"Gabriel #{other}",
         }
 
         # Juntar só por ação explícita, escolhendo o id.
-        assert client.post(f"/api/persons/{other}/merge", json={"com": other}).status_code == 400
+        assert (
+            client.post(f"/api/persons/{other}/merge", json={"com": other}).status_code
+            == 400
+        )
         assert client.post(f"/api/persons/{other}/merge", json={}).status_code == 400
         r = client.post(f"/api/persons/{other}/merge", json={"com": person["id"]})
         assert r.status_code == 200, r.text
@@ -1167,11 +1263,12 @@ def test_webui_persons():
         assert client.get("/static/js/persons.js").status_code == 200
 
     finally:
-
         identity_module.face_identity = original_identity
         repo_module.person_repository = original_repo
 
-    print("WebUI: Pessoas com id, nome repetido destacado, renomear sem juntar, juntar explícito, apagar: ok")
+    print(
+        "WebUI: Pessoas com id, nome repetido destacado, renomear sem juntar, juntar explícito, apagar: ok"
+    )
 
 
 # =========================
@@ -1191,13 +1288,16 @@ def test_real_models():
     demo = IMAGES / "sface_demo.jpg"
 
     if not demo.exists() or face_detector.backend != "yunet" or not face_embedder.ready:
-
         print(f"modelos reais: pulado (sem {demo} ou sem os modelos)")
 
         return
 
-    metrics = {"image_quality": "ok", "brightness_mean": 120.0,
-               "dark_ratio": 0.0, "blur_score": 200.0}
+    metrics = {
+        "image_quality": "ok",
+        "brightness_mean": 120.0,
+        "dark_ratio": 0.0,
+        "blur_score": 200.0,
+    }
 
     image = cv2.imread(str(demo))
     left = np.ascontiguousarray(image[:, :512])
@@ -1212,7 +1312,10 @@ def test_real_models():
 
     # Cinza (como a câmera entrega) também detecta.
     gray = cv2.cvtColor(left, cv2.COLOR_BGR2GRAY)
-    assert face_detector.detect(gray, image_metrics=metrics, verbose=False)["face_count"] == 1
+    assert (
+        face_detector.detect(gray, image_metrics=metrics, verbose=False)["face_count"]
+        == 1
+    )
 
     # Foto de grupo: rostos de ~55 px; o YuNet roda no tamanho inteiro.
     width = face_detector.yunet_input_width
@@ -1221,8 +1324,13 @@ def test_real_models():
     face_detector.max_results = 10
 
     try:
-        group = face_detector.detect(right, image_metrics=metrics, verbose=False,
-                                     min_size=40, min_area_ratio=0.001)
+        group = face_detector.detect(
+            right,
+            image_metrics=metrics,
+            verbose=False,
+            min_size=40,
+            min_area_ratio=0.001,
+        )
     finally:
         face_detector.yunet_input_width = width
         face_detector.max_results = max_results
@@ -1247,9 +1355,12 @@ def test_real_models():
     db = TestDB()
     repo = PersonRepository(database=db)
     clock = Clock()
-    identity = FaceIdentity(repo=repo, embedder=face_embedder,
-                            cfg=dict(CFG, enroll_dedup_similarity=0.999),
-                            clock=clock)
+    identity = FaceIdentity(
+        repo=repo,
+        embedder=face_embedder,
+        cfg=dict(CFG, enroll_dedup_similarity=0.999),
+        clock=clock,
+    )
 
     identity.start_enrollment("Modelo", now=clock.t)
 
@@ -1262,7 +1373,9 @@ def test_real_models():
 
     events = []
     for img in variants:
-        events += identity.observe(img, face_detector.detect(img, image_metrics=metrics, verbose=False))
+        events += identity.observe(
+            img, face_detector.detect(img, image_metrics=metrics, verbose=False)
+        )
         clock.t += 0.5
 
     clock.t += 31
@@ -1275,25 +1388,35 @@ def test_real_models():
     # Outra foto da mesma pessoa (no grupo, maior rosto à direita).
     identity.reset("teste")
     target_x = sims[0][1]
-    crop = right[:, max(target_x - 150, 0): target_x + 250]
+    crop = right[:, max(target_x - 150, 0) : target_x + 250]
     crop = cv2.resize(crop, None, fx=1.6, fy=1.6)
     events = []
     for _ in range(3):
-        events += identity.observe(crop, face_detector.detect(
-            crop, image_metrics=metrics, verbose=False, min_area_ratio=0.001
-        ))
+        events += identity.observe(
+            crop,
+            face_detector.detect(
+                crop, image_metrics=metrics, verbose=False, min_area_ratio=0.001
+            ),
+        )
         clock.t += 1.1
     got = recognized(events)
     assert got and got[0]["person_id"] == person_id, (got, identity.last_result)
-    print(f"  reconhecido em outra foto: {got[0]['confidence']} cos {got[0]['similarity']}")
+    print(
+        f"  reconhecido em outra foto: {got[0]['confidence']} cos {got[0]['similarity']}"
+    )
 
     # Lena e Messi: não são a pessoa.
     for name in ("lena.jpg", "messi5.jpg"):
         img = cv2.imread(str(IMAGES / name))
         if img is None:
             continue
-        det = face_detector.detect(img, image_metrics=metrics, verbose=False,
-                                   min_size=20, min_area_ratio=0.0005)
+        det = face_detector.detect(
+            img,
+            image_metrics=metrics,
+            verbose=False,
+            min_size=20,
+            min_area_ratio=0.0005,
+        )
         if det["faces"]:
             vector, _ = face_embedder.embed(img, det["faces"][0]["landmarks"])
             _, score, level = identity.match(vector)
@@ -1315,7 +1438,9 @@ def test_real_models():
         sface_ms = (time.perf_counter() - start) * 200
     print(f"  tempo: YuNet {yunet_ms:.1f} ms (640x480 -> 320), SFace {sface_ms} ms")
 
-    print("modelos reais: YuNet acha o rosto, SFace separa a mesma pessoa das outras: ok")
+    print(
+        "modelos reais: YuNet acha o rosto, SFace separa a mesma pessoa das outras: ok"
+    )
 
 
 def main():

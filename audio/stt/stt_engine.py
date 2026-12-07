@@ -4,48 +4,28 @@ import json
 import threading
 import wave
 
-from vosk import (
-    Model,
-    KaldiRecognizer
-)
+from vosk import Model, KaldiRecognizer
 
 from pathlib import Path
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.logger.logger_manager import logger
 
-from cosmo.audio.stt.groq_stt import (
-    GroqSTTError,
-    groq_stt
-)
+from cosmo.audio.stt.groq_stt import GroqSTTError, groq_stt
 
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 
-MODEL_PATH = (
-    BASE_DIR
-    / "models"
-    / "vosk"
-    / "vosk-model-small-pt-0.3"
-)
+MODEL_PATH = BASE_DIR / "models" / "vosk" / "vosk-model-small-pt-0.3"
 
 
 class STTEngine:
-
     def __init__(self):
 
-        logger.info(
-            "Carregando modelo STT"
-        )
+        logger.info("Carregando modelo STT")
 
-        self.model = Model(
-            str(MODEL_PATH)
-        )
+        self.model = Model(str(MODEL_PATH))
 
-        logger.info(
-            "STT engine inicializada"
-        )
+        logger.info("STT engine inicializada")
 
         # Uma transcrição por vez (CPU/RAM do notebook). Também
         # segura uma nova transcrição enquanto a thread de uma
@@ -57,11 +37,7 @@ class STTEngine:
 
         self._last_permanent_reason = None
 
-    async def transcribe(
-        self,
-        file_path: str
-    ) -> str:
-
+    async def transcribe(self, file_path: str) -> str:
         """
         F4.2: Groq Whisper primeiro; em qualquer falha (sem chave,
         teto diário, 429, timeout curto, rede) o Vosk local.
@@ -73,62 +49,38 @@ class STTEngine:
 
         # Lê o WAV inteiro antes (no máximo ~1 MB): uma nova
         # captura pode sobrescrever o arquivo depois.
-        wav_bytes, sample_rate, audio = _read_wav(
-            file_path
-        )
+        wav_bytes, sample_rate, audio = _read_wav(file_path)
 
         audio_seconds = len(audio) / 2 / max(1, sample_rate)
 
         reason = groq_stt.unavailable_reason()
 
         if reason is None:
-
             try:
-
-                text = await groq_stt.transcribe(
-                    wav_bytes,
-                    audio_seconds
-                )
+                text = await groq_stt.transcribe(wav_bytes, audio_seconds)
 
                 self.last_source = "groq"
 
                 return text
 
             except GroqSTTError as error:
-
                 reason = str(error)
 
             except Exception as error:
-
                 # Bug ou resposta inesperada: nunca fica sem texto.
                 # (CancelledError não é Exception: o cancelamento passa.)
-                reason = (
-                    f"erro inesperado no Groq: "
-                    f"{type(error).__name__}: {error}"
-                )
+                reason = f"erro inesperado no Groq: {type(error).__name__}: {error}"
 
-        self._log_fallback(
-            reason
-        )
+        self._log_fallback(reason)
 
         self.last_source = "vosk"
 
-        return await asyncio.to_thread(
-            self._transcribe_blocking,
-            sample_rate,
-            audio
-        )
+        return await asyncio.to_thread(self._transcribe_blocking, sample_rate, audio)
 
-    def _log_fallback(
-        self,
-        reason: str
-    ) -> None:
+    def _log_fallback(self, reason: str) -> None:
 
         # Motivos permanentes (desligado/sem chave) só uma vez.
-        permanent = (
-            reason.startswith("desligado")
-            or reason.startswith("sem ")
-        )
+        permanent = reason.startswith("desligado") or reason.startswith("sem ")
 
         if permanent and reason == self._last_permanent_reason:
             return
@@ -136,66 +88,34 @@ class STTEngine:
         if permanent:
             self._last_permanent_reason = reason
 
-        logger.info(
-            f"STT: usando o Vosk ({reason})"
-        )
+        logger.info(f"STT: usando o Vosk ({reason})")
 
-    def _transcribe_blocking(
-        self,
-        sample_rate: int,
-        audio: bytes
-    ) -> str:
+    def _transcribe_blocking(self, sample_rate: int, audio: bytes) -> str:
 
         with self._lock:
-
             # Recognizer novo a cada chamada (nunca compartilhado).
-            recognizer = KaldiRecognizer(
-                self.model,
-                sample_rate
-            )
+            recognizer = KaldiRecognizer(self.model, sample_rate)
 
             step = 8000
 
             for start in range(0, len(audio), step):
+                recognizer.AcceptWaveform(audio[start : start + step])
 
-                recognizer.AcceptWaveform(
-                    audio[start:start + step]
-                )
+            result = json.loads(recognizer.FinalResult())
 
-            result = json.loads(
-                recognizer.FinalResult()
-            )
-
-            return (
-                result
-                .get("text", "")
-                .strip()
-            )
+            return result.get("text", "").strip()
 
 
-def _read_wav(
-    file_path: str
-) -> tuple[bytes, int, bytes]:
-
+def _read_wav(file_path: str) -> tuple[bytes, int, bytes]:
     """(arquivo WAV inteiro, sample rate, PCM)."""
 
-    with open(
-        file_path,
-        "rb"
-    ) as handle:
-
+    with open(file_path, "rb") as handle:
         wav_bytes = handle.read()
 
-    with wave.open(
-        io.BytesIO(wav_bytes),
-        "rb"
-    ) as wav:
-
+    with wave.open(io.BytesIO(wav_bytes), "rb") as wav:
         sample_rate = wav.getframerate()
 
-        audio = wav.readframes(
-            wav.getnframes()
-        )
+        audio = wav.readframes(wav.getnframes())
 
     return wav_bytes, sample_rate, audio
 

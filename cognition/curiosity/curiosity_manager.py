@@ -26,19 +26,15 @@ from pathlib import Path
 
 import yaml
 
-from cosmo.core.config.settings_manager import (
-    config
-)
+from cosmo.core.config.settings_manager import config
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.logger.logger_manager import logger
 
 from cosmo.data.database.repositories.curiosity_repository import (
     STATUS_DROPPED,
     STATUS_LEARNED,
     STATUS_OPEN,
-    curiosity_repository
+    curiosity_repository,
 )
 
 
@@ -46,7 +42,6 @@ DEFAULT_CATALOG_PATH = Path(__file__).resolve().parent / "curiosities.yaml"
 
 
 def _current_person_id() -> int | None:
-
     """
     Pessoa confirmada agora ("certo" + rosto visto há pouco), sem
     carregar a visão se não estiver; "acho que é" não conta.
@@ -58,6 +53,7 @@ def _current_person_id() -> int | None:
     identity = getattr(module, "face_identity", None) if module else None
 
     return identity.confirmed_person_id() if identity is not None else None
+
 
 KINDS = ("pessoa", "casa", "palavra", "visto")
 
@@ -96,18 +92,17 @@ DEFAULTS = {
 }
 
 PENDING_PROMPT = (
-    "PERGUNTA QUE VOCÊ FEZ: você perguntou \"{spoken}\" e quer muito "
+    'PERGUNTA QUE VOCÊ FEZ: você perguntou "{spoken}" e quer muito '
     "saber. Se a pessoa responder de verdade, reaja do seu jeito e, no "
     "fim, numa linha separada, escreva [aprendi: só o fato, frase curta em "
-    "terceira pessoa, sem dizer quem descobriu]. Resposta vaga (\"sei lá\", "
-    "\"depende\"): não marque nada. Se ela não quiser responder, disser "
-    "\"agora não\" ou mudar de assunto, aceite na boa, não insista e "
+    'terceira pessoa, sem dizer quem descobriu]. Resposta vaga ("sei lá", '
+    '"depende"): não marque nada. Se ela não quiser responder, disser '
+    '"agora não" ou mudar de assunto, aceite na boa, não insista e '
     "escreva no fim [recusou]."
 )
 
 
 class CuriosityManager:
-
     def __init__(
         self,
         cfg: dict | None = None,
@@ -116,14 +111,12 @@ class CuriosityManager:
         rng: random.Random | None = None,
         catalog_path=None,
         memory=None,
-        person_getter=None
+        person_getter=None,
     ):
 
         settings = dict(DEFAULTS)
         settings.update(
-            cfg
-            if cfg is not None
-            else (config.get("curiosity", default={}) or {})
+            cfg if cfg is not None else (config.get("curiosity", default={}) or {})
         )
 
         self.cfg = settings
@@ -134,9 +127,7 @@ class CuriosityManager:
         self.clock = clock
         self.rng = rng or random.Random()
         self.catalog_path = Path(
-            catalog_path
-            or settings.get("catalog_path")
-            or DEFAULT_CATALOG_PATH
+            catalog_path or settings.get("catalog_path") or DEFAULT_CATALOG_PATH
         )
         self._memory = memory
         # Quem está na frente (F4 R2): perguntas "pessoa" são por pessoa.
@@ -163,21 +154,14 @@ class CuriosityManager:
         self._loaded = True
 
         try:
-
             self.sync_catalog()
 
-            self.next_allowed_at = float(
-                self.repo.get_state(STATE_NEXT_AT, 0) or 0
-            )
+            self.next_allowed_at = float(self.repo.get_state(STATE_NEXT_AT, 0) or 0)
 
         except Exception as error:
-
-            logger.warning(
-                f"Curiosidade: lista não carregada ({error})"
-            )
+            logger.warning(f"Curiosidade: lista não carregada ({error})")
 
     def sync_catalog(self) -> int:
-
         """
         YAML -> banco (idempotente). Item novo entra; item nunca
         perguntado (0 tentativas) acompanha o texto do YAML e é desativado
@@ -186,12 +170,10 @@ class CuriosityManager:
         """
 
         try:
-
             with open(self.catalog_path, encoding="utf-8") as file:
                 data = yaml.safe_load(file) or {}
 
         except Exception as error:
-
             logger.warning(
                 f"Curiosidade: catálogo {self.catalog_path} ilegível: {error}"
             )
@@ -203,17 +185,13 @@ class CuriosityManager:
         valid_keys = set()
 
         for item in data.get("curiosities") or ():
-
             if not isinstance(item, dict):
                 continue
 
             key = str(item.get("key") or "").strip()
 
             if self.add_item(
-                key,
-                item.get("kind"),
-                item.get("question"),
-                source="seed"
+                key, item.get("kind"), item.get("question"), source="seed"
             ):
                 added += 1
                 valid_keys.add(key)
@@ -241,14 +219,8 @@ class CuriosityManager:
         return added
 
     def add_item(
-        self,
-        key,
-        kind,
-        question,
-        person_id: int | None = None,
-        source: str = "runtime"
+        self, key, kind, question, person_id: int | None = None, source: str = "runtime"
     ) -> bool:
-
         """
         Acrescenta uma coisa que ele quer saber (ex.: algo que a câmera
         viu). True se entrou (chave nova e item válido).
@@ -259,29 +231,17 @@ class CuriosityManager:
         question = " ".join(str(question or "").split())
 
         if not key or not question or kind not in KINDS:
-
-            logger.warning(
-                f"Curiosidade: item inválido ignorado ({key or '?'})"
-            )
+            logger.warning(f"Curiosidade: item inválido ignorado ({key or '?'})")
 
             return False
 
-        return self.repo.add(
-            key,
-            kind,
-            question,
-            person_id=person_id,
-            source=source
-        )
+        return self.repo.add(key, kind, question, person_id=person_id, source=source)
 
     # ---------------------------------------------------------
     # Escolha e pergunta
     # ---------------------------------------------------------
 
-    def _expire_pending(
-        self,
-        now: float
-    ) -> None:
+    def _expire_pending(self, now: float) -> None:
 
         if self.pending is None:
             return
@@ -292,11 +252,8 @@ class CuriosityManager:
             self._resolve(OUTCOME_IGNORED, now)
 
     def next_question(
-        self,
-        now: float | None = None,
-        person_id: int | None = None
+        self, now: float | None = None, person_id: int | None = None
     ) -> dict | None:
-
         """A próxima pergunta, se for hora de perguntar (senão None)."""
 
         if not self.enabled:
@@ -313,7 +270,6 @@ class CuriosityManager:
             return None
 
         if person_id is None:
-
             try:
                 person_id = self._person_getter()
 
@@ -324,7 +280,6 @@ class CuriosityManager:
             items = self.repo.askable(now, person_id)
 
         except Exception as error:
-
             logger.warning(f"Curiosidade: lista indisponível ({error})")
 
             return None
@@ -350,20 +305,11 @@ class CuriosityManager:
             "per_person": bool(item.get("per_person")),
         }
 
-    def has_question(
-        self,
-        now: float | None = None
-    ) -> bool:
+    def has_question(self, now: float | None = None) -> bool:
 
         return self.next_question(now) is not None
 
-    def mark_asked(
-        self,
-        item: dict,
-        spoken: str,
-        now: float | None = None
-    ) -> None:
-
+    def mark_asked(self, item: dict, spoken: str, now: float | None = None) -> None:
         """A pergunta foi falada: fica pendente e o intervalo começa."""
 
         now = self.clock() if now is None else now
@@ -378,38 +324,29 @@ class CuriosityManager:
             attempts=attempts,
             asked_at=now,
             last_outcome=OUTCOME_ASKED,
-            cooldown_until=now + self._retry_seconds(OUTCOME_UNCLEAR)
+            cooldown_until=now + self._retry_seconds(OUTCOME_UNCLEAR),
         )
 
         self.pending = dict(
             item,
             spoken=" ".join(str(spoken or item["question"]).split()),
             at=now,
-            attempts=attempts
+            attempts=attempts,
         )
 
-        low, high = (
-            float(value)
-            for value in self.cfg["interval_minutes"]
-        )
+        low, high = (float(value) for value in self.cfg["interval_minutes"])
 
         self.last_kind = item.get("kind")
 
         self._push_next(now + self.rng.uniform(low, high) * 60.0)
 
-        logger.info(
-            f"Curiosidade: perguntou {item['key']} "
-            f"(tentativa {attempts})"
-        )
+        logger.info(f"Curiosidade: perguntou {item['key']} (tentativa {attempts})")
 
     # ---------------------------------------------------------
     # Prompt (turno seguinte)
     # ---------------------------------------------------------
 
-    def pending_prompt(
-        self,
-        now: float | None = None
-    ) -> str:
+    def pending_prompt(self, now: float | None = None) -> str:
 
         if self.pending is None:
             return ""
@@ -427,15 +364,10 @@ class CuriosityManager:
     # Desfechos
     # ---------------------------------------------------------
 
-    def on_learned(
-        self,
-        value: str
-    ) -> bool:
-
+    def on_learned(self, value: str) -> bool:
         """[aprendi: ...] da resposta. True se virou memória."""
 
         if self.pending is None:
-
             logger.debug("Curiosidade: [aprendi] sem pergunta pendente")
 
             return False
@@ -444,20 +376,12 @@ class CuriosityManager:
         item = self.pending
         value = " ".join(str(value or "").split())
 
-        from cosmo.cognition.memory.memory_filter import (
-            memory_filter
-        )
+        from cosmo.cognition.memory.memory_filter import memory_filter
 
         # Vazia ou ruído: como uma resposta sem nada claro. Curta vale
         # ("Azul" para a cor favorita).
-        if not memory_filter.is_valid(
-            {"content": value},
-            min_length=LEARNED_MIN_CHARS
-        ):
-
-            logger.info(
-                f"Curiosidade: resposta de {item['key']} vaga; sem aprendizado"
-            )
+        if not memory_filter.is_valid({"content": value}, min_length=LEARNED_MIN_CHARS):
+            logger.info(f"Curiosidade: resposta de {item['key']} vaga; sem aprendizado")
 
             self._resolve(OUTCOME_UNCLEAR, now)
 
@@ -468,7 +392,7 @@ class CuriosityManager:
             value,
             importance=4,
             person_id=item.get("person_id"),
-            min_length=LEARNED_MIN_CHARS
+            min_length=LEARNED_MIN_CHARS,
         )
 
         self._update(
@@ -476,7 +400,7 @@ class CuriosityManager:
             status=STATUS_LEARNED,
             last_outcome=OUTCOME_LEARNED,
             answered_at=now,
-            memory_id=memory_id
+            memory_id=memory_id,
         )
 
         self.pending = None
@@ -487,7 +411,6 @@ class CuriosityManager:
         return True
 
     def on_declined(self) -> None:
-
         """[recusou] da resposta."""
 
         if self.pending is None:
@@ -495,11 +418,7 @@ class CuriosityManager:
 
         self._resolve(OUTCOME_DECLINED, self.clock())
 
-    def snooze(
-        self,
-        reason: str = "quiet"
-    ) -> None:
-
+    def snooze(self, reason: str = "quiet") -> None:
         """
         "Agora não, Cosmo" / "fica quieto": encerra a pergunta pendente
         (recusada) e esfria a curiosidade toda.
@@ -516,35 +435,23 @@ class CuriosityManager:
             self._resolve(OUTCOME_DECLINED, now)
 
         else:
-            self._push_next(
-                now + float(self.cfg["decline_cooldown_minutes"]) * 60.0
-            )
+            self._push_next(now + float(self.cfg["decline_cooldown_minutes"]) * 60.0)
 
         logger.info(
             f"Curiosidade em pausa ({reason}) até "
             f"{time.strftime('%H:%M', time.localtime(self.next_allowed_at))}"
         )
 
-    def on_session_ended(
-        self,
-        meta: dict,
-        exchanges: list
-    ) -> None:
-
+    def on_session_ended(self, meta: dict, exchanges: list) -> None:
         """Fim da conversa aberta pela pergunta (add_ended_listener)."""
 
         meta = meta or {}
 
-        if (
-            self.pending is None
-            or meta.get("behavior") != self.behavior_id
-        ):
+        if self.pending is None or meta.get("behavior") != self.behavior_id:
             return
 
         user_turns = sum(
-            1
-            for exchange in exchanges or ()
-            if str(exchange.get("user") or "").strip()
+            1 for exchange in exchanges or () if str(exchange.get("user") or "").strip()
         )
 
         if meta.get("reason") == "quiet":
@@ -558,11 +465,7 @@ class CuriosityManager:
 
         self._resolve(outcome, self.clock())
 
-    def _resolve(
-        self,
-        outcome: str,
-        now: float
-    ) -> None:
+    def _resolve(self, outcome: str, now: float) -> None:
 
         item = self.pending
         self.pending = None
@@ -575,38 +478,28 @@ class CuriosityManager:
         give_up = attempts >= int(self.cfg["max_attempts"])
 
         try:
-
             self._update(
                 item,
                 status=STATUS_DROPPED if give_up else STATUS_OPEN,
                 last_outcome=outcome,
-                cooldown_until=now + self._retry_seconds(outcome)
+                cooldown_until=now + self._retry_seconds(outcome),
             )
 
         except Exception as error:
-
             logger.warning(f"Curiosidade: desfecho não gravado ({error})")
 
         if outcome == OUTCOME_DECLINED:
-            self._push_next(
-                now + float(self.cfg["decline_cooldown_minutes"]) * 60.0
-            )
+            self._push_next(now + float(self.cfg["decline_cooldown_minutes"]) * 60.0)
 
         elif outcome == OUTCOME_IGNORED:
-            self._push_next(
-                now + float(self.cfg["ignored_cooldown_minutes"]) * 60.0
-            )
+            self._push_next(now + float(self.cfg["ignored_cooldown_minutes"]) * 60.0)
 
         logger.info(
             f"Curiosidade: {item['key']} {outcome}"
             + (" (desistiu da pergunta)" if give_up else "")
         )
 
-    def _progress(
-        self,
-        item: dict
-    ):
-
+    def _progress(self, item: dict):
         """Andamento da pergunta (com a pessoa, se for por pessoa)."""
 
         if item.get("per_person") and item.get("person_id") is not None:
@@ -614,37 +507,24 @@ class CuriosityManager:
 
         return self.repo.get(item["id"])
 
-    def _update(
-        self,
-        item: dict,
-        **fields
-    ) -> None:
+    def _update(self, item: dict, **fields) -> None:
 
         if item.get("per_person") and item.get("person_id") is not None:
-
             self.repo.update_person(item["id"], item["person_id"], **fields)
 
             return
 
         self.repo.update(item["id"], **fields)
 
-    def _retry_seconds(
-        self,
-        outcome: str
-    ) -> float:
+    def _retry_seconds(self, outcome: str) -> float:
 
         days = (self.cfg.get("retry_days") or {}).get(
-            outcome,
-            DEFAULTS["retry_days"].get(outcome, 2)
+            outcome, DEFAULTS["retry_days"].get(outcome, 2)
         )
 
         return float(days) * 86400.0
 
-    def _push_next(
-        self,
-        at: float
-    ) -> None:
-
+    def _push_next(self, at: float) -> None:
         """Adia a próxima pergunta (nunca antecipa)."""
 
         self.next_allowed_at = max(self.next_allowed_at, float(at))
@@ -653,7 +533,6 @@ class CuriosityManager:
             self.repo.set_state(STATE_NEXT_AT, self.next_allowed_at)
 
         except Exception as error:
-
             logger.warning(f"Curiosidade: estado não gravado ({error})")
 
     def _memory_manager(self):
@@ -661,9 +540,7 @@ class CuriosityManager:
         if self._memory is not None:
             return self._memory
 
-        from cosmo.cognition.memory.memory_manager import (
-            memory_manager
-        )
+        from cosmo.cognition.memory.memory_manager import memory_manager
 
         return memory_manager
 
@@ -681,12 +558,10 @@ class CuriosityManager:
         self.load()
 
         from cosmo.cognition.conversation.conversation_session import (
-            conversation_session
+            conversation_session,
         )
 
-        conversation_session.add_ended_listener(
-            self.on_session_ended
-        )
+        conversation_session.add_ended_listener(self.on_session_ended)
 
     def snapshot(self) -> dict:
 
@@ -701,10 +576,7 @@ class CuriosityManager:
         return {
             "enabled": self.enabled,
             "pending": (self.pending or {}).get("key"),
-            "next_in_minutes": round(
-                max(0.0, self.next_allowed_at - now) / 60.0,
-                1
-            ),
+            "next_in_minutes": round(max(0.0, self.next_allowed_at - now) / 60.0, 1),
             "last_outcome": self.last_outcome,
             "items": counts,
         }

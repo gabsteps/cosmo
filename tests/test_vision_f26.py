@@ -33,13 +33,9 @@ from cosmo.vision.camera.camera_manager import (
     CameraManager,
 )
 
-from cosmo.vision.camera.frame_store import (
-    frame_store
-)
+from cosmo.vision.camera.frame_store import frame_store
 
-from cosmo.vision.detection.face_detector import (
-    face_detector
-)
+from cosmo.vision.detection.face_detector import face_detector
 
 from cosmo.vision.presence import (
     PresenceTracker,
@@ -58,13 +54,8 @@ from cosmo.vision.vision_stream import (
 # =========================
 
 _BACKGROUND = cv2.cvtColor(
-    np.random.default_rng(3).integers(
-        60,
-        200,
-        size=(480, 640),
-        dtype=np.uint8
-    ),
-    cv2.COLOR_GRAY2BGR
+    np.random.default_rng(3).integers(60, 200, size=(480, 640), dtype=np.uint8),
+    cv2.COLOR_GRAY2BGR,
 )
 
 
@@ -73,19 +64,11 @@ def static_frame():
     return _BACKGROUND.copy()
 
 
-def block_frame(
-    x: int
-):
+def block_frame(x: int):
 
     frame = _BACKGROUND.copy()
 
-    cv2.rectangle(
-        frame,
-        (x, 180),
-        (x + 80, 300),
-        (255, 255, 255),
-        -1
-    )
+    cv2.rectangle(frame, (x, 180), (x + 80, 300), (255, 255, 255), -1)
 
     return frame
 
@@ -93,39 +76,28 @@ def block_frame(
 def bright_shift_frame():
 
     # Troca de luz: o quadro inteiro muda de uma vez.
-    return cv2.add(
-        _BACKGROUND,
-        np.full_like(_BACKGROUND, 50)
-    )
+    return cv2.add(_BACKGROUND, np.full_like(_BACKGROUND, 50))
 
 
 def black_frame():
 
-    return np.zeros(
-        (480, 640, 3),
-        dtype=np.uint8
-    )
+    return np.zeros((480, 640, 3), dtype=np.uint8)
 
 
 class FakeCapture:
-
     opened = 0
     released = 0
     reads = 0
     frames = []
     fail_opens = 0
 
-    def __init__(
-        self,
-        index
-    ):
+    def __init__(self, index):
 
         FakeCapture.opened += 1
         self._open = True
 
         # Câmera ocupada: as próximas `fail_opens` aberturas falham.
         if FakeCapture.fail_opens > 0:
-
             FakeCapture.fail_opens -= 1
             self._open = False
 
@@ -146,7 +118,6 @@ class FakeCapture:
         FakeCapture.reads += 1
 
         if FakeCapture.frames:
-
             return True, FakeCapture.frames.pop(0)()
 
         return True, static_frame()
@@ -158,7 +129,6 @@ class FakeCapture:
 
 
 class ScriptedDetector:
-
     """face_count pelo roteiro (padrão 0); conta chamadas."""
 
     def __init__(self):
@@ -167,12 +137,7 @@ class ScriptedDetector:
         self.script = []
         self.kwargs = []
 
-    def detect(
-        self,
-        frame,
-        image_metrics=None,
-        **kwargs
-    ):
+    def detect(self, frame, image_metrics=None, **kwargs):
 
         self.calls += 1
         self.kwargs.append(kwargs)
@@ -193,7 +158,6 @@ class ScriptedDetector:
 
 
 class Clock:
-
     def __init__(self, now=1000.0):
 
         self.now = now
@@ -204,7 +168,6 @@ class Clock:
 
 
 class Env:
-
     """Câmera falsa + detector roteirizado + stream com relógio falso."""
 
     def __init__(self, warmup: bool = True):
@@ -249,9 +212,7 @@ class Env:
         camera._monotonic = self.clock
 
         self.stream = VisionStream(
-            camera=camera,
-            clock=self.clock,
-            wall_clock=self.wall
+            camera=camera, clock=self.clock, wall_clock=self.wall
         )
 
         # Valores do pedido, independentes do settings.yaml.
@@ -264,7 +225,6 @@ class Env:
         assert camera.start()
 
         if self.warmup:
-
             # Boot: 3 análises claras tiram a presença de "unknown".
             events = self.run_for(3.0, static_frame, dt=1.0)
             assert presence_names(events) == [PRESENCE_RESTORED], events
@@ -274,22 +234,14 @@ class Env:
 
         return self
 
-    def run_for(
-        self,
-        seconds: float,
-        frame_fn=None,
-        dt: float = 0.25
-    ) -> list:
-
+    def run_for(self, seconds: float, frame_fn=None, dt: float = 0.25) -> list:
         """Roda ticks por `seconds` simulados; devolve os eventos."""
 
         events = []
         end = self.clock.now + seconds
 
         while self.clock.now < end:
-
             if frame_fn is not None:
-
                 FakeCapture.frames.append(frame_fn)
 
             result = self.stream.step()
@@ -306,11 +258,9 @@ class Env:
     def __exit__(self, *exc):
 
         try:
-
             self.camera.stop()
 
         finally:
-
             camera_module.cv2.VideoCapture = self._orig_capture
             camera_module.face_detector = self._orig_detector
             self.tmp.cleanup()
@@ -325,16 +275,13 @@ def names(events):
 
 def presence_names(events):
 
-    return [
-        name
-        for name in names(events)
-        if name != VISION_FRAME_CAPTURED
-    ]
+    return [name for name in names(events) if name != VISION_FRAME_CAPTURED]
 
 
 # =========================
 # 1. PRESENÇA (lógica pura)
 # =========================
+
 
 def tracker():
 
@@ -346,14 +293,17 @@ def tracker():
         motion_cooldown=30.0,
         motion_hold=2.0,
         motion_confirm=1.0,
-        wall_clock=lambda: 123.0
+        wall_clock=lambda: 123.0,
     )
 
     # Começa "unknown"; o primeiro frame claro restaura (absent).
     assert t.state == PRESENCE_UNKNOWN
     events = t.update(-100.0)
     assert events == [
-        (PRESENCE_RESTORED, {"at": 123.0, "face_count": 0, "state": PRESENCE_ABSENT, "unknown_s": None})
+        (
+            PRESENCE_RESTORED,
+            {"at": 123.0, "face_count": 0, "state": PRESENCE_ABSENT, "unknown_s": None},
+        )
     ], events
 
     return t
@@ -474,7 +424,10 @@ def test_dark_unknown():
     # pela noite toda.
     events = t.update(1.5, dark=True, motion=True, faces=0)
     assert events == [
-        (PRESENCE_UNKNOWN_EVENT, {"at": 123.0, "face_count": 0, "previous": PRESENCE_PRESENT})
+        (
+            PRESENCE_UNKNOWN_EVENT,
+            {"at": 123.0, "face_count": 0, "previous": PRESENCE_PRESENT},
+        )
     ], events
 
     for i in range(2, 600):
@@ -546,7 +499,6 @@ def test_appear_rules_for_real_camera():
 def test_stream_boot_starts_unknown():
 
     with Env(warmup=False) as env:
-
         assert env.stream.presence.state == PRESENCE_UNKNOWN
         events = env.run_for(1.0, static_frame)
         assert presence_names(events) == [], events
@@ -555,7 +507,6 @@ def test_stream_boot_starts_unknown():
 
     # Câmera preta desde o boot: fica unknown, sem evento nenhum.
     with Env(warmup=False) as env:
-
         events = env.run_for(30.0, black_frame, dt=1.0)
         assert presence_names(events) == [], events
         assert env.stream.presence.state == PRESENCE_UNKNOWN
@@ -601,10 +552,10 @@ def test_constant_motion_does_not_hold_presence_forever():
 # 2. STREAM (câmera falsa)
 # =========================
 
+
 def test_stream_motion_by_frame_difference():
 
     with Env() as env:
-
         env.stream.presence.motion_cooldown = 30.0
 
         # Cena parada: nenhuma diferença.
@@ -637,7 +588,6 @@ def test_stream_motion_by_frame_difference():
 def test_stream_face_cadence_and_appeared():
 
     with Env() as env:
-
         # Parado e sem ninguém: Haar a ~0,5 fps (20 s -> ~10 checagens).
         env.run_for(20.0, static_frame)
         idle_calls = env.detector.calls
@@ -679,7 +629,6 @@ def test_stream_face_cadence_and_appeared():
 def test_stream_isolated_false_positive():
 
     with Env() as env:
-
         env.run_for(4.0, static_frame)
 
         # Um acerto e depois nada (falso positivo isolado).
@@ -695,7 +644,6 @@ def test_stream_isolated_false_positive():
 def test_stream_dark_is_unknown_without_events():
 
     with Env() as env:
-
         env.detector.script = [1, 1]
         events = env.run_for(3.0, static_frame)
         assert presence_names(events) == [PERSON_APPEARED]
@@ -712,9 +660,7 @@ def test_stream_dark_is_unknown_without_events():
 
         # O vigia de pretos reabre com backoff (não em loop).
         # 600 s: reabre em 0, +60, +180, +420 (60 -> 120 -> 240 -> 480).
-        assert env.camera.camera_reopen_count == 4, (
-            env.camera.camera_reopen_count
-        )
+        assert env.camera.camera_reopen_count == 4, env.camera.camera_reopen_count
 
         # latest.jpg (WebUI) não é sobrescrito por frame preto.
         assert frame_store.last_dark_snapshot_path == env.camera.dark_snapshot_path
@@ -730,13 +676,14 @@ def test_stream_dark_is_unknown_without_events():
         events = env.run_for(3.0, static_frame)
         assert presence_names(events) == [PERSON_APPEARED], events
 
-    print("stream: escuro -> presence_unknown uma vez, sem Haar, backoff preservado: ok")
+    print(
+        "stream: escuro -> presence_unknown uma vez, sem Haar, backoff preservado: ok"
+    )
 
 
 def test_stream_twilight_hysteresis():
 
     with Env() as env:
-
         env.detector.script = [1, 1]
         events = env.run_for(3.0, static_frame)
         assert presence_names(events) == [PERSON_APPEARED]
@@ -778,7 +725,6 @@ def test_reopen_for_stream_single_attempt():
     import time
 
     with Env() as env:
-
         env.camera.release_for_stream()
         env.camera.camera_open_retry_delay = 1.0
 
@@ -801,13 +747,10 @@ def test_reopen_for_stream_single_attempt():
 def test_stream_snapshot_cadence_and_frame_event():
 
     with Env() as env:
-
         events = env.run_for(25.0, static_frame)
 
         frame_events = [
-            payload
-            for name, payload in events
-            if name == VISION_FRAME_CAPTURED
+            payload for name, payload in events if name == VISION_FRAME_CAPTURED
         ]
 
         # Snapshot a cada ~1 s; evento de frame só a cada 10 s (banco).
@@ -826,7 +769,6 @@ def test_stream_snapshot_cadence_and_frame_event():
 def test_stop_blocks_reopen():
 
     with Env() as env:
-
         env.camera.stop()
 
         assert env.camera.reopen_for_stream() is False
@@ -844,7 +786,6 @@ def test_stop_blocks_reopen():
 def test_read_failures_backoff():
 
     with Env() as env:
-
         env.camera.capture.read = lambda: (False, None)
 
         for _ in range(3):
@@ -870,7 +811,6 @@ def test_read_failures_backoff():
 async def test_run_loop_emits_and_survives_errors():
 
     with Env() as env:
-
         emitted = []
 
         async def fake_emit(name, data=None, priority=None):
@@ -908,11 +848,9 @@ async def test_run_loop_emits_and_survives_errors():
             return stop_after["n"] <= 5
 
         try:
-
             await env.stream.run(should_run)
 
         finally:
-
             stream_module.async_event_bus.emit = original_emit
 
         assert calls["n"] == 5, calls
@@ -930,7 +868,6 @@ async def test_initial_open_failure_retries_with_backoff():
     import cosmo.vision.vision_manager as manager_module
 
     with Env(warmup=False) as env:
-
         env.camera.stop()
 
         # Abertura inicial (5 tentativas) e a 1ª reabertura (1 tentativa)
@@ -963,12 +900,10 @@ async def test_initial_open_failure_retries_with_backoff():
         auto = auto_module.VisionAutoCapture()
 
         try:
-
             started = time.monotonic()
             task = asyncio.create_task(auto.start())
 
             while env.stream.frames < 1:
-
                 assert time.monotonic() - started < 15, "não reabriu"
                 assert not task.done(), "auto_capture desistiu"
 
@@ -988,7 +923,6 @@ async def test_initial_open_failure_retries_with_backoff():
             assert env.camera.capture is None, "shutdown não fechou a câmera"
 
         finally:
-
             (
                 manager.camera_manager,
                 manager.auto_capture,
@@ -997,17 +931,19 @@ async def test_initial_open_failure_retries_with_backoff():
                 stream_module.async_event_bus.emit,
             ) = saved
 
-    print(f"abertura inicial falhou: reabriu com espera 1 -> 2 s ({waited:.1f}s), stop fecha: ok")
+    print(
+        f"abertura inicial falhou: reabriu com espera 1 -> 2 s ({waited:.1f}s), stop fecha: ok"
+    )
 
 
 # =========================
 # 3. FACE DETECTOR REDUZIDO
 # =========================
 
+
 def test_face_detector_scaled_detection():
 
     class FakeClassifier:
-
         def __init__(self):
 
             self.calls = []
@@ -1028,7 +964,6 @@ def test_face_detector_scaled_detection():
     face_detector.eye_validation_enabled = False
 
     try:
-
         frame = static_frame()
         metrics = {
             "image_quality": "ok",
@@ -1042,7 +977,7 @@ def test_face_detector_scaled_detection():
             image_metrics=metrics,
             detect_scale=0.5,
             scale_factor=1.1,
-            verbose=False
+            verbose=False,
         )
 
         shape, factor, min_size = fake.calls[-1]
@@ -1052,7 +987,10 @@ def test_face_detector_scaled_detection():
 
         face = result["raw_faces"][0]
         assert (face["x"], face["y"], face["width"], face["height"]) == (
-            100, 80, 120, 120
+            100,
+            80,
+            120,
+            120,
         ), face
         assert result["face_count"] == 1, result
 
@@ -1067,7 +1005,7 @@ def test_face_detector_scaled_detection():
             verbose=False,
             allow_blurred=True,
             min_size=40,
-            min_area_ratio=0.005
+            min_area_ratio=0.005,
         )
         assert not result["skipped"], result
         shape, _, min_size = fake.calls[-1]
@@ -1081,7 +1019,6 @@ def test_face_detector_scaled_detection():
         assert factor == face_detector.scale_factor
 
     finally:
-
         face_detector.classifier = original
         face_detector.eye_validation_enabled = original_eyes
         face_detector.backend = original_backend

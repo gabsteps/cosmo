@@ -69,11 +69,7 @@ def clamp(value) -> float:
     return max(0.0, min(100.0, float(value)))
 
 
-def _toward(
-    value: float,
-    target: float,
-    step: float
-) -> float:
+def _toward(value: float, target: float, step: float) -> float:
 
     if value > target:
         return max(target, value - step)
@@ -82,12 +78,11 @@ def _toward(
 
 
 class Drives:
-
     def __init__(
         self,
         rates: dict | None = None,
         deltas: dict | None = None,
-        values: dict | None = None
+        values: dict | None = None,
     ):
 
         self.rates = dict(DEFAULT_RATES)
@@ -99,61 +94,40 @@ class Drives:
             }
         )
 
-        self.deltas = {
-            name: dict(delta)
-            for name, delta in DEFAULT_DELTAS.items()
-        }
+        self.deltas = {name: dict(delta) for name, delta in DEFAULT_DELTAS.items()}
 
         for name, delta in (deltas or {}).items():
-
             if isinstance(delta, dict):
                 self.deltas[name] = {
-                    key: float(value)
-                    for key, value in delta.items()
-                    if key in DRIVES
+                    key: float(value) for key, value in delta.items() if key in DRIVES
                 }
 
         self.values = dict(DEFAULT_VALUES)
         self.load(values)
 
-    def load(
-        self,
-        values: dict | None
-    ) -> None:
+    def load(self, values: dict | None) -> None:
 
         for key in DRIVES:
-
             try:
-
                 if values and key in values:
                     self.values[key] = clamp(values[key])
 
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 pass
 
-    def get(
-        self,
-        key: str
-    ) -> float:
+    def get(self, key: str) -> float:
 
         return self.values[key]
 
-    def apply(
-        self,
-        delta
-    ) -> None:
-
+    def apply(self, delta) -> None:
         """delta: nome de acontecimento (deltas) ou {drive: pontos}."""
 
         if isinstance(delta, str):
             delta = self.deltas.get(delta, {})
 
         for key, value in (delta or {}).items():
-
             if key in self.values:
-                self.values[key] = clamp(
-                    self.values[key] + float(value)
-                )
+                self.values[key] = clamp(self.values[key] + float(value))
 
     def update(
         self,
@@ -161,9 +135,8 @@ class Drives:
         quiet: bool,
         evening: bool,
         present: bool | None,
-        silence_seconds: float
+        silence_seconds: float,
     ) -> None:
-
         """Passa o tempo (seconds) com o contexto atual."""
 
         if seconds <= 0:
@@ -193,35 +166,25 @@ class Drives:
             )
 
         values[CURIOSITY] = _toward(
-            values[CURIOSITY],
-            BASELINE[CURIOSITY],
-            rates["curiosity_decay"] * minutes
+            values[CURIOSITY], BASELINE[CURIOSITY], rates["curiosity_decay"] * minutes
         )
 
         if present is False and not quiet:
-
             values[SOCIABILITY] = clamp(
                 values[SOCIABILITY] + rates["sociability_alone"] * minutes
             )
 
         else:
-
             values[SOCIABILITY] = _toward(
                 values[SOCIABILITY],
                 BASELINE[SOCIABILITY],
-                rates["sociability_decay"] * minutes
+                rates["sociability_decay"] * minutes,
             )
 
     def snapshot(self) -> dict:
 
-        return {
-            key: round(value)
-            for key, value in self.values.items()
-        }
+        return {key: round(value) for key, value in self.values.items()}
 
     def to_dict(self) -> dict:
 
-        return {
-            key: round(value, 2)
-            for key, value in self.values.items()
-        }
+        return {key: round(value, 2) for key, value in self.values.items()}

@@ -1,9 +1,7 @@
 import asyncio
 import time
 
-from cosmo.core.events.listeners.tts_listener import (
-    on_response_generated
-)
+from cosmo.core.events.listeners.tts_listener import on_response_generated
 
 
 async def main():
@@ -21,9 +19,7 @@ async def main():
 
     elapsed = time.time() - started_at
 
-    print(
-        f"on_response_generated retornou em {elapsed:.3f}s"
-    )
+    print(f"on_response_generated retornou em {elapsed:.3f}s")
 
     # Mantém o event loop vivo para a task de TTS terminar.
     await asyncio.sleep(20)

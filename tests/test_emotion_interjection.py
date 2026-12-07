@@ -12,23 +12,22 @@ playback falsos: nada toca som).
 import asyncio
 import random
 
-from cosmo.tests.test_interjection import (
-    FakePiper,
-    StreamLLM,
-    PlainLLM,
-    turn
-)
+from cosmo.tests.test_interjection import FakePiper, StreamLLM, PlainLLM, turn
 
 import cosmo.cognition.response.response_generator as rg
 
 from cosmo.audio.tts.speech_normalizer import normalize_speech
 from cosmo.audio.tts.tts_manager import tts_manager
-from cosmo.audio.tts.tts_phrases import CACHED_PHRASES, EMOTION_INTERJECTIONS, INTERJECTIONS
+from cosmo.audio.tts.tts_phrases import (
+    CACHED_PHRASES,
+    EMOTION_INTERJECTIONS,
+    INTERJECTIONS,
+)
 from cosmo.cognition.conversation.conversation_manager import conversation_manager
 from cosmo.cognition.response.response_generator import (
     InterjectionTimer,
     pick_emotion_interjection,
-    starts_with_interjection
+    starts_with_interjection,
 )
 from cosmo.cognition.response.speech_stream import EMOTIONS, SpeechStream
 from cosmo.core.config.settings_manager import config
@@ -54,24 +53,44 @@ def test_pick():
     rng = random.Random(5)
 
     assert pick_emotion_interjection("neutro", "Tá bom.", probability=1.0) is None
-    assert pick_emotion_interjection("feliz", "Que dia bonito!", probability=0.0) is None
+    assert (
+        pick_emotion_interjection("feliz", "Que dia bonito!", probability=0.0) is None
+    )
 
-    phrase = pick_emotion_interjection("surpreso", "Sério que isso aconteceu?", probability=1.0, rng=rng)
+    phrase = pick_emotion_interjection(
+        "surpreso", "Sério que isso aconteceu?", probability=1.0, rng=rng
+    )
     assert phrase in EMOTION_INTERJECTIONS["surpreso"], phrase
 
     # Fala que já começa com interjeição: não toca.
-    for head in ("Uau, que demais!", "Nossa! Sério?", "Que legal, me conta!", "Ah, não acredito", "Hmm, deixa ver"):
+    for head in (
+        "Uau, que demais!",
+        "Nossa! Sério?",
+        "Que legal, me conta!",
+        "Ah, não acredito",
+        "Hmm, deixa ver",
+    ):
         assert starts_with_interjection(head), head
-        assert pick_emotion_interjection("surpreso", head, probability=1.0) is None, head
+        assert pick_emotion_interjection("surpreso", head, probability=1.0) is None, (
+            head
+        )
 
     assert not starts_with_interjection("Sério que isso aconteceu?")
     assert not starts_with_interjection("Que horas são?")
 
     # Só o que está no cache.
-    assert pick_emotion_interjection("triste", "Que pena.", probability=1.0, cached=lambda p: False) is None
-    assert pick_emotion_interjection(
-        "bravo", "Isso não vale!", probability=1.0, cached=lambda p: p == "Ei!"
-    ) == "Ei!"
+    assert (
+        pick_emotion_interjection(
+            "triste", "Que pena.", probability=1.0, cached=lambda p: False
+        )
+        is None
+    )
+    assert (
+        pick_emotion_interjection(
+            "bravo", "Isso não vale!", probability=1.0, cached=lambda p: p == "Ei!"
+        )
+        == "Ei!"
+    )
 
     # Sem repetir em sequência (nem entre emoções).
     picks = [
@@ -84,7 +103,10 @@ def test_pick():
     # Probabilidade ~30%.
     rng = random.Random(1)
     hits = sum(
-        pick_emotion_interjection("curioso", "Por que o céu é azul?", probability=0.3, rng=rng) is not None
+        pick_emotion_interjection(
+            "curioso", "Por que o céu é azul?", probability=0.3, rng=rng
+        )
+        is not None
         for _ in range(400)
     )
     assert 80 <= hits <= 160, hits
@@ -99,7 +121,7 @@ async def test_stream_notifies_before_first_sentence():
 
     speech = SpeechStream(
         on_start=on_start,
-        on_emotion=lambda emotion, head: events.append(("emotion", emotion, head))
+        on_emotion=lambda emotion, head: events.append(("emotion", emotion, head)),
     )
 
     for chunk in ("[surpreso] Sério que ", "o polvo tem três corações? ", "Que doido."):
@@ -114,7 +136,9 @@ async def test_stream_notifies_before_first_sentence():
 
     # Resposta curtinha: avisa no fim, ainda antes da fala.
     events.clear()
-    speech = SpeechStream(on_start=on_start, on_emotion=lambda e, h: events.append(("emotion", e, h)))
+    speech = SpeechStream(
+        on_start=on_start, on_emotion=lambda e, h: events.append(("emotion", e, h))
+    )
     await speech.feed("[feliz] Oba!")
     await speech.finish()
     assert events == [("emotion", "feliz", "Oba!"), ("start", "Oba!")], events
@@ -132,8 +156,13 @@ async def test_timer_trigger():
 
     # Trigger toca na hora e a da latência não toca mais.
     timer = InterjectionTimer(
-        lambda: False, 0.2, speak=speak, phrases=["Hum..."], spawn=spawn,
-        allowed=lambda: True, cached=lambda p: True
+        lambda: False,
+        0.2,
+        speak=speak,
+        phrases=["Hum..."],
+        spawn=spawn,
+        allowed=lambda: True,
+        cached=lambda p: True,
     )
     assert timer.trigger("Oba!") is True
     assert rg.playing_interjection() is timer.task
@@ -146,8 +175,13 @@ async def test_timer_trigger():
     # Latência já tocou: o trigger não toca outra.
     spoken.clear()
     timer = InterjectionTimer(
-        lambda: False, 0.01, speak=speak, phrases=["Hum..."], spawn=spawn,
-        allowed=lambda: True, cached=lambda p: True
+        lambda: False,
+        0.01,
+        speak=speak,
+        phrases=["Hum..."],
+        spawn=spawn,
+        allowed=lambda: True,
+        cached=lambda p: True,
     )
     await asyncio.sleep(0.03)
     assert timer.trigger("Oba!") is False
@@ -156,8 +190,12 @@ async def test_timer_trigger():
 
     # Fora de um turno (não thinking): nada.
     timer = InterjectionTimer(
-        lambda: False, None, speak=speak, spawn=spawn,
-        allowed=lambda: False, cached=lambda p: True
+        lambda: False,
+        None,
+        speak=speak,
+        spawn=spawn,
+        allowed=lambda: False,
+        cached=lambda p: True,
     )
     assert timer.trigger("Oba!") is False
     timer.stop()
@@ -170,30 +208,42 @@ async def test_turns(provider):
     real = rg.emotion_interjection_settings
 
     try:
-
         # Sempre (probability 1): a reação toca antes da 1ª frase.
         rg.emotion_interjection_settings = lambda: (True, 1.0)
-        provider._phrase_cache.update({p: p.encode() for p in EMOTION_INTERJECTIONS["surpreso"]})
+        provider._phrase_cache.update(
+            {p: p.encode() for p in EMOTION_INTERJECTIONS["surpreso"]}
+        )
 
         provider.played.clear()
-        await turn(provider, StreamLLM(0.02, "[surpreso] Sério que o polvo tem três corações? Que doido."))
+        await turn(
+            provider,
+            StreamLLM(
+                0.02, "[surpreso] Sério que o polvo tem três corações? Que doido."
+            ),
+        )
         texts = [t for t, _, _ in provider.played]
         assert len(texts) == 3 and texts[0] in EMOTION_INTERJECTIONS["surpreso"], texts
-        assert texts[1:] == ["Sério que o polvo tem três corações?", "Que doido."], texts
+        assert texts[1:] == ["Sério que o polvo tem três corações?", "Que doido."], (
+            texts
+        )
 
         # A fala já começa com interjeição: só a resposta.
         provider.played.clear()
-        await turn(provider, StreamLLM(0.02, "[surpreso] Uau, o polvo tem três corações!"))
+        await turn(
+            provider, StreamLLM(0.02, "[surpreso] Uau, o polvo tem três corações!")
+        )
         assert [t for t, _, _ in provider.played] == ["Uau, o polvo tem três corações!"]
 
         # Nunca duas: a da emoção ocupa a vez e a da latência não toca...
         real_latency = rg.interjection_settings
 
         try:
-
             rg.interjection_settings = lambda: (True, 0.15)
             provider.played.clear()
-            await turn(provider, StreamLLM(0.02, "[surpreso] Sério que o polvo tem três corações?"))
+            await turn(
+                provider,
+                StreamLLM(0.02, "[surpreso] Sério que o polvo tem três corações?"),
+            )
             texts = [t for t, _, _ in provider.played]
             assert len(texts) == 2 and "Hum..." not in texts, texts
             assert texts[0] in EMOTION_INTERJECTIONS["surpreso"], texts
@@ -201,7 +251,10 @@ async def test_turns(provider):
             # ...e com o LLM lento, a da latência toca e a da emoção não.
             rg.interjection_settings = lambda: (True, 0.03)
             provider.played.clear()
-            await turn(provider, StreamLLM(0.15, "[surpreso] Sério que o polvo tem três corações?"))
+            await turn(
+                provider,
+                StreamLLM(0.15, "[surpreso] Sério que o polvo tem três corações?"),
+            )
             texts = [t for t, _, _ in provider.played]
             assert len(texts) == 2 and texts[0] in INTERJECTIONS, texts
             assert texts[1] == "Sério que o polvo tem três corações?", texts
@@ -210,7 +263,9 @@ async def test_turns(provider):
             rg.interjection_settings = real_latency
 
         # Sem streaming: emoção sabida no fim, toca antes da resposta.
-        provider._phrase_cache.update({p: p.encode() for p in EMOTION_INTERJECTIONS["feliz"]})
+        provider._phrase_cache.update(
+            {p: p.encode() for p in EMOTION_INTERJECTIONS["feliz"]}
+        )
         provider.played.clear()
         await turn(provider, PlainLLM(0.02), stream=False)
         texts = [t for t, _, _ in provider.played]
@@ -220,11 +275,14 @@ async def test_turns(provider):
         # Desligada: nada.
         rg.emotion_interjection_settings = lambda: (False, 1.0)
         provider.played.clear()
-        await turn(provider, StreamLLM(0.02, "[surpreso] Sério que o polvo tem três corações?"))
-        assert [t for t, _, _ in provider.played] == ["Sério que o polvo tem três corações?"]
+        await turn(
+            provider, StreamLLM(0.02, "[surpreso] Sério que o polvo tem três corações?")
+        )
+        assert [t for t, _, _ in provider.played] == [
+            "Sério que o polvo tem três corações?"
+        ]
 
     finally:
-
         rg.emotion_interjection_settings = real
 
 
@@ -241,7 +299,6 @@ async def main():
     conversation_manager.clear()
 
     try:
-
         test_bank_and_config()
         print("[TEST] banco e config ok")
         test_pick()
@@ -254,7 +311,6 @@ async def main():
         print("[TEST] turnos ok")
 
     finally:
-
         tts_manager.provider = real_provider
         rg.interjection_settings = real_settings
         conversation_manager.clear()

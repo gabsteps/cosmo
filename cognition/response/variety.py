@@ -41,12 +41,7 @@ MARK_MAX_WORDS = 4
 CLOSING_WORDS = 2
 
 
-def pick_fresh(
-    options,
-    last: str | None = None,
-    rng=None
-):
-
+def pick_fresh(options, last: str | None = None, rng=None):
     """Sorteia uma opção diferente da última (se houver outra)."""
 
     options = list(options or ())
@@ -54,39 +49,22 @@ def pick_fresh(
     if not options:
         return None
 
-    pool = [
-        option
-        for option in options
-        if option != last
-    ] or options
+    pool = [option for option in options if option != last] or options
 
     return (rng or random).choice(pool)
 
 
 class FreshPicker:
-
     """pick_fresh com a última escolha guardada por chave."""
 
-    def __init__(
-        self,
-        rng=None
-    ):
+    def __init__(self, rng=None):
 
         self.rng = rng
         self.last: dict[str, str] = {}
 
-    def pick(
-        self,
-        key: str,
-        options,
-        rng=None
-    ):
+    def pick(self, key: str, options, rng=None):
 
-        choice = pick_fresh(
-            options,
-            self.last.get(key),
-            rng or self.rng
-        )
+        choice = pick_fresh(options, self.last.get(key), rng or self.rng)
 
         if choice is not None:
             self.last[key] = choice
@@ -111,7 +89,6 @@ def _key(text: str) -> str:
 
 
 def extract_phrases(text: str) -> list[str]:
-
     """
     Abertura (começo da 1ª frase) e exclamações curtas da resposta.
     "Nossa, que legal! Eu também gosto. Que demais!" ->
@@ -138,17 +115,12 @@ def extract_phrases(text: str) -> list[str]:
     found = [opening]
 
     for sentence in sentences[1:]:
-
-        if (
-            sentence.endswith("!")
-            and len(sentence.split()) <= MARK_MAX_WORDS
-        ):
+        if sentence.endswith("!") and len(sentence.split()) <= MARK_MAX_WORDS:
             found.append(sentence)
 
     last = sentences[-1]
 
     if len(sentences) > 1 and last.endswith("?"):
-
         words = last.split()
 
         if len(words) <= CLOSING_WORDS:
@@ -161,12 +133,7 @@ def extract_phrases(text: str) -> list[str]:
 
 
 class RecentPhrases:
-
-    def __init__(
-        self,
-        path: Path | str | None = None,
-        max_items: int = MAX_ITEMS
-    ):
+    def __init__(self, path: Path | str | None = None, max_items: int = MAX_ITEMS):
 
         self.path = Path(path) if path else None
         self.items: deque = deque(maxlen=max_items)
@@ -185,43 +152,34 @@ class RecentPhrases:
         self._loaded = True
 
         try:
-
             if not self.file.exists():
                 return
 
             data = json.loads(self.file.read_text(encoding="utf-8"))
 
-            for item in data.get("items", [])[-self.items.maxlen:]:
-
+            for item in data.get("items", [])[-self.items.maxlen :]:
                 if isinstance(item, str) and item.strip():
                     self.items.append(item.strip())
 
         except Exception as error:
-
             logger.info(f"Frases recentes não carregadas: {error}")
 
     def save(self) -> None:
 
         try:
-
             self.file.parent.mkdir(parents=True, exist_ok=True)
 
             tmp = self.file.with_name(self.file.name + ".tmp")
             tmp.write_text(
                 json.dumps({"items": list(self.items)}, ensure_ascii=False),
-                encoding="utf-8"
+                encoding="utf-8",
             )
             tmp.replace(self.file)
 
         except Exception as error:
-
             logger.info(f"Frases recentes não gravadas: {error}")
 
-    def record(
-        self,
-        text: str
-    ) -> None:
-
+    def record(self, text: str) -> None:
         """Guarda as frases da resposta (a mais nova no fim)."""
 
         self.load()
@@ -232,14 +190,12 @@ class RecentPhrases:
             return
 
         for phrase in phrases:
-
             key = _key(phrase)
 
             if not key:
                 continue
 
             for old in list(self.items):
-
                 if _key(old) == key:
                     self.items.remove(old)
 
@@ -247,11 +203,7 @@ class RecentPhrases:
 
         self.save()
 
-    def avoid_line(
-        self,
-        max_chars: int = AVOID_MAX_CHARS
-    ) -> str:
-
+    def avoid_line(self, max_chars: int = AVOID_MAX_CHARS) -> str:
         """'Evite repetir: "Nossa, que legal", "Caramba!".' (mais novas primeiro)."""
 
         self.load()
@@ -260,7 +212,6 @@ class RecentPhrases:
         size = len(AVOID_PREFIX) + 1
 
         for item in reversed(self.items):
-
             piece = f'"{item}"'
             extra = len(piece) + (2 if chosen else 0)
 

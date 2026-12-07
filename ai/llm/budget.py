@@ -44,16 +44,12 @@ def _resolve_tz(name):
         return ZoneInfo(str(name))
 
     except Exception:
-
-        logger.warning(
-            f"LLM budget: fuso inválido {name!r}; usando UTC"
-        )
+        logger.warning(f"LLM budget: fuso inválido {name!r}; usando UTC")
 
         return UTC
 
 
 class _Usage:
-
     __slots__ = ("requests", "tokens", "purposes")
 
     def __init__(self):
@@ -62,12 +58,7 @@ class _Usage:
         self.tokens = 0
         self.purposes: dict[str, int] = {}
 
-    def add(
-        self,
-        purpose: str,
-        requests: int,
-        tokens: int
-    ) -> None:
+    def add(self, purpose: str, requests: int, tokens: int) -> None:
 
         self.requests += requests
         self.tokens += tokens
@@ -75,27 +66,14 @@ class _Usage:
 
 
 class LLMBudget:
-
-    def __init__(
-        self,
-        cfg: dict | None = None,
-        repository=None,
-        now_fn=_utc_now
-    ):
+    def __init__(self, cfg: dict | None = None, repository=None, now_fn=_utc_now):
 
         cfg = cfg or {}
 
         self.enabled = bool(cfg.get("enabled", True))
-        self.reserve_for_chat_percent = float(
-            cfg.get("reserve_for_chat_percent", 0)
-        )
+        self.reserve_for_chat_percent = float(cfg.get("reserve_for_chat_percent", 0))
         self.retention_days = int(cfg.get("retention_days", 30))
-        self.protected_purposes = set(
-            cfg.get(
-                "protected_purposes",
-                [PURPOSE_CHAT]
-            )
-        )
+        self.protected_purposes = set(cfg.get("protected_purposes", [PURPOSE_CHAT]))
         self.persist = bool(cfg.get("persist", True))
 
         self.now_fn = now_fn
@@ -116,9 +94,8 @@ class LLMBudget:
     def repository(self):
 
         if self._repository is None:
-
             from cosmo.data.database.repositories.llm_budget_repository import (
-                llm_budget_repository
+                llm_budget_repository,
             )
 
             self._repository = llm_budget_repository
@@ -130,7 +107,7 @@ class LLMBudget:
         name: str,
         reset_timezone=None,
         limits: dict | None = None,
-        model_limits: dict | None = None
+        model_limits: dict | None = None,
     ) -> None:
 
         self._providers[name] = {
@@ -138,8 +115,7 @@ class LLMBudget:
             "tz_name": str(reset_timezone or "UTC"),
             "limits": dict(limits or {}),
             "models": {
-                model: dict(values)
-                for model, values in (model_limits or {}).items()
+                model: dict(values) for model, values in (model_limits or {}).items()
             },
         }
 
@@ -147,10 +123,7 @@ class LLMBudget:
     # Tempo
     # ---------------------------------------------------------
 
-    def _local_now(
-        self,
-        provider: str
-    ) -> datetime:
+    def _local_now(self, provider: str) -> datetime:
 
         info = self._providers.get(provider) or {}
         tz = info.get("tz", UTC)
@@ -161,17 +134,11 @@ class LLMBudget:
 
         return now.astimezone(tz)
 
-    def day_key(
-        self,
-        provider: str
-    ) -> str:
+    def day_key(self, provider: str) -> str:
 
         return self._local_now(provider).date().isoformat()
 
-    def seconds_until_reset(
-        self,
-        provider: str
-    ) -> float:
+    def seconds_until_reset(self, provider: str) -> float:
 
         # Conta em UTC: subtrair horários "de parede" do mesmo fuso
         # erra uma hora na troca do horário de verão.
@@ -187,19 +154,13 @@ class LLMBudget:
         else:
             next_midnight = datetime.combine(next_day, dtime(), tzinfo=tz)
 
-        return max(
-            1.0,
-            (next_midnight.astimezone(UTC) - now_utc).total_seconds()
-        )
+        return max(1.0, (next_midnight.astimezone(UTC) - now_utc).total_seconds())
 
     # ---------------------------------------------------------
     # Uso
     # ---------------------------------------------------------
 
-    def _bucket(
-        self,
-        provider: str
-    ) -> dict:
+    def _bucket(self, provider: str) -> dict:
 
         day = self.day_key(provider)
         key = (day, provider)
@@ -215,10 +176,7 @@ class LLMBudget:
         }
 
         # Descarta dias antigos da memória.
-        for old_key in [
-            item for item in self._usage
-            if item[1] == provider
-        ]:
+        for old_key in [item for item in self._usage if item[1] == provider]:
             del self._usage[old_key]
 
         self._usage[key] = bucket
@@ -228,28 +186,19 @@ class LLMBudget:
 
         return bucket
 
-    def _load(
-        self,
-        day: str,
-        provider: str,
-        bucket: dict
-    ) -> None:
+    def _load(self, day: str, provider: str, bucket: dict) -> None:
 
         try:
-
             if not self._cleaned:
-
                 self._cleaned = True
 
                 cutoff = (
-                    self.now_fn().date()
-                    - timedelta(days=self.retention_days)
+                    self.now_fn().date() - timedelta(days=self.retention_days)
                 ).isoformat()
 
                 self.repository.delete_before(cutoff)
 
             for row in self.repository.get_day(day, provider):
-
                 model = row["model"] or ""
                 purpose = row["purpose"] or PURPOSE_CHAT
                 requests = int(row["requests"] or 0)
@@ -257,19 +206,14 @@ class LLMBudget:
 
                 bucket["total"].add(purpose, requests, tokens)
 
-                bucket["models"].setdefault(
-                    model,
-                    _Usage()
-                ).add(purpose, requests, tokens)
+                bucket["models"].setdefault(model, _Usage()).add(
+                    purpose, requests, tokens
+                )
 
         except Exception as error:
-
             self._warn_db(error)
 
-    def _warn_db(
-        self,
-        error: Exception
-    ) -> None:
+    def _warn_db(self, error: Exception) -> None:
 
         if self._db_warned:
             return
@@ -277,36 +221,24 @@ class LLMBudget:
         self._db_warned = True
 
         logger.warning(
-            f"LLM budget: falha ao acessar o banco ({error}); "
-            f"contando só em memória"
+            f"LLM budget: falha ao acessar o banco ({error}); contando só em memória"
         )
 
-    def _effective_limit(
-        self,
-        limit,
-        purpose: str
-    ):
+    def _effective_limit(self, limit, purpose: str):
 
         if limit is None:
             return None
 
         limit = float(limit)
 
-        if (
-            purpose not in self.protected_purposes
-            and self.reserve_for_chat_percent > 0
-        ):
+        if purpose not in self.protected_purposes and self.reserve_for_chat_percent > 0:
             limit = limit * (1 - self.reserve_for_chat_percent / 100.0)
 
         return limit
 
     def check(
-        self,
-        provider: str,
-        model: str | None,
-        purpose: str = PURPOSE_CHAT
+        self, provider: str, model: str | None, purpose: str = PURPOSE_CHAT
     ) -> str | None:
-
         """
         None se ainda há orçamento; senão o motivo.
         """
@@ -326,36 +258,28 @@ class LLMBudget:
         ]
 
         if model is not None:
-
             checks.append(
                 (
                     f"modelo {model}",
                     info["models"].get(model, {}),
-                    bucket["models"].get(model) or _Usage()
+                    bucket["models"].get(model) or _Usage(),
                 )
             )
 
         for label, limits, usage in checks:
-
             requests_limit = self._effective_limit(
-                limits.get("daily_requests"),
-                purpose
+                limits.get("daily_requests"), purpose
             )
 
             if requests_limit is not None and usage.requests >= requests_limit:
-
                 return (
                     f"cota diária de chamadas esgotada ({label}: "
                     f"{usage.requests}/{int(requests_limit)})"
                 )
 
-            tokens_limit = self._effective_limit(
-                limits.get("daily_tokens"),
-                purpose
-            )
+            tokens_limit = self._effective_limit(limits.get("daily_tokens"), purpose)
 
             if tokens_limit is not None and usage.tokens >= tokens_limit:
-
                 return (
                     f"cota diária de tokens esgotada ({label}: "
                     f"{usage.tokens}/{int(tokens_limit)})"
@@ -369,7 +293,7 @@ class LLMBudget:
         model: str | None,
         purpose: str = PURPOSE_CHAT,
         tokens: int | None = None,
-        requests: int = 1
+        requests: int = 1,
     ) -> None:
 
         if provider not in self._providers:
@@ -381,35 +305,25 @@ class LLMBudget:
 
         bucket["total"].add(purpose, requests, tokens)
 
-        bucket["models"].setdefault(
-            model_key,
-            _Usage()
-        ).add(purpose, requests, tokens)
+        bucket["models"].setdefault(model_key, _Usage()).add(purpose, requests, tokens)
 
         if not self.persist:
             return
 
         try:
-
             self.repository.increment(
                 self.day_key(provider),
                 provider,
                 model_key,
                 purpose,
                 requests=requests,
-                tokens=tokens
+                tokens=tokens,
             )
 
         except Exception as error:
-
             self._warn_db(error)
 
-    def sync_external(
-        self,
-        provider: str,
-        used: int | None
-    ) -> None:
-
+    def sync_external(self, provider: str, used: int | None) -> None:
         """
         Ajusta o contador com o uso informado pelo provider
         (ex.: chamadas feitas fora deste processo). Só aumenta.
@@ -422,13 +336,7 @@ class LLMBudget:
         missing = int(used) - bucket["total"].requests
 
         if missing > 0:
-
-            self.record(
-                provider,
-                None,
-                purpose="external",
-                requests=missing
-            )
+            self.record(provider, None, purpose="external", requests=missing)
 
             logger.info(
                 f"LLM budget: {provider} informou {used} chamada(s) hoje; "
@@ -442,7 +350,6 @@ class LLMBudget:
         result = {}
 
         for provider, info in self._providers.items():
-
             bucket = self._bucket(provider)
             total = bucket["total"]
 

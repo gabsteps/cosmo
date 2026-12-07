@@ -1,5 +1,4 @@
 class Lifecycle:
-
     def __init__(self):
 
         self.running = False

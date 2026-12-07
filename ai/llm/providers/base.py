@@ -34,23 +34,14 @@ from cosmo.ai.llm.types import (
 )
 
 
-_THINK_BLOCK = re.compile(
-    r"<think>.*?</think>",
-    re.DOTALL | re.IGNORECASE
-)
+_THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 
-_RETRY_DELAY = re.compile(
-    r'"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"'
-)
+_RETRY_DELAY = re.compile(r'"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"')
 
 # Ex.: "2m59.56s", "7.66s", "1h2m3s", "250ms" (Groq x-ratelimit-reset-*).
-_DURATION_PART = re.compile(
-    r"(\d+(?:\.\d+)?)(ms|h|m|s)"
-)
+_DURATION_PART = re.compile(r"(\d+(?:\.\d+)?)(ms|h|m|s)")
 
-_ENV_REF = re.compile(
-    r"\$\{(\w+)\}"
-)
+_ENV_REF = re.compile(r"\$\{(\w+)\}")
 
 # 404 do OpenRouter quando a privacidade da conta bloqueia os grátis.
 _POLICY_MARKERS = (
@@ -91,23 +82,16 @@ def _model_entry(item) -> dict:
     if isinstance(item, dict) and item.get("name"):
         return dict(item)
 
-    raise ValueError(
-        f"Modelo inválido na config do LLM: {item!r}"
-    )
+    raise ValueError(f"Modelo inválido na config do LLM: {item!r}")
 
 
 class BaseProvider:
-
     type_name = "base"
 
     # Providers locais não exigem chave.
     default_requires_key = True
 
-    def __init__(
-        self,
-        cfg: dict,
-        defaults: dict | None = None
-    ):
+    def __init__(self, cfg: dict, defaults: dict | None = None):
 
         defaults = defaults or {}
 
@@ -118,8 +102,7 @@ class BaseProvider:
         self.base_url_env = _ENV_REF.findall(self.base_url_template)
         self.api_key_env = cfg.get("api_key_env")
         self.requires_key = cfg.get(
-            "requires_key",
-            self.default_requires_key and bool(self.api_key_env)
+            "requires_key", self.default_requires_key and bool(self.api_key_env)
         )
 
         self.local = bool(cfg.get("local", False))
@@ -127,39 +110,26 @@ class BaseProvider:
 
         self.timeout = float(cfg.get("timeout", 10))
         self.connect_timeout = float(cfg.get("connect_timeout", 4))
-        self.temperature = cfg.get(
-            "temperature",
-            defaults.get("temperature", 0.4)
-        )
+        self.temperature = cfg.get("temperature", defaults.get("temperature", 0.4))
         self.max_tokens = cfg.get("max_tokens")
 
-        self.model_entries = [
-            _model_entry(item)
-            for item in (cfg.get("models") or [])
-        ]
+        self.model_entries = [_model_entry(item) for item in (cfg.get("models") or [])]
 
-        self.max_models_per_request = int(
-            cfg.get("max_models_per_request", 3)
-        )
+        self.max_models_per_request = int(cfg.get("max_models_per_request", 3))
 
-        self.rate_limit_scope = cfg.get(
-            "rate_limit_scope",
-            "model"
-        )
+        self.rate_limit_scope = cfg.get("rate_limit_scope", "model")
 
         # Trechos do corpo de um 429 que indicam cota da conta
         # inteira (ex.: OpenRouter "free-models-per-day").
         self.provider_scope_markers = [
-            str(marker).lower()
-            for marker in (cfg.get("provider_scope_markers") or [])
+            str(marker).lower() for marker in (cfg.get("provider_scope_markers") or [])
         ]
 
         # Trechos de um 429 que indicam cota DIÁRIA esgotada: a
         # espera vai até o reset diário do provider (ex.: Gemini
         # "PerDay"), mesmo que o Retry-After seja curto.
         self.daily_quota_markers = [
-            str(marker).lower()
-            for marker in (cfg.get("daily_quota_markers") or [])
+            str(marker).lower() for marker in (cfg.get("daily_quota_markers") or [])
         ]
 
         self.extra_headers = dict(cfg.get("headers") or {})
@@ -169,8 +139,7 @@ class BaseProvider:
         # Privacidade: mensagens de system com estes prefixos não
         # são enviadas a este provider (ex.: "MEMÓRIAS RELEVANTES").
         self.drop_system_prefixes = [
-            str(prefix)
-            for prefix in (cfg.get("drop_system_prefixes") or [])
+            str(prefix) for prefix in (cfg.get("drop_system_prefixes") or [])
         ]
 
         # Prompt compacto (camada degradada / modelo pequeno).
@@ -198,9 +167,7 @@ class BaseProvider:
         # só o ÚLTIMO system: com as memórias num segundo system, a
         # persona sumia (teste real de 05/12: 83 tokens de prompt e
         # "sou um assistente virtual").
-        self.merge_system_messages = bool(
-            cfg.get("merge_system_messages", True)
-        )
+        self.merge_system_messages = bool(cfg.get("merge_system_messages", True))
 
         self._http = None
         self._http_loop = None
@@ -212,18 +179,11 @@ class BaseProvider:
     @property
     def model_names(self) -> list[str]:
 
-        return [
-            entry["name"]
-            for entry in self.model_entries
-        ]
+        return [entry["name"] for entry in self.model_entries]
 
-    def model_limits(
-        self,
-        model: str
-    ) -> dict:
+    def model_limits(self, model: str) -> dict:
 
         for entry in self.model_entries:
-
             if entry["name"] == model:
                 return entry
 
@@ -234,13 +194,10 @@ class BaseProvider:
 
         return _ENV_REF.sub(
             lambda match: os.environ.get(match.group(1), "").strip(),
-            self.base_url_template
+            self.base_url_template,
         )
 
-    def model_extra_body(
-        self,
-        model: str
-    ) -> dict:
+    def model_extra_body(self, model: str) -> dict:
 
         body = dict(self.extra_body)
         body.update(self.model_limits(model).get("extra_body") or {})
@@ -254,11 +211,7 @@ class BaseProvider:
         if self.requires_key and self.api_key_env:
             names.append(self.api_key_env)
 
-        return [
-            name
-            for name in names
-            if not os.environ.get(name, "").strip()
-        ]
+        return [name for name in names if not os.environ.get(name, "").strip()]
 
     def api_key(self) -> str | None:
 
@@ -273,10 +226,7 @@ class BaseProvider:
 
         return not self.missing_env()
 
-    def on_model_gone(
-        self,
-        model: str
-    ) -> None:
+    def on_model_gone(self, model: str) -> None:
 
         return None
 
@@ -304,13 +254,10 @@ class BaseProvider:
     # ---------------------------------------------------------
 
     def prepare_messages(
-        self,
-        messages: list[dict],
-        purpose: str = "chat"
+        self, messages: list[dict], purpose: str = "chat"
     ) -> list[dict]:
 
         if self.drop_system_prefixes:
-
             messages = [
                 message
                 for message in messages
@@ -323,11 +270,9 @@ class BaseProvider:
             ]
 
         if self.drop_history:
-
             last_user = None
 
             for index in range(len(messages) - 1, -1, -1):
-
                 if messages[index].get("role") == "user":
                     last_user = index
                     break
@@ -348,19 +293,14 @@ class BaseProvider:
         ]
 
         if self.history_messages >= 0:
-            dialog = dialog[-(self.history_messages + 1):]
+            dialog = dialog[-(self.history_messages + 1) :]
 
         compact = []
 
         system_prompt = self._compact_system_prompt(purpose)
 
         if system_prompt:
-            compact.append(
-                {
-                    "role": "system",
-                    "content": str(system_prompt).strip()
-                }
-            )
+            compact.append({"role": "system", "content": str(system_prompt).strip()})
 
         else:
             # Sem prompt próprio: mantém só o primeiro system.
@@ -373,11 +313,7 @@ class BaseProvider:
 
         return compact
 
-    def _compact_system_prompt(
-        self,
-        purpose: str
-    ) -> str | None:
-
+    def _compact_system_prompt(self, purpose: str) -> str | None:
         """
         System do prompt compacto para esta finalidade. None = manter
         o primeiro system da conversa (que já traz a tarefa certa).
@@ -398,20 +334,14 @@ class BaseProvider:
             or self.system_prompt
         )
 
-    def _merge_leading_system(
-        self,
-        messages: list[dict]
-    ) -> list[dict]:
+    def _merge_leading_system(self, messages: list[dict]) -> list[dict]:
 
         if not self.merge_system_messages:
             return messages
 
         leading = 0
 
-        while (
-            leading < len(messages)
-            and messages[leading].get("role") == "system"
-        ):
+        while leading < len(messages) and messages[leading].get("role") == "system":
             leading += 1
 
         if leading < 2:
@@ -423,14 +353,9 @@ class BaseProvider:
             if str(message.get("content") or "").strip()
         )
 
-        return [{"role": "system", "content": content}] + list(
-            messages[leading:]
-        )
+        return [{"role": "system", "content": content}] + list(messages[leading:])
 
-    def effective_max_tokens(
-        self,
-        requested: int | None
-    ) -> int | None:
+    def effective_max_tokens(self, requested: int | None) -> int | None:
 
         if self.max_tokens is None:
             return requested
@@ -448,51 +373,29 @@ class BaseProvider:
 
         loop = asyncio.get_running_loop()
 
-        if (
-            self._http is None
-            or self._http_loop is not loop
-            or self._http.is_closed
-        ):
-
-            self._http = httpx.AsyncClient(
-                follow_redirects=False
-            )
+        if self._http is None or self._http_loop is not loop or self._http.is_closed:
+            self._http = httpx.AsyncClient(follow_redirects=False)
             self._http_loop = loop
 
         return self._http
 
-    def _timeout(
-        self,
-        seconds: float
-    ) -> httpx.Timeout:
+    def _timeout(self, seconds: float) -> httpx.Timeout:
 
-        return httpx.Timeout(
-            seconds,
-            connect=min(seconds, self.connect_timeout)
-        )
+        return httpx.Timeout(seconds, connect=min(seconds, self.connect_timeout))
 
     async def _request(
-        self,
-        method: str,
-        url: str,
-        timeout: float,
-        **kwargs
+        self, method: str, url: str, timeout: float, **kwargs
     ) -> httpx.Response:
 
         try:
-
             return await asyncio.wait_for(
                 self._client().request(
-                    method,
-                    url,
-                    timeout=self._timeout(timeout),
-                    **kwargs
+                    method, url, timeout=self._timeout(timeout), **kwargs
                 ),
-                timeout=timeout + 0.5
+                timeout=timeout + 0.5,
             )
 
         except (httpx.TimeoutException, httpx.TransportError, TimeoutError) as error:
-
             raise transport_error(error, timeout) from error
 
     async def _stream_lines(
@@ -501,43 +404,33 @@ class BaseProvider:
         url: str,
         timeout: float,
         daily_reset_in: float | None = None,
-        **kwargs
+        **kwargs,
     ):
-
         """
         Linhas de uma resposta em streaming (SSE ou NDJSON). O timeout
         de leitura vale entre pedaços; o tempo total fica com o roteador.
         """
 
         try:
-
             async with self._client().stream(
-                method,
-                url,
-                timeout=self._timeout(timeout),
-                **kwargs
+                method, url, timeout=self._timeout(timeout), **kwargs
             ) as response:
-
                 if response.status_code != 200:
-
                     await response.aread()
 
                     raise self.classify_http_error(
-                        response,
-                        daily_reset_in=daily_reset_in
+                        response, daily_reset_in=daily_reset_in
                     )
 
                 async for line in response.aiter_lines():
                     yield line
 
         except (httpx.TimeoutException, httpx.TransportError, TimeoutError) as error:
-
             raise transport_error(error, timeout) from error
 
     async def aclose(self) -> None:
 
         if self._http is not None and not self._http.is_closed:
-
             try:
                 await self._http.aclose()
 
@@ -551,9 +444,7 @@ class BaseProvider:
     # ---------------------------------------------------------
 
     def classify_http_error(
-        self,
-        response: httpx.Response,
-        daily_reset_in: float | None = None
+        self, response: httpx.Response, daily_reset_in: float | None = None
     ) -> ProviderError:
 
         status = response.status_code
@@ -568,26 +459,15 @@ class BaseProvider:
         snippet = body[:300].replace("\n", " ")
 
         if status == 429:
-
-            retry_after = parse_retry_after(
-                response.headers,
-                body
-            )
+            retry_after = parse_retry_after(response.headers, body)
 
             scope = self.rate_limit_scope
 
-            if any(
-                marker in body_lower
-                for marker in self.provider_scope_markers
-            ):
+            if any(marker in body_lower for marker in self.provider_scope_markers):
                 scope = "provider"
 
-            if (
-                daily_reset_in is not None
-                and any(
-                    marker in body_lower
-                    for marker in self.daily_quota_markers
-                )
+            if daily_reset_in is not None and any(
+                marker in body_lower for marker in self.daily_quota_markers
             ):
                 retry_after = max(retry_after or 0.0, daily_reset_in)
 
@@ -596,82 +476,51 @@ class BaseProvider:
                 f"rate limit: {snippet}",
                 status=status,
                 retry_after=retry_after,
-                rate_limit_scope=scope
+                rate_limit_scope=scope,
             )
 
         if status == 403 and any(
-            marker in body_lower
-            for marker in _MODERATION_MARKERS
+            marker in body_lower for marker in _MODERATION_MARKERS
         ):
-
             # Sem o texto: pode conter a fala recusada.
             return ProviderError(
-                ERR_MODERATION,
-                "pedido recusado pela moderação",
-                status=status
+                ERR_MODERATION, "pedido recusado pela moderação", status=status
             )
 
         if status in (401, 403) or (
-            status == 400
-            and any(marker in body_lower for marker in _AUTH_MARKERS)
+            status == 400 and any(marker in body_lower for marker in _AUTH_MARKERS)
         ):
-
-            return ProviderError(
-                ERR_AUTH,
-                f"acesso negado: {snippet}",
-                status=status
-            )
+            return ProviderError(ERR_AUTH, f"acesso negado: {snippet}", status=status)
 
         if status == 402:
+            return ProviderError(ERR_PAYMENT, f"sem crédito: {snippet}", status=status)
 
-            return ProviderError(
-                ERR_PAYMENT,
-                f"sem crédito: {snippet}",
-                status=status
-            )
-
-        if status == 404 and any(
-            marker in body_lower
-            for marker in _POLICY_MARKERS
-        ):
-
+        if status == 404 and any(marker in body_lower for marker in _POLICY_MARKERS):
             return ProviderError(
                 ERR_POLICY,
                 f"bloqueado pela política da conta: {snippet}",
-                status=status
+                status=status,
             )
 
         if status in (404, 410):
-
             return ProviderError(
-                ERR_MODEL_GONE,
-                f"modelo não encontrado: {snippet}",
-                status=status
+                ERR_MODEL_GONE, f"modelo não encontrado: {snippet}", status=status
             )
 
         if status in (400, 422) and any(
-            marker in body_lower
-            for marker in _MODEL_GONE_MARKERS
+            marker in body_lower for marker in _MODEL_GONE_MARKERS
         ):
-
             return ProviderError(
-                ERR_MODEL_GONE,
-                f"modelo indisponível: {snippet}",
-                status=status
+                ERR_MODEL_GONE, f"modelo indisponível: {snippet}", status=status
             )
 
         if status >= 500:
-
             return ProviderError(
-                ERR_SERVER,
-                f"erro do servidor: {snippet}",
-                status=status
+                ERR_SERVER, f"erro do servidor: {snippet}", status=status
             )
 
         return ProviderError(
-            ERR_BAD_REQUEST,
-            f"requisição recusada: {snippet}",
-            status=status
+            ERR_BAD_REQUEST, f"requisição recusada: {snippet}", status=status
         )
 
     async def complete(
@@ -681,7 +530,7 @@ class BaseProvider:
         max_tokens: int | None,
         timeout: float,
         daily_reset_in: float | None = None,
-        purpose: str = "chat"
+        purpose: str = "chat",
     ) -> ProviderResponse:
 
         raise NotImplementedError
@@ -694,9 +543,8 @@ class BaseProvider:
         timeout: float,
         meta: dict,
         daily_reset_in: float | None = None,
-        purpose: str = "chat"
+        purpose: str = "chat",
     ):
-
         """
         Texto em pedaços (F1.5). Padrão: resposta inteira de uma vez,
         para providers sem streaming. meta recebe model e tokens.
@@ -708,7 +556,7 @@ class BaseProvider:
             max_tokens,
             timeout,
             daily_reset_in=daily_reset_in,
-            purpose=purpose
+            purpose=purpose,
         )
 
         meta.update(
@@ -721,41 +569,30 @@ class BaseProvider:
         yield response.text
 
 
-def transport_error(
-    error: Exception,
-    timeout: float
-) -> ProviderError:
-
+def transport_error(error: Exception, timeout: float) -> ProviderError:
     """Erro de rede/timeout do httpx -> ProviderError."""
 
-    if isinstance(
-        error,
-        (httpx.TimeoutException, asyncio.TimeoutError, TimeoutError)
-    ):
-
+    if isinstance(error, (httpx.TimeoutException, asyncio.TimeoutError, TimeoutError)):
         # Timeout ao conectar não chegou ao servidor; depois de
         # conectado, o pedido pode ter sido processado (conta).
         return ProviderError(
             ERR_TIMEOUT,
             f"timeout após {timeout:.1f}s ({type(error).__name__})",
             reached_server=not isinstance(
-                error,
-                (httpx.ConnectTimeout, httpx.PoolTimeout)
-            )
+                error, (httpx.ConnectTimeout, httpx.PoolTimeout)
+            ),
         )
 
     return ProviderError(
         ERR_NETWORK,
         f"{type(error).__name__}: {error}",
         reached_server=isinstance(
-            error,
-            (httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError)
-        )
+            error, (httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError)
+        ),
     )
 
 
 class ThinkFilter:
-
     """
     Versão em streaming do clean_text: some com <think>...</think>
     (mesmo partido entre pedaços) e com </think> órfão.
@@ -770,21 +607,16 @@ class ThinkFilter:
         self.inside = False
         self.dropped = 0
 
-    def feed(
-        self,
-        chunk: str
-    ) -> str:
+    def feed(self, chunk: str) -> str:
 
         self.buffer += chunk or ""
 
         visible = []
 
         while self.buffer:
-
             lowered = self.buffer.lower()
 
             if self.inside:
-
                 end = lowered.find(self.CLOSE)
 
                 if end == -1:
@@ -795,7 +627,7 @@ class ThinkFilter:
                     break
 
                 self.dropped += end
-                self.buffer = self.buffer[end + len(self.CLOSE):]
+                self.buffer = self.buffer[end + len(self.CLOSE) :]
                 self.inside = False
                 continue
 
@@ -804,12 +636,12 @@ class ThinkFilter:
 
             if orphan != -1 and (start == -1 or orphan < start):
                 visible.append(self.buffer[:orphan])
-                self.buffer = self.buffer[orphan + len(self.CLOSE):]
+                self.buffer = self.buffer[orphan + len(self.CLOSE) :]
                 continue
 
             if start != -1:
                 visible.append(self.buffer[:start])
-                self.buffer = self.buffer[start + len(self.OPEN):]
+                self.buffer = self.buffer[start + len(self.OPEN) :]
                 self.inside = True
                 continue
 
@@ -837,7 +669,6 @@ class ThinkFilter:
 
 
 def clean_text(text) -> str:
-
     """
     Remove raciocínio que vaza no content: blocos <think>...</think>,
     tudo depois de um <think> sem fechamento e tudo antes de um
@@ -854,7 +685,7 @@ def clean_text(text) -> str:
     closing = lowered.rfind("</think>")
 
     if closing != -1:
-        text = text[closing + len("</think>"):]
+        text = text[closing + len("</think>") :]
         lowered = text.lower()
 
     opening = lowered.find("<think>")
@@ -865,11 +696,7 @@ def clean_text(text) -> str:
     return text.strip()
 
 
-def parse_retry_after(
-    headers,
-    body: str = ""
-) -> float | None:
-
+def parse_retry_after(headers, body: str = "") -> float | None:
     """
     Retry-After (segundos ou data HTTP), retryDelay do Gemini
     no corpo, ou X-RateLimit-Reset (epoch em ms/s, OpenRouter).
@@ -878,11 +705,9 @@ def parse_retry_after(
     value = headers.get("retry-after") if headers else None
 
     if value:
-
         value = value.strip()
 
         try:
-
             seconds = float(value)
 
             if math.isfinite(seconds):
@@ -894,12 +719,11 @@ def parse_retry_after(
             pass
 
         try:
-
             when = email.utils.parsedate_to_datetime(value)
 
             return max(0.0, when.timestamp() - time.time())
 
-        except (TypeError, ValueError, OverflowError):
+        except TypeError, ValueError, OverflowError:
             pass
 
     match = _RETRY_DELAY.search(body or "")
@@ -908,7 +732,6 @@ def parse_retry_after(
         return float(match.group(1))
 
     for name in ("x-ratelimit-reset-requests", "x-ratelimit-reset-tokens"):
-
         duration = parse_duration(headers.get(name) if headers else None)
 
         if duration is not None:
@@ -917,9 +740,7 @@ def parse_retry_after(
     reset = headers.get("x-ratelimit-reset") if headers else None
 
     if reset:
-
         try:
-
             reset_value = float(reset)
 
             if not math.isfinite(reset_value):
@@ -937,9 +758,7 @@ def parse_retry_after(
     return None
 
 
-def parse_duration(
-    value
-) -> float | None:
+def parse_duration(value) -> float | None:
 
     if not value:
         return None
@@ -947,7 +766,6 @@ def parse_duration(
     value = str(value).strip()
 
     try:
-
         seconds = float(value)
 
         return max(0.0, seconds) if math.isfinite(seconds) else None
@@ -962,7 +780,4 @@ def parse_duration(
 
     factors = {"h": 3600.0, "m": 60.0, "s": 1.0, "ms": 0.001}
 
-    return sum(
-        float(number) * factors[unit]
-        for number, unit in parts
-    )
+    return sum(float(number) * factors[unit] for number, unit in parts)

@@ -28,27 +28,15 @@ SPRITE_CACHE_SIZE = 48
 
 
 class FaceRenderer:
-
-    def __init__(
-        self,
-        width: int,
-        height: int,
-        color_rgb=DEFAULT_COLOR_RGB
-    ):
+    def __init__(self, width: int, height: int, color_rgb=DEFAULT_COLOR_RGB):
 
         self.width = int(width)
         self.height = int(height)
 
         r, g, b = (int(c) for c in color_rgb)
-        self.color = np.array(
-            (b, g, r, 0),
-            dtype=np.float32
-        )
+        self.color = np.array((b, g, r, 0), dtype=np.float32)
 
-        self.frame = np.zeros(
-            (self.height, self.width, 4),
-            dtype=np.uint8
-        )
+        self.frame = np.zeros((self.height, self.width, 4), dtype=np.uint8)
 
         unit = min(self.height, self.width * 0.6)
 
@@ -70,11 +58,7 @@ class FaceRenderer:
     # Layout
     # ------------------------------------------------------------------
 
-    def shapes(
-        self,
-        pose: dict
-    ) -> list:
-
+    def shapes(self, pose: dict) -> list:
         """
         Lista de formas (cx, cy, w, h, raio, lid_top, lid_bot, tilt,
         brilho, arco) para a pose.
@@ -94,7 +78,6 @@ class FaceRenderer:
         result = []
 
         for side in (-1.0, 1.0):
-
             # Curioso: o olho direito cresce e o esquerdo encolhe.
             scale = 1.0 + side * asym
 
@@ -117,7 +100,6 @@ class FaceRenderer:
         mouth_alpha = bright * max(0.0, min(1.0, pose["mouth_vis"]))
 
         if mouth_alpha > 0.01:
-
             m = max(0.0, min(1.0, pose["mouth"]))
             mh = self.mouth_h + (self.mouth_open_h - self.mouth_h) * m
 
@@ -142,11 +124,7 @@ class FaceRenderer:
     # Desenho
     # ------------------------------------------------------------------
 
-    def _sprite(
-        self,
-        key: tuple
-    ) -> np.ndarray:
-
+    def _sprite(self, key: tuple) -> np.ndarray:
         """
         Forma colorida (uint8, BGRX) para a chave quantizada; guardada num
         cache pequeno (olhar em volta, pensar e respirar só movem a
@@ -203,9 +181,7 @@ class FaceRenderer:
             alpha *= np.clip(ys - curve + 0.5, 0.0, 1.0)
             alpha *= np.clip(curve + h * (1.0 - 0.64 * arc) - ys + 0.5, 0.0, 1.0)
 
-        sprite = (
-            alpha[..., None] * (self.color * bright)
-        ).astype(np.uint8)
+        sprite = (alpha[..., None] * (self.color * bright)).astype(np.uint8)
 
         self._cache[key] = sprite
 
@@ -214,11 +190,7 @@ class FaceRenderer:
 
         return sprite
 
-    def _place(
-        self,
-        shape
-    ):
-
+    def _place(self, shape):
         """Região na tela (recortada) e a forma; None se invisível."""
 
         cx, cy, w, h, r, lid_top, lid_bot, tilt, bright, arc = shape
@@ -254,24 +226,17 @@ class FaceRenderer:
 
         return (
             (cx0, cy0, cx1, cy1),
-            sprite[cy0 - y0:cy1 - y0, cx0 - x0:cx1 - x0],
+            sprite[cy0 - y0 : cy1 - y0, cx0 - x0 : cx1 - x0],
             (x0, y0) + key,
         )
 
-    def render(
-        self,
-        pose: dict
-    ) -> list:
-
+    def render(self, pose: dict) -> list:
         """
         Atualiza self.frame e devolve as regiões alteradas
         [(x0, y0, x1, y1), ...]. Quadro igual ao anterior: lista vazia.
         """
 
-        placed = [
-            self._place(shape)
-            for shape in self.shapes(pose)
-        ]
+        placed = [self._place(shape) for shape in self.shapes(pose)]
 
         placed = [item for item in placed if item is not None]
 
@@ -305,43 +270,46 @@ class FaceRenderer:
 
 
 class FramebufferOutput:
-
     """
     Saída no /dev/fb0 (32 bits por pixel). Guarda o conteúdo da tela na
     abertura e o devolve no fechamento (console de texto).
     """
 
-    def __init__(
-        self,
-        device: str = "/dev/fb0"
-    ):
+    def __init__(self, device: str = "/dev/fb0"):
 
         self.device = device
 
         name = Path(device).name
         sysfs = Path("/sys/class/graphics") / name
 
-        self.fd = os.open(
-            device,
-            os.O_RDWR
-        )
+        self.fd = os.open(device, os.O_RDWR)
 
         try:
-
             var = bytearray(160)
             fcntl.ioctl(self.fd, FBIOGET_VSCREENINFO, var)
 
             (
-                xres, yres, _xv, _yv, _xo, _yo, bpp, _gray,
-                red_offset, _rl, _rm,
-                green_offset, _gl, _gm,
-                blue_offset, _bl, _bm,
+                xres,
+                yres,
+                _xv,
+                _yv,
+                _xo,
+                _yo,
+                bpp,
+                _gray,
+                red_offset,
+                _rl,
+                _rm,
+                green_offset,
+                _gl,
+                _gm,
+                blue_offset,
+                _bl,
+                _bm,
             ) = struct.unpack_from("17I", var)
 
             if bpp != 32:
-                raise RuntimeError(
-                    f"framebuffer com {bpp} bits por pixel (só 32)"
-                )
+                raise RuntimeError(f"framebuffer com {bpp} bits por pixel (só 32)")
 
             try:
                 stride = int((sysfs / "stride").read_text().strip())
@@ -366,32 +334,25 @@ class FramebufferOutput:
                 self.fd,
                 stride * yres,
                 mmap.MAP_SHARED,
-                mmap.PROT_READ | mmap.PROT_WRITE
+                mmap.PROT_READ | mmap.PROT_WRITE,
             )
 
         except Exception:
             os.close(self.fd)
             raise
 
-        self.view = np.ndarray(
-            (yres, stride // 4, 4),
-            dtype=np.uint8,
-            buffer=self.mm
-        )[:, :xres]
+        self.view = np.ndarray((yres, stride // 4, 4), dtype=np.uint8, buffer=self.mm)[
+            :, :xres
+        ]
 
         self.saved = self.view.copy()
 
-    def flush(
-        self,
-        frame: np.ndarray,
-        rects=None
-    ) -> None:
+    def flush(self, frame: np.ndarray, rects=None) -> None:
 
         if rects is None:
             rects = [(0, 0, self.width, self.height)]
 
         for x0, y0, x1, y1 in rects:
-
             src = frame[y0:y1, x0:x1]
 
             if self.swap:
@@ -399,13 +360,9 @@ class FramebufferOutput:
 
             self.view[y0:y1, x0:x1] = src
 
-    def close(
-        self,
-        restore: bool = True
-    ) -> None:
+    def close(self, restore: bool = True) -> None:
 
         try:
-
             if restore:
                 self.view[:] = self.saved
 
@@ -417,31 +374,19 @@ class FramebufferOutput:
 
 
 class BufferOutput:
-
     """Saída em memória (testes e capturas, sem tela)."""
 
-    def __init__(
-        self,
-        width: int = 1366,
-        height: int = 768
-    ):
+    def __init__(self, width: int = 1366, height: int = 768):
 
         self.width = width
         self.height = height
         self.flushes = 0
         self.closed = False
 
-    def flush(
-        self,
-        frame,
-        rects=None
-    ) -> None:
+    def flush(self, frame, rects=None) -> None:
 
         self.flushes += 1
 
-    def close(
-        self,
-        restore: bool = True
-    ) -> None:
+    def close(self, restore: bool = True) -> None:
 
         self.closed = True

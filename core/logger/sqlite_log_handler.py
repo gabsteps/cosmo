@@ -4,13 +4,10 @@ import logging.handlers
 import sqlite3
 import traceback
 
-from cosmo.data.database.repositories.log_repository import (
-    log_repository
-)
+from cosmo.data.database.repositories.log_repository import log_repository
 
 
 class SQLiteQueueHandler(logging.handlers.QueueHandler):
-
     """
     Enfileira o registro para o SQLiteLogHandler, que roda
     na thread do QueueListener (fora do event loop).
@@ -20,28 +17,19 @@ class SQLiteQueueHandler(logging.handlers.QueueHandler):
     para gravar message e exception em colunas distintas.
     """
 
-    def prepare(
-        self,
-        record
-    ):
+    def prepare(self, record):
 
         exception_text = None
 
         if record.exc_info:
-            exception_text = "".join(
-                traceback.format_exception(
-                    *record.exc_info
-                )
-            )
+            exception_text = "".join(traceback.format_exception(*record.exc_info))
 
         elif record.exc_text:
             exception_text = record.exc_text
 
         message = record.getMessage()
 
-        record = copy.copy(
-            record
-        )
+        record = copy.copy(record)
 
         record.message = message
         record.msg = message
@@ -55,7 +43,6 @@ class SQLiteQueueHandler(logging.handlers.QueueHandler):
 
 
 class SQLiteLogHandler(logging.Handler):
-
     """
     Grava logs no SQLite reutilizando uma conexão persistente.
 
@@ -63,35 +50,23 @@ class SQLiteLogHandler(logging.Handler):
     a conexão é aberta de forma preguiçosa nessa thread.
     """
 
-    def __init__(
-        self,
-        level=logging.NOTSET
-    ):
+    def __init__(self, level=logging.NOTSET):
 
-        super().__init__(
-            level
-        )
+        super().__init__(level)
 
         self.connection = None
 
-    def _get_connection(
-        self
-    ):
+    def _get_connection(self):
 
         if self.connection is None:
-
             # check_same_thread=False apenas para permitir
             # fechar a conexão no shutdown a partir da thread
             # principal, depois que o listener já parou.
-            self.connection = log_repository.open_connection(
-                check_same_thread=False
-            )
+            self.connection = log_repository.open_connection(check_same_thread=False)
 
         return self.connection
 
-    def _reset_connection(
-        self
-    ) -> None:
+    def _reset_connection(self) -> None:
 
         connection = self.connection
         self.connection = None
@@ -105,25 +80,13 @@ class SQLiteLogHandler(logging.Handler):
         except Exception:
             pass
 
-    def emit(
-        self,
-        record
-    ):
+    def emit(self, record):
 
         try:
-
-            exception_text = getattr(
-                record,
-                "cosmo_exception",
-                None
-            )
+            exception_text = getattr(record, "cosmo_exception", None)
 
             if exception_text is None and record.exc_info:
-                exception_text = "".join(
-                    traceback.format_exception(
-                        *record.exc_info
-                    )
-                )
+                exception_text = "".join(traceback.format_exception(*record.exc_info))
 
             log_repository.insert_log(
                 connection=self._get_connection(),
@@ -133,25 +96,19 @@ class SQLiteLogHandler(logging.Handler):
                 module=record.module,
                 function=record.funcName,
                 line=record.lineno,
-                exception=exception_text
+                exception=exception_text,
             )
 
         except sqlite3.Error:
             # Conexão pode ter ficado inválida: reabre no próximo log.
             self._reset_connection()
-            self.handleError(
-                record
-            )
+            self.handleError(record)
 
         except Exception:
             # Nunca deixe o logger quebrar a aplicação.
-            self.handleError(
-                record
-            )
+            self.handleError(record)
 
-    def close(
-        self
-    ):
+    def close(self):
 
         self.acquire()
 

@@ -7,7 +7,6 @@ class AudioState(Enum):
 
 
 class AudioStateManager:
-
     def __init__(self):
         self.state = AudioState.IDLE
 

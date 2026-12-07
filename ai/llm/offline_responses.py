@@ -93,8 +93,25 @@ _FAREWELL_SHORT_WORDS = (
 
 # Interjeições que, sozinhas, não dizem nada.
 _FILLERS = {
-    "ha", "han", "hein", "hum", "hmm", "humm", "ahn", "ah", "eh",
-    "oh", "uh", "uhm", "ham", "ue", "ne", "ta", "e", "o", "a",
+    "ha",
+    "han",
+    "hein",
+    "hum",
+    "hmm",
+    "humm",
+    "ahn",
+    "ah",
+    "eh",
+    "oh",
+    "uh",
+    "uhm",
+    "ham",
+    "ue",
+    "ne",
+    "ta",
+    "e",
+    "o",
+    "a",
 }
 
 
@@ -107,32 +124,19 @@ def _normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
-def _has_phrase(
-    text: str,
-    phrases
-) -> bool:
+def _has_phrase(text: str, phrases) -> bool:
 
     padded = f" {text} "
 
-    return any(
-        f" {phrase} " in padded
-        for phrase in phrases
-    )
+    return any(f" {phrase} " in padded for phrase in phrases)
 
 
-def detect_intent(
-    user_text: str,
-    purpose: str = "chat"
-) -> str:
+def detect_intent(user_text: str, purpose: str = "chat") -> str:
 
     text = _normalize(user_text)
 
     # Sem nenhuma palavra de verdade: não entendeu.
-    words = [
-        word
-        for word in text.split()
-        if len(word) > 1 and word not in _FILLERS
-    ]
+    words = [word for word in text.split() if len(word) > 1 and word not in _FILLERS]
 
     if not words:
         return INTENT_NOT_UNDERSTOOD
@@ -151,41 +155,26 @@ def detect_intent(
 
 
 class OfflineResponder:
-
-    def __init__(
-        self,
-        templates: dict | None = None,
-        rng: random.Random | None = None
-    ):
+    def __init__(self, templates: dict | None = None, rng: random.Random | None = None):
 
         self.templates = templates or TEMPLATES
         self.rng = rng or random.Random()
         self._last: dict[str, str] = {}
 
-    def respond(
-        self,
-        user_text: str,
-        purpose: str = "chat"
-    ) -> tuple[str, str]:
+    def respond(self, user_text: str, purpose: str = "chat") -> tuple[str, str]:
 
         intent = detect_intent(user_text, purpose)
 
         return intent, self.pick(intent)
 
-    def pick(
-        self,
-        intent: str
-    ) -> str:
-
+    def pick(self, intent: str) -> str:
         """Uma frase sorteada do template, sem repetir a anterior."""
 
         options = self.templates.get(intent) or self.templates[INTENT_SLOW]
 
         # Evita repetir a mesma frase duas vezes seguidas.
         pool = [
-            option
-            for option in options
-            if option != self._last.get(intent)
+            option for option in options if option != self._last.get(intent)
         ] or list(options)
 
         choice = self.rng.choice(pool)
@@ -195,12 +184,9 @@ class OfflineResponder:
         return choice
 
 
-def last_user_text(
-    messages: list[dict]
-) -> str:
+def last_user_text(messages: list[dict]) -> str:
 
     for message in reversed(messages or []):
-
         if message.get("role") == "user":
             return str(message.get("content") or "")
 

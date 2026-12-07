@@ -39,13 +39,9 @@ import unicodedata
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from cosmo.core.config.settings_manager import (
-    config
-)
+from cosmo.core.config.settings_manager import config
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.logger.logger_manager import logger
 
 
 BASE_DIR = Path(__file__).resolve().parents[3]
@@ -131,9 +127,7 @@ def _norm(text: str) -> str:
 
 def _rx(*phrases: str) -> re.Pattern:
 
-    return re.compile(
-        "|".join(rf" {phrase} " for phrase in phrases)
-    )
+    return re.compile("|".join(rf" {phrase} " for phrase in phrases))
 
 
 _LAUGH = re.compile(
@@ -143,42 +137,89 @@ _LAUGH = re.compile(
 )
 
 _CORRECTION = _rx(
-    "nao e isso", "nao foi isso", "nao e assim", "ta errado",
-    "esta errado", "errado", "errou", "voce errou", "na verdade",
-    "nada a ver", "ouviu errado", "entendeu errado", "nao e nao",
+    "nao e isso",
+    "nao foi isso",
+    "nao e assim",
+    "ta errado",
+    "esta errado",
+    "errado",
+    "errou",
+    "voce errou",
+    "na verdade",
+    "nada a ver",
+    "ouviu errado",
+    "entendeu errado",
+    "nao e nao",
 )
 
 _PRAISE = _rx(
-    "acertou", "isso mesmo", "exatamente", "certinho", "muito bem",
-    "isso ai", "correto", "ta certo", "voce esta certo", "mandou bem",
-    "parabens", "e verdade", "boa cosmo", "voce e esperto",
+    "acertou",
+    "isso mesmo",
+    "exatamente",
+    "certinho",
+    "muito bem",
+    "isso ai",
+    "correto",
+    "ta certo",
+    "voce esta certo",
+    "mandou bem",
+    "parabens",
+    "e verdade",
+    "boa cosmo",
+    "voce e esperto",
 )
 
 _SAD = _rx(
-    r"triste\w*", r"chatead\w*", "chorando", "chorei", "dia ruim",
-    "dia horrivel", r"desanimad\w*", r"deprimid\w*", r"magoad\w*",
-    "to mal", "estou mal", "me sinto mal", r"sozinh\w*", "com saudade",
-    "pra baixo", "para baixo",
+    r"triste\w*",
+    r"chatead\w*",
+    "chorando",
+    "chorei",
+    "dia ruim",
+    "dia horrivel",
+    r"desanimad\w*",
+    r"deprimid\w*",
+    r"magoad\w*",
+    "to mal",
+    "estou mal",
+    "me sinto mal",
+    r"sozinh\w*",
+    "com saudade",
+    "pra baixo",
+    "para baixo",
 )
 
 _QUIET = _rx(
-    "fica quieto", "fica quieta", "fica quietinho", "fica quietinha",
-    "cala a boca", "para de falar", "pare de falar", "silencio",
-    "agora nao", "nao fala nada", "fica em silencio",
+    "fica quieto",
+    "fica quieta",
+    "fica quietinho",
+    "fica quietinha",
+    "cala a boca",
+    "para de falar",
+    "pare de falar",
+    "silencio",
+    "agora nao",
+    "nao fala nada",
+    "fica em silencio",
 )
 
 _TEASE_NEG = _rx(
-    "que chato", "chato", "sem graca", "nao teve graca", "nao tem graca",
-    "para de zoar", "nao gostei", "grosso", "que feio", "nao foi legal",
-    "para com isso", "isso nao e engracado", "sem nocao",
+    "que chato",
+    "chato",
+    "sem graca",
+    "nao teve graca",
+    "nao tem graca",
+    "para de zoar",
+    "nao gostei",
+    "grosso",
+    "que feio",
+    "nao foi legal",
+    "para com isso",
+    "isso nao e engracado",
+    "sem nocao",
 )
 
 
-def detect_signals(
-    meta: dict,
-    exchanges: list[dict]
-) -> dict[str, int]:
-
+def detect_signals(meta: dict, exchanges: list[dict]) -> dict[str, int]:
     """Regras simples: só o óbvio. Contagem por sinal numa sessão."""
 
     counts: dict[str, int] = {}
@@ -190,7 +231,6 @@ def detect_signals(
     quiet_seen = reason == "quiet"
 
     for index, exchange in enumerate(exchanges):
-
         user = _norm(exchange.get("user"))
 
         if not user.strip():
@@ -208,7 +248,6 @@ def detect_signals(
 
         # Reações à fala anterior dele.
         if has_previous:
-
             if _LAUGH.search(user):
                 add("laugh")
 
@@ -227,7 +266,6 @@ def detect_signals(
     # Pergunta do Cosmo: respondida (a pessoa falou depois) ou ignorada
     # (silêncio até a janela fechar, ou "fica quieto").
     for index, exchange in enumerate(exchanges):
-
         cosmo = str(exchange.get("cosmo") or "").strip().rstrip(" .!)\"'")
 
         # Só quando ele termina perguntando ("Por que...? Porque...!"
@@ -236,17 +274,12 @@ def detect_signals(
             continue
 
         if index + 1 < len(exchanges):
-
             reply = _norm(exchanges[index + 1].get("user"))
 
             if not reply.strip():
                 continue
 
-            add(
-                "question_ignored"
-                if _QUIET.search(reply)
-                else "question_answered"
-            )
+            add("question_ignored" if _QUIET.search(reply) else "question_answered")
 
         elif reason == "no_speech":
             add("question_ignored")
@@ -255,32 +288,25 @@ def detect_signals(
 
 
 def _round_half(value: float) -> int:
-
     """Arredonda metade para longe do zero (1,5 -> 2; -0,5 -> -1)."""
 
     return int(math.copysign(math.floor(abs(value) + 0.5), value))
 
 
 def rule_deltas(
-    counts: dict[str, int],
-    limit: int = 3,
-    factor: float = 1.0
+    counts: dict[str, int], limit: int = 3, factor: float = 1.0
 ) -> dict[str, int]:
 
     totals = {trait: 0.0 for trait in TRAITS}
 
     for signal, amount in (counts or {}).items():
-
         for trait, weight in RULES.get(signal, {}).items():
             totals[trait] += weight * int(amount)
 
     deltas = {}
 
     for trait, total in totals.items():
-
-        delta = _round_half(
-            max(-limit, min(limit, total)) * factor
-        )
+        delta = _round_half(max(-limit, min(limit, total)) * factor)
 
         if delta:
             deltas[trait] = delta
@@ -288,10 +314,7 @@ def rule_deltas(
     return deltas
 
 
-def rules_reason(
-    counts: dict[str, int],
-    trait: str
-) -> str:
+def rules_reason(counts: dict[str, int], trait: str) -> str:
 
     parts = [
         f"{counts[signal]} {SIGNAL_LABELS.get(signal, signal)}"
@@ -303,7 +326,6 @@ def rules_reason(
 
 
 def parse_reflection(text: str) -> dict[str, tuple[int, str]]:
-
     """
     JSON do LLM -> {traço: (delta, motivo)}. Aceita cerca de código e
     texto em volta. Formato pedido: {"humor": {"delta": 2, "motivo":
@@ -318,7 +340,7 @@ def parse_reflection(text: str) -> dict[str, tuple[int, str]]:
     if start < 0 or end <= start:
         raise ValueError("sem JSON")
 
-    data = json.loads(raw[start:end + 1])
+    data = json.loads(raw[start : end + 1])
 
     if not isinstance(data, dict):
         raise ValueError("JSON não é objeto")
@@ -340,7 +362,6 @@ def parse_reflection(text: str) -> dict[str, tuple[int, str]]:
     }
 
     for key, value in data.items():
-
         trait = aliases.get(str(key).strip().lower(), str(key).strip().lower())
 
         if trait not in TRAITS:
@@ -358,7 +379,7 @@ def parse_reflection(text: str) -> dict[str, tuple[int, str]]:
         try:
             delta = int(round(float(delta)))
 
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             continue
 
         if delta:
@@ -398,7 +419,7 @@ def _truncate(text, limit: int) -> str:
 
     text = " ".join(str(text or "").split())
 
-    return text if len(text) <= limit else text[:limit - 1].rstrip() + "…"
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
 def _parse_at(value) -> float | None:
@@ -406,12 +427,11 @@ def _parse_at(value) -> float | None:
     try:
         return datetime.fromisoformat(str(value)).timestamp()
 
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
 class PersonalityEvolution:
-
     def __init__(
         self,
         cfg: dict | None = None,
@@ -423,7 +443,7 @@ class PersonalityEvolution:
         values_fn=None,
         base_fn=None,
         history_fn=None,
-        busy_fn=None
+        busy_fn=None,
     ):
 
         settings = dict(DEFAULTS)
@@ -432,9 +452,7 @@ class PersonalityEvolution:
             settings.update(cfg)
 
         else:
-            settings.update(
-                config.get("personality", "evolution", default={}) or {}
-            )
+            settings.update(config.get("personality", "evolution", default={}) or {})
 
         self.cfg = settings
         self.enabled = bool(settings.get("enabled", True))
@@ -442,9 +460,7 @@ class PersonalityEvolution:
         self._state_dir = Path(state_dir) if state_dir else None
 
         self.clock = clock
-        self.now_fn = now_fn or (
-            lambda: datetime.fromtimestamp(self.clock())
-        )
+        self.now_fn = now_fn or (lambda: datetime.fromtimestamp(self.clock()))
 
         self._llm = llm or self._call_llm
         self._applier = applier or self._apply_change
@@ -519,8 +535,7 @@ class PersonalityEvolution:
             tmp = self.state_path.with_suffix(".json.tmp")
 
             tmp.write_text(
-                json.dumps(self.state, ensure_ascii=False, indent=1),
-                encoding="utf-8"
+                json.dumps(self.state, ensure_ascii=False, indent=1), encoding="utf-8"
             )
 
             os.replace(tmp, self.state_path)
@@ -565,9 +580,7 @@ class PersonalityEvolution:
             pass
 
         except Exception as error:
-            logger.warning(
-                f"Personalidade evolutiva: {path.name} ilegível: {error}"
-            )
+            logger.warning(f"Personalidade evolutiva: {path.name} ilegível: {error}")
 
         return entries
 
@@ -584,7 +597,6 @@ class PersonalityEvolution:
         ]
 
     def _drop_entries_until(self, cutoff: float) -> None:
-
         """Apaga as sessões já refletidas (os textos não ficam no disco)."""
 
         keep = [
@@ -597,11 +609,8 @@ class PersonalityEvolution:
             tmp = self.signals_path.with_suffix(".jsonl.tmp")
 
             tmp.write_text(
-                "".join(
-                    json.dumps(entry, ensure_ascii=False) + "\n"
-                    for entry in keep
-                ),
-                encoding="utf-8"
+                "".join(json.dumps(entry, ensure_ascii=False) + "\n" for entry in keep),
+                encoding="utf-8",
             )
 
             os.replace(tmp, self.signals_path)
@@ -626,18 +635,12 @@ class PersonalityEvolution:
         self._attached = True
 
         from cosmo.cognition.conversation.conversation_session import (
-            conversation_session
+            conversation_session,
         )
 
-        conversation_session.add_ended_listener(
-            self.on_session_ended
-        )
+        conversation_session.add_ended_listener(self.on_session_ended)
 
-    def on_session_ended(
-        self,
-        meta: dict,
-        exchanges: list[dict]
-    ) -> None:
+    def on_session_ended(self, meta: dict, exchanges: list[dict]) -> None:
 
         self.load()
 
@@ -647,16 +650,12 @@ class PersonalityEvolution:
         behavior_id = meta.get("behavior")
 
         user_turns = sum(
-            1 for exchange in exchanges
-            if str(exchange.get("user") or "").strip()
+            1 for exchange in exchanges if str(exchange.get("user") or "").strip()
         )
 
         if behavior_id:
             self._record_behavior(
-                behavior_id,
-                answered=(
-                    user_turns > 0 and meta.get("reason") != "quiet"
-                )
+                behavior_id, answered=(user_turns > 0 and meta.get("reason") != "quiet")
             )
 
         if not exchanges:
@@ -683,7 +682,7 @@ class PersonalityEvolution:
                     }
                     for exchange in exchanges[-12:]
                 ],
-            }
+            },
         )
 
         if signals:
@@ -692,17 +691,11 @@ class PersonalityEvolution:
                 + ", ".join(f"{k}={v}" for k, v in sorted(signals.items()))
             )
 
-    def _record_behavior(
-        self,
-        behavior_id: str,
-        answered: bool
-    ) -> None:
+    def _record_behavior(self, behavior_id: str, answered: bool) -> None:
 
         for key in ("behavior_pending", "behavior_totals"):
-
             stats = self.state.setdefault(key, {}).setdefault(
-                behavior_id,
-                {"spoken": 0, "answered": 0}
+                behavior_id, {"spoken": 0, "answered": 0}
             )
 
             stats["spoken"] += 1
@@ -732,7 +725,6 @@ class PersonalityEvolution:
         changed = {}
 
         for behavior_id, stats in (self.state.get("behavior_pending") or {}).items():
-
             spoken = int(stats.get("spoken") or 0)
 
             if spoken <= 0:
@@ -744,10 +736,7 @@ class PersonalityEvolution:
             target = low + (high - low) * answer_rate
             current = float(weights.get(behavior_id, 1.0))
 
-            new = round(
-                max(low, min(high, current + rate * (target - current))),
-                3
-            )
+            new = round(max(low, min(high, current + rate * (target - current))), 3)
 
             weights[behavior_id] = new
             changed[behavior_id] = new
@@ -761,7 +750,6 @@ class PersonalityEvolution:
     # ---------------------------------------------------------
 
     async def run(self) -> None:
-
         """Task "PersonalityEvolution": confere a hora a cada minuto."""
 
         self.load()
@@ -780,7 +768,6 @@ class PersonalityEvolution:
         )
 
         while True:
-
             await asyncio.sleep(float(self.cfg["check_seconds"]))
 
             try:
@@ -790,9 +777,7 @@ class PersonalityEvolution:
                 raise
 
             except Exception as error:
-                logger.exception(
-                    f"Personalidade evolutiva: erro na reflexão: {error}"
-                )
+                logger.exception(f"Personalidade evolutiva: erro na reflexão: {error}")
 
     def due(self) -> bool:
 
@@ -820,7 +805,6 @@ class PersonalityEvolution:
         busy = self._busy()
 
         if busy:
-
             if self.state.get("_busy_logged") != self.now_fn().date().isoformat():
                 logger.info(
                     f"Personalidade: reflexão adiada ({busy}); tento de novo "
@@ -831,7 +815,6 @@ class PersonalityEvolution:
             return None
 
         if plan:
-
             # Plano já decidido (ficou ocupado depois do LLM, ou o
             # processo caiu no meio): só aplica o que falta.
             self._reflecting = True
@@ -869,15 +852,13 @@ class PersonalityEvolution:
         ]
 
         conversations = [
-            entry for entry in entries
-            if int(entry.get("user_turns") or 0) > 0
+            entry for entry in entries if int(entry.get("user_turns") or 0) > 0
         ]
 
         self.state["last_reflection_day"] = today
         self.state.pop("_busy_logged", None)
 
         if not conversations:
-
             # Sem conversa: os traços não mudam; os pesos da
             # proatividade aprendem com as falas ignoradas.
             summary = {
@@ -892,7 +873,9 @@ class PersonalityEvolution:
             self.save()
             self._drop_entries_until(cutoff)
 
-            logger.info("Personalidade: sem conversa desde a última reflexão; nada muda")
+            logger.info(
+                "Personalidade: sem conversa desde a última reflexão; nada muda"
+            )
 
             return summary
 
@@ -913,10 +896,8 @@ class PersonalityEvolution:
 
         try:
             text = await asyncio.wait_for(
-                self._llm(
-                    self.build_messages(conversations, counts, values, base)
-                ),
-                timeout=float(self.cfg["llm_timeout_seconds"]) + 5
+                self._llm(self.build_messages(conversations, counts, values, base)),
+                timeout=float(self.cfg["llm_timeout_seconds"]) + 5,
             )
 
             proposals = {
@@ -928,7 +909,6 @@ class PersonalityEvolution:
             raise
 
         except Exception as error:
-
             mode = "rules"
 
             logger.warning(
@@ -939,9 +919,7 @@ class PersonalityEvolution:
             proposals = {
                 trait: (delta, rules_reason(counts, trait))
                 for trait, delta in rule_deltas(
-                    counts,
-                    limit,
-                    float(self.cfg["fallback_factor"])
+                    counts, limit, float(self.cfg["fallback_factor"])
                 ).items()
             }
 
@@ -976,7 +954,6 @@ class PersonalityEvolution:
         busy = self._busy()
 
         if busy:
-
             logger.info(
                 f"Personalidade: reflexão decidida, mas ocupado ({busy}); "
                 "aplico quando ficar livre"
@@ -1000,7 +977,7 @@ class PersonalityEvolution:
             proposals,
             str(summary.get("day") or self.now_fn().date().isoformat()),
             self._values(),
-            self._base()
+            self._base(),
         )
 
         summary["changes"] = {**(summary.get("changes") or {}), **changes}
@@ -1018,9 +995,9 @@ class PersonalityEvolution:
             f"sinais={summary.get('signals') or '-'}; mudanças="
             + (
                 ", ".join(
-                    f"{t} {c['from']}->{c['to']}"
-                    for t, c in summary["changes"].items()
-                ) or "nenhuma"
+                    f"{t} {c['from']}->{c['to']}" for t, c in summary["changes"].items()
+                )
+                or "nenhuma"
             )
         )
 
@@ -1032,10 +1009,7 @@ class PersonalityEvolution:
 
         entries = self._read_jsonl(self.reflections_path)
 
-        kept = [
-            entry for entry in entries
-            if float(entry.get("at") or 0) >= keep_after
-        ]
+        kept = [entry for entry in entries if float(entry.get("at") or 0) >= keep_after]
 
         if len(kept) == len(entries):
             return
@@ -1044,11 +1018,8 @@ class PersonalityEvolution:
             tmp = self.reflections_path.with_suffix(".jsonl.tmp")
 
             tmp.write_text(
-                "".join(
-                    json.dumps(entry, ensure_ascii=False) + "\n"
-                    for entry in kept
-                ),
-                encoding="utf-8"
+                "".join(json.dumps(entry, ensure_ascii=False) + "\n" for entry in kept),
+                encoding="utf-8",
             )
 
             os.replace(tmp, self.reflections_path)
@@ -1063,7 +1034,7 @@ class PersonalityEvolution:
         proposals: dict[str, tuple[int, str]],
         today: str,
         values: dict[str, int],
-        base: dict[str, int]
+        base: dict[str, int],
     ) -> dict:
 
         limit = int(self.cfg["max_daily_delta"])
@@ -1074,7 +1045,6 @@ class PersonalityEvolution:
         changes = {}
 
         for trait in TRAITS:
-
             if trait not in proposals or trait not in values:
                 continue
 
@@ -1120,11 +1090,7 @@ class PersonalityEvolution:
 
         return changes
 
-    def _done_in_plan(
-        self,
-        trait: str,
-        change: dict | None = None
-    ) -> None:
+    def _done_in_plan(self, trait: str, change: dict | None = None) -> None:
 
         plan = self.state.get("plan")
 
@@ -1151,7 +1117,7 @@ class PersonalityEvolution:
         conversations: list[dict],
         counts: dict[str, int],
         values: dict[str, int],
-        base: dict[str, int]
+        base: dict[str, int],
     ) -> list[dict]:
 
         drift = int(self.cfg["max_drift"])
@@ -1183,7 +1149,6 @@ class PersonalityEvolution:
         exchanges = []
 
         for index, entry in enumerate(conversations, 1):
-
             for exchange in entry.get("exchanges") or ():
                 exchanges.append((index, exchange))
 
@@ -1193,7 +1158,6 @@ class PersonalityEvolution:
         last_session = None
 
         for index, exchange in exchanges:
-
             if index != last_session:
                 lines.append(f"[conversa {index}]")
                 last_session = index
@@ -1218,7 +1182,7 @@ class PersonalityEvolution:
             messages,
             purpose=str(self.cfg["llm_purpose"]),
             max_tokens=int(self.cfg["llm_max_tokens"]),
-            timeout=float(self.cfg["llm_timeout_seconds"])
+            timeout=float(self.cfg["llm_timeout_seconds"]),
         )
 
         if getattr(result, "layer", None) == LAYER_TEMPLATE:
@@ -1238,15 +1202,10 @@ class PersonalityEvolution:
     @staticmethod
     async def _apply_change(param, value, reason, source):
 
-        from cosmo.cognition.response.response_generator import (
-            response_generator
-        )
+        from cosmo.cognition.response.response_generator import response_generator
 
         return await response_generator.apply_personality_change(
-            param,
-            value,
-            reason=reason,
-            source=source
+            param, value, reason=reason, source=source
         )
 
     @staticmethod
@@ -1254,21 +1213,17 @@ class PersonalityEvolution:
 
         # Importar o ResponseGenerator garante a personalidade carregada.
         from cosmo.cognition.response.response_generator import (  # noqa: F401
-            response_generator
+            response_generator,
         )
 
-        from cosmo.cognition.personality.personality_state import (
-            personality_state
-        )
+        from cosmo.cognition.personality.personality_state import personality_state
 
         return personality_state.all()
 
     @staticmethod
     def _profile_values() -> dict[str, int]:
 
-        from cosmo.cognition.response.response_generator import (
-            response_generator
-        )
+        from cosmo.cognition.response.response_generator import response_generator
 
         return dict(response_generator.persona.parameters)
 
@@ -1276,7 +1231,7 @@ class PersonalityEvolution:
     def _read_history() -> list[dict]:
 
         from cosmo.cognition.personality.personality_persistence import (
-            personality_persistence
+            personality_persistence,
         )
 
         return personality_persistence.read_history()
@@ -1291,7 +1246,7 @@ class PersonalityEvolution:
 
         try:
             from cosmo.cognition.conversation.conversation_session import (
-                conversation_session
+                conversation_session,
             )
 
             if conversation_session.current is not None:
@@ -1307,7 +1262,6 @@ class PersonalityEvolution:
     # ---------------------------------------------------------
 
     def _changes_since(self, days: float) -> dict[str, int]:
-
         """Quanto cada traço andou (pela reflexão) nos últimos dias."""
 
         since = self.clock() - days * 86400.0
@@ -1316,7 +1270,6 @@ class PersonalityEvolution:
         last: dict[str, int] = {}
 
         for entry in self._history():
-
             if entry.get("source") != SOURCE:
                 continue
 
@@ -1335,17 +1288,12 @@ class PersonalityEvolution:
                     first[trait] = int(entry.get("from"))
                 last[trait] = int(entry.get("to"))
 
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 continue
 
-        return {
-            trait: last[trait] - first[trait]
-            for trait in first
-            if trait in last
-        }
+        return {trait: last[trait] - first[trait] for trait in first if trait in last}
 
     def pending_perception(self) -> tuple[str, str, int] | None:
-
         """(traço, "up"/"down", variação) para ele comentar, ou None."""
 
         now = self.clock()
@@ -1371,7 +1319,6 @@ class PersonalityEvolution:
             changes = {}
 
         for trait, diff in changes.items():
-
             if abs(diff) < threshold:
                 continue
 

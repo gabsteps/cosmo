@@ -37,9 +37,7 @@ import os
 from datetime import datetime, UTC
 from pathlib import Path
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.logger.logger_manager import logger
 
 
 BASE_DIR = Path(__file__).resolve().parents[3]
@@ -52,10 +50,7 @@ STATE_DIR = (
     else BASE_DIR / "cosmo" / "data" / "state"
 )
 
-STATE_FILE = (
-    STATE_DIR
-    / "personality_state.json"
-)
+STATE_FILE = STATE_DIR / "personality_state.json"
 
 HISTORY_FILE_NAME = "personality_history.jsonl"
 
@@ -73,11 +68,7 @@ def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
 
-def filter_overrides(
-    defaults: dict[str, int],
-    saved: dict | None
-) -> dict[str, int]:
-
+def filter_overrides(defaults: dict[str, int], saved: dict | None) -> dict[str, int]:
     """Só os overrides que o perfil conhece, com clamp."""
 
     valid = {}
@@ -85,7 +76,6 @@ def filter_overrides(
     invalid = []
 
     for key, value in (saved or {}).items():
-
         if key not in (defaults or {}):
             removed.append(str(key))
             continue
@@ -93,7 +83,7 @@ def filter_overrides(
         try:
             valid[key] = clamp_parameter(value)
 
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             invalid.append(str(key))
 
     if removed:
@@ -111,17 +101,10 @@ def filter_overrides(
     return valid
 
 
-def merge_parameters(
-    defaults: dict[str, int],
-    saved: dict | None
-) -> dict[str, int]:
-
+def merge_parameters(defaults: dict[str, int], saved: dict | None) -> dict[str, int]:
     """Defaults do perfil + overrides válidos (com clamp)."""
 
-    merged = {
-        key: clamp_parameter(value)
-        for key, value in (defaults or {}).items()
-    }
+    merged = {key: clamp_parameter(value) for key, value in (defaults or {}).items()}
 
     merged.update(filter_overrides(defaults, saved))
 
@@ -129,11 +112,10 @@ def merge_parameters(
 
 
 class PersonalityPersistence:
-
     def __init__(
         self,
         state_file: Path | str | None = None,
-        history_file: Path | str | None = None
+        history_file: Path | str | None = None,
     ):
 
         self.state_file = Path(state_file) if state_file else STATE_FILE
@@ -143,19 +125,13 @@ class PersonalityPersistence:
     def history_file(self) -> Path:
 
         # Padrão: ao lado do arquivo de estado.
-        return self._history_file or self.state_file.with_name(
-            HISTORY_FILE_NAME
-        )
+        return self._history_file or self.state_file.with_name(HISTORY_FILE_NAME)
 
     # ---------------------------------------------------------
     # Estado
     # ---------------------------------------------------------
 
-    def read_state(
-        self,
-        quarantine: bool = False
-    ) -> dict | None:
-
+    def read_state(self, quarantine: bool = False) -> dict | None:
         """
         JSON cru do estado, ou None (ausente/ilegível). Com quarantine,
         um arquivo corrompido é renomeado para .corrupt-<data>.
@@ -169,18 +145,13 @@ class PersonalityPersistence:
                 data = json.load(file)
 
             if not isinstance(data, dict):
-                raise ValueError(
-                    f"formato inválido ({type(data).__name__})"
-                )
+                raise ValueError(f"formato inválido ({type(data).__name__})")
 
         except Exception as error:
-
             if quarantine:
                 self._quarantine(error)
             else:
-                logger.warning(
-                    f"Estado de personalidade ilegível: {error}"
-                )
+                logger.warning(f"Estado de personalidade ilegível: {error}")
 
             return None
 
@@ -189,9 +160,7 @@ class PersonalityPersistence:
     def _quarantine(self, error) -> None:
 
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        target = self.state_file.with_name(
-            f"{self.state_file.name}.corrupt-{stamp}"
-        )
+        target = self.state_file.with_name(f"{self.state_file.name}.corrupt-{stamp}")
 
         try:
             self.state_file.replace(target)
@@ -208,17 +177,15 @@ class PersonalityPersistence:
 
     @staticmethod
     def _raw_overrides(parameters) -> dict[str, int]:
-
         """Overrides crus (todas as chaves), descartando valor inválido."""
 
         raw = {}
 
         for key, value in (parameters or {}).items():
-
             try:
                 raw[str(key)] = clamp_parameter(value)
 
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 logger.warning(
                     f"Personalidade: ajuste com valor inválido ignorado: {key}"
                 )
@@ -230,9 +197,8 @@ class PersonalityPersistence:
         active_profile: str,
         profile_version: str,
         defaults: dict[str, int],
-        legacy_policy: str = LEGACY_DISCARD
+        legacy_policy: str = LEGACY_DISCARD,
     ) -> dict[str, int]:
-
         """
         Ajustes do usuário (crus; filtrar com merge_parameters). Faz a
         migração única do estado legado (sem "version").
@@ -257,11 +223,7 @@ class PersonalityPersistence:
 
         if "version" not in data:
             return self._migrate_legacy(
-                active_profile,
-                profile_version,
-                defaults,
-                parameters,
-                legacy_policy
+                active_profile, profile_version, defaults, parameters, legacy_policy
             )
 
         saved_version = str(data.get("version"))
@@ -281,15 +243,15 @@ class PersonalityPersistence:
         profile_version: str,
         defaults: dict[str, int],
         parameters: dict,
-        legacy_policy: str
+        legacy_policy: str,
     ) -> dict[str, int]:
 
         policy = str(legacy_policy or LEGACY_DISCARD).strip().lower()
 
-        values = ", ".join(
-            f"{key}={value}"
-            for key, value in sorted(parameters.items())
-        ) or "nenhum"
+        values = (
+            ", ".join(f"{key}={value}" for key, value in sorted(parameters.items()))
+            or "nenhum"
+        )
 
         if policy == LEGACY_KEEP:
             overrides = self._raw_overrides(parameters)
@@ -315,7 +277,7 @@ class PersonalityPersistence:
         self.save(
             active_profile=active_profile,
             parameters=overrides,
-            profile_version=profile_version
+            profile_version=profile_version,
         )
 
         return overrides
@@ -325,35 +287,27 @@ class PersonalityPersistence:
         active_profile: str,
         profile_version: str,
         defaults: dict[str, int],
-        legacy_policy: str = LEGACY_DISCARD
+        legacy_policy: str = LEGACY_DISCARD,
     ) -> dict[str, int]:
-
         """Defaults do perfil com os ajustes do usuário por cima."""
 
         return merge_parameters(
             defaults,
             self.load_overrides(
-                active_profile,
-                profile_version,
-                defaults,
-                legacy_policy
-            )
+                active_profile, profile_version, defaults, legacy_policy
+            ),
         )
 
     def save(
         self,
         active_profile: str,
         parameters: dict[str, int],
-        profile_version: str | None = None
+        profile_version: str | None = None,
     ) -> bool:
-
         """Grava os overrides (escrita atômica). True se gravou."""
 
         try:
-            self.state_file.parent.mkdir(
-                parents=True,
-                exist_ok=True
-            )
+            self.state_file.parent.mkdir(parents=True, exist_ok=True)
 
             data = {
                 "active_profile": active_profile,
@@ -377,21 +331,16 @@ class PersonalityPersistence:
 
             self._fsync_directory()
 
-            logger.info(
-                f"Estado de personalidade salvo: {self.state_file}"
-            )
+            logger.info(f"Estado de personalidade salvo: {self.state_file}")
 
             return True
 
         except Exception as error:
-            logger.exception(
-                f"Falha ao salvar estado de personalidade: {error}"
-            )
+            logger.exception(f"Falha ao salvar estado de personalidade: {error}")
 
             return False
 
     def _fsync_directory(self) -> None:
-
         """Garante no disco a renomeação (queda de energia)."""
 
         try:
@@ -421,9 +370,8 @@ class PersonalityPersistence:
         new_value: int,
         reason: str = "",
         source: str = "",
-        profile_version: str | None = None
+        profile_version: str | None = None,
     ) -> None:
-
         """
         Uma linha por mudança: quando, o quê, de -> para, de onde veio
         (source: ex. "interaction", "learning", "operator") e por quê.
@@ -447,14 +395,9 @@ class PersonalityPersistence:
                 file.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
         except Exception as error:
-            logger.exception(
-                f"Falha ao registrar histórico de personalidade: {error}"
-            )
+            logger.exception(f"Falha ao registrar histórico de personalidade: {error}")
 
-    def read_history(
-        self,
-        limit: int | None = None
-    ) -> list[dict]:
+    def read_history(self, limit: int | None = None) -> list[dict]:
 
         if not self.history_file.exists():
             return []
@@ -473,13 +416,11 @@ class PersonalityPersistence:
                         continue
 
         except Exception as error:
-            logger.exception(
-                f"Falha ao ler histórico de personalidade: {error}"
-            )
+            logger.exception(f"Falha ao ler histórico de personalidade: {error}")
             return []
 
         if limit is not None:
-            entries = entries[-max(0, int(limit)):]
+            entries = entries[-max(0, int(limit)) :]
 
         return entries
 

@@ -2,84 +2,56 @@
 
 import asyncio
 
-from cosmo.core.config.settings_manager import (
-    config
-)
+from cosmo.core.config.settings_manager import config
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.logger.logger_manager import logger
 
 from cosmo.cognition.response.response_generator import (
     response_generator,
-    speech_filter
+    speech_filter,
 )
 
-from cosmo.cognition.response.speech_stream import (
-    NEUTRAL,
-    SpeechStream
-)
+from cosmo.cognition.response.speech_stream import NEUTRAL, SpeechStream
 
-from cosmo.core.events.async_event_bus import (
-    async_event_bus
-)
+from cosmo.core.events.async_event_bus import async_event_bus
 
-from cosmo.core.events.event_types import (
-    RESPONSE_GENERATED
-)
+from cosmo.core.events.event_types import RESPONSE_GENERATED
 
-from cosmo.core.fallback.fallback_manager import (
-    fallback_manager
-)
+from cosmo.core.fallback.fallback_manager import fallback_manager
 
-from cosmo.core.runtime.runtime_state import (
-    runtime_state
-)
+from cosmo.core.runtime.runtime_state import runtime_state
 
 from cosmo.cognition.conversation.conversation_session import (
     REASON_INTERRUPTED,
-    conversation_session
+    conversation_session,
 )
 
 from cosmo.cognition.conversation.follow_up import (
     ACTION_ACK,
     ACTION_FAREWELL,
     ACTION_QUIET,
-    follow_up_manager
+    follow_up_manager,
 )
 
-class ConversationPipeline:
 
-    def __init__(
-        self,
-        llm_provider=None,
-        timeout_seconds: float = 30.0
-    ):
+class ConversationPipeline:
+    def __init__(self, llm_provider=None, timeout_seconds: float = 30.0):
         self.llm_provider = llm_provider
         self.timeout_seconds = timeout_seconds
 
-    def set_llm_provider(
-        self,
-        llm_provider
-    ) -> None:
+    def set_llm_provider(self, llm_provider) -> None:
 
         self.llm_provider = llm_provider
 
-    async def process_text(
-        self,
-        text: str
-    ) -> None:
+    async def process_text(self, text: str) -> None:
 
-        logger.info(
-            f"ConversationPipeline iniciado: {text}"
-        )
+        logger.info(f"ConversationPipeline iniciado: {text}")
 
         text = text.strip()
 
         if not text:
             await self._emit_response(
-                response_text=fallback_manager.stt_empty(),
-                source_text=text
+                response_text=fallback_manager.stt_empty(), source_text=text
             )
             return
 
@@ -87,25 +59,17 @@ class ConversationPipeline:
         # encerramento não vão para o LLM. Sem sessão ativa ou com a
         # janela desligada, o texto passa intacto.
         try:
-
-            plan = follow_up_manager.prepare_turn(
-                text
-            )
+            plan = follow_up_manager.prepare_turn(text)
 
             if plan.action == ACTION_QUIET:
-
                 # "Fica quieto" também pausa a proatividade (F2.4).
-                self._pause_behavior_if_asked(
-                    plan.text
-                )
+                self._pause_behavior_if_asked(plan.text)
 
                 # "Agora não, Cosmo" encerra a pergunta da curiosidade
                 # e ela esfria (F3.9).
                 self._snooze_curiosity()
 
-                follow_up_manager.close_with(
-                    plan
-                )
+                follow_up_manager.close_with(plan)
 
                 conversation_session.end()
 
@@ -114,45 +78,29 @@ class ConversationPipeline:
                 return
 
             if plan.action == ACTION_FAREWELL:
-
-                follow_up_manager.close_with(
-                    plan
-                )
+                follow_up_manager.close_with(plan)
 
         except Exception as error:
-
             # Rede de segurança: a sessão não pode ficar aberta nem o
             # modo preso em thinking.
-            logger.exception(
-                f"Erro ao preparar o turno da conversa: {error}"
-            )
+            logger.exception(f"Erro ao preparar o turno da conversa: {error}")
 
             try:
-
-                conversation_session.end(
-                    REASON_INTERRUPTED
-                )
+                conversation_session.end(REASON_INTERRUPTED)
 
             except Exception as end_error:
-
                 conversation_session.current = None
 
-                logger.warning(
-                    f"Falha ao encerrar a sessão: {end_error}"
-                )
+                logger.warning(f"Falha ao encerrar a sessão: {end_error}")
 
             runtime_state.set_idle()
 
             return
 
         if plan.action in (ACTION_FAREWELL, ACTION_ACK):
-
             # Despedida (sessão já marcada para acabar) ou "Oi?" de
             # quem só chamou o nome (não conta turno; a janela reabre).
-            await self._emit_response(
-                response_text=plan.reply,
-                source_text=text
-            )
+            await self._emit_response(response_text=plan.reply, source_text=text)
 
             return
 
@@ -161,17 +109,12 @@ class ConversationPipeline:
         speech = None
 
         try:
-
             if self.llm_provider is None:
-                from cosmo.ai.llm.router import (
-                    get_llm_router
-                )
+                from cosmo.ai.llm.router import get_llm_router
 
                 self.llm_provider = get_llm_router()
 
-            speech = self._new_speech(
-                text
-            )
+            speech = self._new_speech(text)
 
             response_text = await asyncio.wait_for(
                 response_generator.generate(
@@ -180,9 +123,9 @@ class ConversationPipeline:
                     # Janela sem "cosmo" na frase: desligar/reiniciar/
                     # apagar memórias viram conversa.
                     allow_destructive=plan.addressed,
-                    speech=speech
+                    speech=speech,
                 ),
-                timeout=self.timeout_seconds
+                timeout=self.timeout_seconds,
             )
 
             logger.info(
@@ -191,22 +134,16 @@ class ConversationPipeline:
                 f"{response_text}"
             )
 
-            conversation_session.record_turn(
-                text,
-                response_text
-            )
+            conversation_session.record_turn(text, response_text)
 
             if speech is not None and speech.started:
-
                 # A fala já começou frase a frase: só avisa que acabou
                 # (a janela de continuação abre depois da última).
                 speech.close()
 
                 return
 
-            logger.info(
-                "ConversationPipeline emitindo RESPONSE_GENERATED"
-            )
+            logger.info("ConversationPipeline emitindo RESPONSE_GENERATED")
 
             emotion = getattr(response_text, "emotion", None)
 
@@ -215,15 +152,10 @@ class ConversationPipeline:
             await self._emit_response(
                 response_text=response_text,
                 source_text=text,
-                **(
-                    {"emotion": emotion}
-                    if emotion and emotion != NEUTRAL
-                    else {}
-                )
+                **({"emotion": emotion} if emotion and emotion != NEUTRAL else {}),
             )
 
         except TimeoutError:
-
             logger.warning(
                 f"ConversationPipeline timeout: "
                 f"resposta não gerada em "
@@ -233,89 +165,56 @@ class ConversationPipeline:
             if self._end_started_speech(text, speech, history=True):
                 return
 
-            conversation_session.record_turn(
-                text,
-                fallback_manager.llm_timeout()
-            )
+            conversation_session.record_turn(text, fallback_manager.llm_timeout())
 
             await self._emit_response(
-                response_text=fallback_manager.llm_timeout(),
-                source_text=text
+                response_text=fallback_manager.llm_timeout(), source_text=text
             )
 
         except Exception as error:
-
-            logger.exception(
-                f"Erro no ConversationPipeline: {error}"
-            )
+            logger.exception(f"Erro no ConversationPipeline: {error}")
 
             if self._end_started_speech(text, speech):
                 return
 
-            conversation_session.record_turn(
-                text,
-                fallback_manager.llm_error()
-            )
+            conversation_session.record_turn(text, fallback_manager.llm_error())
 
             await self._emit_response(
-                response_text=fallback_manager.llm_error(),
-                source_text=text
+                response_text=fallback_manager.llm_error(), source_text=text
             )
 
         finally:
-
             # Cancelamento (desligamento) com a fala em partes: o TTS
             # não fica esperando frases que não vêm mais.
             if speech is not None and speech.started:
                 speech.close()
 
-    def _pause_behavior_if_asked(
-        self,
-        text: str
-    ) -> None:
+    def _pause_behavior_if_asked(self, text: str) -> None:
 
         try:
-
-            from cosmo.core.commands.local_command_parser import (
-                local_command_parser
-            )
+            from cosmo.core.commands.local_command_parser import local_command_parser
 
             if local_command_parser.parse(text) != "behavior_pause":
                 return
 
-            from cosmo.cognition.behavior.behavior_engine import (
-                behavior_engine
-            )
+            from cosmo.cognition.behavior.behavior_engine import behavior_engine
 
             behavior_engine.pause()
 
         except Exception as error:
-
-            logger.warning(
-                f"Falha ao pausar a proatividade: {error}"
-            )
+            logger.warning(f"Falha ao pausar a proatividade: {error}")
 
     def _snooze_curiosity(self) -> None:
 
         try:
-
-            from cosmo.cognition.curiosity.curiosity_manager import (
-                curiosity_manager
-            )
+            from cosmo.cognition.curiosity.curiosity_manager import curiosity_manager
 
             curiosity_manager.snooze("quiet")
 
         except Exception as error:
+            logger.warning(f"Falha ao pausar a curiosidade: {error}")
 
-            logger.warning(
-                f"Falha ao pausar a curiosidade: {error}"
-            )
-
-    def _new_speech(
-        self,
-        source_text: str
-    ) -> SpeechStream | None:
-
+    def _new_speech(self, source_text: str) -> SpeechStream | None:
         """Fala em partes (F1.5), se llm.streaming e o LLM permitirem."""
 
         if not config.get("llm", "streaming", default=False):
@@ -335,21 +234,12 @@ class ConversationPipeline:
                 response_text=stream.first_text,
                 source_text=source_text,
                 emotion=stream.emotion,
-                stream=stream
+                stream=stream,
             )
 
-        return SpeechStream(
-            on_start=on_start,
-            text_filter=speech_filter
-        )
+        return SpeechStream(on_start=on_start, text_filter=speech_filter)
 
-    def _end_started_speech(
-        self,
-        text: str,
-        speech,
-        history: bool = False
-    ) -> bool:
-
+    def _end_started_speech(self, text: str, speech, history: bool = False) -> bool:
         """
         Timeout/erro depois de a fala começar: termina com o que já foi
         dito (sem a frase de erro por cima).
@@ -363,28 +253,20 @@ class ConversationPipeline:
             "da fala; fica o que já foi dito"
         )
 
-        conversation_session.record_turn(
-            text,
-            speech.text
-        )
+        conversation_session.record_turn(text, speech.text)
 
         if history:
-
             # O ResponseGenerator foi cancelado antes de guardar o turno.
             try:
-
                 from cosmo.cognition.conversation.conversation_manager import (
-                    conversation_manager
+                    conversation_manager,
                 )
 
                 conversation_manager.add_user_message(text)
                 conversation_manager.add_assistant_message(speech.text)
 
             except Exception as error:
-
-                logger.warning(
-                    f"Falha ao guardar o turno interrompido: {error}"
-                )
+                logger.warning(f"Falha ao guardar o turno interrompido: {error}")
 
         speech.close()
 
@@ -395,18 +277,14 @@ class ConversationPipeline:
         response_text: str,
         source_text: str,
         emotion: str | None = None,
-        stream=None
+        stream=None,
     ) -> None:
-
         """
         RESPONSE_GENERATED. Com stream (SpeechStream), o texto é só a
         1ª frase: o TTS lê as outras do stream até ele fechar.
         """
 
-        payload = {
-            "text": response_text,
-            "source_text": source_text
-        }
+        payload = {"text": response_text, "source_text": source_text}
 
         if emotion:
             payload["emotion"] = emotion
@@ -415,9 +293,7 @@ class ConversationPipeline:
             payload["stream"] = stream
 
         await async_event_bus.emit(
-            RESPONSE_GENERATED,
-            payload,
-            priority=async_event_bus.PRIORITY_COGNITION
+            RESPONSE_GENERATED, payload, priority=async_event_bus.PRIORITY_COGNITION
         )
 
 

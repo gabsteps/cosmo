@@ -93,7 +93,6 @@ def _make_fakebin() -> None:
 
 
 def make_workdir(prefix: str) -> Path:
-
     """Pasta com cosmo.db (cópia do banco real, se houver) e state/."""
 
     work = Path(tempfile.mkdtemp(prefix=prefix, dir=_SESSION_DIR))
@@ -144,8 +143,7 @@ def pytest_report_header(config):
 def pytest_terminal_summary(terminalreporter):
 
     terminalreporter.write_line(
-        f"cosmo: aplay falso chamado {fake_player_calls()} vez(es) "
-        f"(nenhum som real)"
+        f"cosmo: aplay falso chamado {fake_player_calls()} vez(es) (nenhum som real)"
     )
 
 
@@ -158,6 +156,7 @@ def pytest_unconfigure(config):
 # Scripts antigos: um item por arquivo, em processo próprio.
 # --------------------------------------------------------------------
 
+
 def _is_native(path: Path) -> bool:
 
     text = path.read_text(encoding="utf-8")
@@ -166,14 +165,12 @@ def _is_native(path: Path) -> bool:
 
 
 class ScriptFile(pytest.File):
-
     def collect(self):
 
         yield ScriptItem.from_parent(self, name=self.path.stem)
 
 
 class ScriptItem(pytest.Item):
-
     def __init__(self, **kwargs):
 
         super().__init__(**kwargs)
@@ -225,7 +222,6 @@ class ScriptItem(pytest.Item):
 
 
 class ScriptFailed(Exception):
-
     def __init__(self, result):
 
         super().__init__(f"rc={result.returncode}")

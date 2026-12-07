@@ -25,13 +25,9 @@ import unicodedata
 
 from datetime import datetime
 
-from cosmo.core.config.settings_manager import (
-    config
-)
+from cosmo.core.config.settings_manager import config
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.logger.logger_manager import logger
 
 
 DEFAULTS = {
@@ -60,11 +56,39 @@ DUPLICATE_SIMILARITY = 0.6
 MIN_QUESTION_CHARS = 8
 MAX_QUESTION_CHARS = 140
 
-_STOP = frozenset({
-    "a", "o", "as", "os", "e", "de", "do", "da", "dos", "das", "que",
-    "um", "uma", "voce", "pra", "para", "com", "no", "na", "em", "aqui",
-    "eh", "qual", "quem", "como", "se", "seu", "sua", "mais",
-})
+_STOP = frozenset(
+    {
+        "a",
+        "o",
+        "as",
+        "os",
+        "e",
+        "de",
+        "do",
+        "da",
+        "dos",
+        "das",
+        "que",
+        "um",
+        "uma",
+        "voce",
+        "pra",
+        "para",
+        "com",
+        "no",
+        "na",
+        "em",
+        "aqui",
+        "eh",
+        "qual",
+        "quem",
+        "como",
+        "se",
+        "seu",
+        "sua",
+        "mais",
+    }
+)
 
 SYSTEM = (
     "Você monta a lista de curiosidades do Cosmo, um menino curioso de 11 "
@@ -72,15 +96,15 @@ SYSTEM = (
     "aprendeu e no que o pessoal falou com ele, proponha até {max_new} "
     "perguntas NOVAS que ele faria, curtas e do jeito de um menino, que "
     "aprofundem o que ele aprendeu ou puxem um assunto que ele ainda não "
-    "sabe, e que continuem valendo nos próximos dias (nada de \"hoje\" ou "
-    "\"amanhã\"). Não repita nem reformule as perguntas que já existem. Tipos: "
+    'sabe, e que continuem valendo nos próximos dias (nada de "hoje" ou '
+    '"amanhã"). Não repita nem reformule as perguntas que já existem. Tipos: '
     "pessoa (sobre quem mora aqui), casa (bichos, lugares, rotina), "
     "palavra (palavras ou expressões que ele ouviu), visto (o que ele vê "
     "por ali). Pergunta sobre uma pessoa específica da lista de pessoas: "
-    "\"kind\": \"pessoa\" e \"pessoa_id\": o id dela (a pergunta é "
+    '"kind": "pessoa" e "pessoa_id": o id dela (a pergunta é '
     "feita a ela, em segunda pessoa). "
     "Responda só com JSON, sem mais nada: "
-    "[{{\"kind\": \"pessoa\", \"question\": \"...\"}}]. Se não houver "
+    '[{{"kind": "pessoa", "question": "..."}}]. Se não houver '
     "nada bom, responda []."
 )
 
@@ -89,34 +113,22 @@ def normalize(text: str) -> str:
 
     text = unicodedata.normalize("NFD", (text or "").lower())
 
-    text = "".join(
-        char
-        for char in text
-        if unicodedata.category(char) != "Mn"
-    )
+    text = "".join(char for char in text if unicodedata.category(char) != "Mn")
 
     return " ".join(re.findall(r"[a-z0-9]+", text))
 
 
 def _words(text: str) -> set:
 
-    return {
-        word
-        for word in normalize(text).split()
-        if word not in _STOP
-    }
+    return {word for word in normalize(text).split() if word not in _STOP}
 
 
-def is_duplicate(
-    question: str,
-    existing: list[str]
-) -> bool:
+def is_duplicate(question: str, existing: list[str]) -> bool:
 
     norm = normalize(question)
     words = _words(question)
 
     for other in existing:
-
         if norm == normalize(other):
             return True
 
@@ -131,14 +143,12 @@ def is_duplicate(
 
 
 def parse_questions(text: str) -> list[tuple[str, str]]:
-
     """Resposta do LLM -> [(kind, question)] válidos (JSON tolerante)."""
 
     return [(kind, question) for kind, question, _ in parse_questions_full(text)]
 
 
 def parse_questions_full(text: str) -> list[tuple[str, str, int | None]]:
-
     """Como parse_questions, com o pessoa_id (ou None) de cada uma."""
 
     text = (text or "").strip()
@@ -149,15 +159,13 @@ def parse_questions_full(text: str) -> list[tuple[str, str, int | None]]:
     data = None
 
     if start != -1 and end > start:
-
         try:
-            data = json.loads(text[start:end + 1])
+            data = json.loads(text[start : end + 1])
 
         except ValueError:
             data = None
 
     if data is None:
-
         try:
             data = json.loads(text)
 
@@ -170,7 +178,6 @@ def parse_questions_full(text: str) -> list[tuple[str, str, int | None]]:
     result = []
 
     for item in data if isinstance(data, list) else ():
-
         if not isinstance(item, dict):
             continue
 
@@ -194,7 +201,7 @@ def parse_questions_full(text: str) -> list[tuple[str, str, int | None]]:
         try:
             person_id = int(person_id) if person_id is not None else None
 
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             person_id = None
 
         if kind != "pessoa":
@@ -206,7 +213,6 @@ def parse_questions_full(text: str) -> list[tuple[str, str, int | None]]:
 
 
 class CuriosityGenerator:
-
     def __init__(
         self,
         manager=None,
@@ -216,7 +222,7 @@ class CuriosityGenerator:
         llm=None,
         reflection_day=None,
         sources=None,
-        persons=None
+        persons=None,
     ):
 
         settings = dict(DEFAULTS)
@@ -251,9 +257,7 @@ class CuriosityGenerator:
         if self._manager is not None:
             return self._manager
 
-        from cosmo.cognition.curiosity.curiosity_manager import (
-            curiosity_manager
-        )
+        from cosmo.cognition.curiosity.curiosity_manager import curiosity_manager
 
         return curiosity_manager
 
@@ -262,7 +266,6 @@ class CuriosityGenerator:
     # ---------------------------------------------------------
 
     async def run(self) -> None:
-
         """Task "CuriosityGenerator": confere a hora a cada minuto."""
 
         if not self.enabled or not self.manager.enabled:
@@ -274,7 +277,6 @@ class CuriosityGenerator:
         )
 
         while True:
-
             await asyncio.sleep(float(self.cfg["check_seconds"]))
 
             try:
@@ -284,9 +286,7 @@ class CuriosityGenerator:
                 raise
 
             except Exception as error:
-                logger.warning(
-                    f"Curiosidade: geração de perguntas falhou: {error}"
-                )
+                logger.warning(f"Curiosidade: geração de perguntas falhou: {error}")
 
     def due(self) -> bool:
 
@@ -325,7 +325,7 @@ class CuriosityGenerator:
         learned: list[str],
         said: list[str],
         existing: list[str],
-        persons: dict | None = None
+        persons: dict | None = None,
     ) -> list[dict]:
 
         lines = []
@@ -352,7 +352,6 @@ class CuriosityGenerator:
         ]
 
     async def generate(self) -> list:
-
         """Perguntas novas que entraram (lista de dicts)."""
 
         self._running = True
@@ -378,8 +377,9 @@ class CuriosityGenerator:
         active = [row["question"] for row in rows if row["status"] == "open"]
 
         if not learned and not said:
-
-            logger.info("Curiosidade: nada aprendido nem conversado; sem perguntas novas")
+            logger.info(
+                "Curiosidade: nada aprendido nem conversado; sem perguntas novas"
+            )
 
             self.last_result = {"day": today, "added": 0, "mode": "skip"}
 
@@ -389,7 +389,6 @@ class CuriosityGenerator:
             persons = dict(self._persons() or {})
 
         except Exception as error:
-
             logger.debug(f"Curiosidade: pessoas indisponíveis ({error})")
 
             persons = {}
@@ -397,17 +396,14 @@ class CuriosityGenerator:
         messages = self.build_messages(learned, said, active[:40], persons)
 
         try:
-
             text = await asyncio.wait_for(
-                self._llm(messages),
-                timeout=float(self.cfg["llm_timeout_seconds"]) + 5
+                self._llm(messages), timeout=float(self.cfg["llm_timeout_seconds"]) + 5
             )
 
         except asyncio.CancelledError:
             raise
 
         except Exception as error:
-
             logger.info(f"Curiosidade: sem perguntas novas hoje ({error})")
 
             self.last_result = {"day": today, "added": 0, "mode": "error"}
@@ -417,7 +413,6 @@ class CuriosityGenerator:
         added = []
 
         for kind, question, person_id in parse_questions_full(text or ""):
-
             # Só para uma pessoa que existe; senão vale para todo mundo.
             if person_id is not None and person_id not in persons:
                 person_id = None
@@ -429,18 +424,21 @@ class CuriosityGenerator:
                 continue
 
             # Chave pelo texto: estável e única (rodar 2x não colide).
-            key = "llm_" + hashlib.sha1(
-                normalize(question).encode("utf-8")
-            ).hexdigest()[:12]
+            key = (
+                "llm_"
+                + hashlib.sha1(normalize(question).encode("utf-8")).hexdigest()[:12]
+            )
 
-            if manager.add_item(
-                key, kind, question, person_id=person_id, source="llm"
-            ):
+            if manager.add_item(key, kind, question, person_id=person_id, source="llm"):
                 existing.append(question)
-                added.append({
-                    "key": key, "kind": kind, "question": question,
-                    "person_id": person_id,
-                })
+                added.append(
+                    {
+                        "key": key,
+                        "kind": kind,
+                        "question": question,
+                        "person_id": person_id,
+                    }
+                )
 
         retired = manager.repo.retire_excess(int(self.cfg["max_active"]))
 
@@ -465,12 +463,10 @@ class CuriosityGenerator:
 
     def _read_sources(self) -> tuple[list[str], list[str]]:
 
-        from cosmo.data.database.repositories.memory_repository import (
-            memory_repository
-        )
+        from cosmo.data.database.repositories.memory_repository import memory_repository
 
         from cosmo.data.database.repositories.conversation_repository import (
-            conversation_repository
+            conversation_repository,
         )
 
         names = self._read_persons()
@@ -482,13 +478,12 @@ class CuriosityGenerator:
                 else str(row["content"])
             )
             for row in memory_repository.get_memories_by_category("learned")
-        ][:int(self.cfg["learned_limit"])]
+        ][: int(self.cfg["learned_limit"])]
 
         said = [
             str(row["message"])[:160]
             for row in conversation_repository.get_user_messages_since(
-                hours=int(self.cfg["said_hours"]),
-                limit=int(self.cfg["said_limit"])
+                hours=int(self.cfg["said_hours"]), limit=int(self.cfg["said_limit"])
             )
         ]
 
@@ -496,13 +491,11 @@ class CuriosityGenerator:
 
     @staticmethod
     def _read_persons() -> dict:
-
         """Pessoas nomeadas {id: nome} (visitantes não entram)."""
 
         try:
-
             from cosmo.data.database.repositories.person_repository import (
-                person_repository
+                person_repository,
             )
 
             return {
@@ -518,10 +511,7 @@ class CuriosityGenerator:
     def _evolution_day() -> str | None:
 
         try:
-
-            from cosmo.cognition.personality.evolution import (
-                personality_evolution
-            )
+            from cosmo.cognition.personality.evolution import personality_evolution
 
             if not personality_evolution.enabled:
                 return None
@@ -543,7 +533,7 @@ class CuriosityGenerator:
             purpose=str(self.cfg["llm_purpose"]),
             max_tokens=int(self.cfg["llm_max_tokens"]),
             timeout=float(self.cfg["llm_timeout_seconds"]),
-            allow_local=False
+            allow_local=False,
         )
 
         if getattr(result, "layer", None) != LAYER_REMOTE:

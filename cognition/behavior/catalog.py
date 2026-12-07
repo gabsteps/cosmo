@@ -10,18 +10,13 @@ import random
 import re
 import string
 
-from dataclasses import (
-    dataclass,
-    field
-)
+from dataclasses import dataclass, field
 
 from pathlib import Path
 
 import yaml
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.logger.logger_manager import logger
 
 
 DEFAULT_CATALOG_PATH = Path(__file__).resolve().parent / "behaviors.yaml"
@@ -74,7 +69,6 @@ CONDITIONS = (
 
 @dataclass
 class Behavior:
-
     id: str
     trigger: str = TRIGGER_TICK
     priority: int = 50
@@ -93,11 +87,7 @@ class Behavior:
     variants: dict = field(default_factory=dict)
 
 
-def in_hours(
-    hour: int,
-    hours
-) -> bool:
-
+def in_hours(hour: int, hours) -> bool:
     """[início, fim) em horas locais; pode virar a meia-noite ([22, 6])."""
 
     start, end = int(hours[0]), int(hours[1])
@@ -123,46 +113,28 @@ def greeting(hour: int) -> str:
 
 
 class _Values(dict):
-
     def __missing__(self, key):
 
         return ""
 
 
-def render(
-    template: str,
-    values: dict
-) -> str:
-
+def render(template: str, values: dict) -> str:
     """'Oi! {saudacao}!' -> 'Oi! Boa tarde!' (maiúscula no início das frases)."""
 
-    keys = {
-        name
-        for _, name, _, _ in string.Formatter().parse(template)
-        if name
-    }
+    keys = {name for _, name, _, _ in string.Formatter().parse(template) if name}
 
     text = template.format_map(
-        _Values(
-            {
-                key: values.get(key, "")
-                for key in keys
-            }
-        )
+        _Values({key: values.get(key, "") for key in keys})
     ).strip()
 
     # Maiúscula no começo e depois de cada fim de frase.
     return re.sub(
-        r"(^|[.!?]\s+)(\w)",
-        lambda match: match.group(1) + match.group(2).upper(),
-        text
+        r"(^|[.!?]\s+)(\w)", lambda match: match.group(1) + match.group(2).upper(), text
     )
 
 
 def pick_template(
-    behavior: Behavior,
-    last: str | None = None,
-    rng: random.Random | None = None
+    behavior: Behavior, last: str | None = None, rng: random.Random | None = None
 ) -> str | None:
 
     templates = list(behavior.templates)
@@ -176,9 +148,7 @@ def pick_template(
     return (rng or random).choice(templates)
 
 
-def _parse(
-    item: dict
-) -> Behavior:
+def _parse(item: dict) -> Behavior:
 
     if not isinstance(item, dict) or not item.get("id"):
         raise ValueError("comportamento sem id")
@@ -194,19 +164,13 @@ def _parse(
         raise ValueError(f"custo desconhecido {cost!r}")
 
     templates = [
-        str(text).strip()
-        for text in item.get("templates") or ()
-        if str(text).strip()
+        str(text).strip() for text in item.get("templates") or () if str(text).strip()
     ]
 
     instruction = str(item.get("instruction") or "").strip()
 
     variants = {
-        str(key): [
-            str(text).strip()
-            for text in values or ()
-            if str(text).strip()
-        ]
+        str(key): [str(text).strip() for text in values or () if str(text).strip()]
         for key, values in (item.get("variants") or {}).items()
     }
 
@@ -241,22 +205,16 @@ def _parse(
     )
 
 
-def load_catalog(
-    path=None
-) -> list[Behavior]:
+def load_catalog(path=None) -> list[Behavior]:
 
     path = Path(path) if path else DEFAULT_CATALOG_PATH
 
     try:
-
         with open(path, encoding="utf-8") as file:
             data = yaml.safe_load(file) or {}
 
     except Exception as error:
-
-        logger.warning(
-            f"Comportamentos: catálogo {path} ilegível: {error}"
-        )
+        logger.warning(f"Comportamentos: catálogo {path} ilegível: {error}")
 
         return []
 
@@ -264,9 +222,7 @@ def load_catalog(
     seen = set()
 
     for item in data.get("behaviors") or ():
-
         try:
-
             behavior = _parse(item)
 
             if behavior.id in seen:
@@ -276,7 +232,6 @@ def load_catalog(
             behaviors.append(behavior)
 
         except Exception as error:
-
             logger.warning(
                 f"Comportamentos: entrada ignorada "
                 f"({item.get('id') if isinstance(item, dict) else item!r}): "

@@ -23,13 +23,9 @@ import time
 from collections import Counter
 from datetime import datetime
 
-from cosmo.core.config.settings_manager import (
-    config
-)
+from cosmo.core.config.settings_manager import config
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.logger.logger_manager import logger
 
 
 BAND_UNKNOWN = "desconhecido"
@@ -67,16 +63,25 @@ DEFAULTS = {
 # ironia; com quem é próximo, engraçado e provocador.
 OFFSETS = {
     BAND_UNKNOWN: {
-        "formality": 60, "sarcasm": -30, "humor": -20, "confidence": -25,
+        "formality": 60,
+        "sarcasm": -30,
+        "humor": -20,
+        "confidence": -25,
     },
     BAND_KNOWN: {
-        "formality": 30, "sarcasm": -15,
+        "formality": 30,
+        "sarcasm": -15,
     },
     BAND_FRIEND: {
-        "formality": -10, "humor": 15, "sarcasm": 10,
+        "formality": -10,
+        "humor": 15,
+        "sarcasm": 10,
     },
     BAND_CLOSE: {
-        "formality": -20, "humor": 25, "sarcasm": 35, "empathy": 10,
+        "formality": -20,
+        "humor": 25,
+        "sarcasm": 35,
+        "empathy": 10,
     },
 }
 
@@ -97,22 +102,15 @@ def _settings(cfg: dict | None) -> dict:
     settings = dict(DEFAULTS)
 
     settings.update(
-        cfg
-        if cfg is not None
-        else (config.get("people", default={}) or {})
+        cfg if cfg is not None else (config.get("people", default={}) or {})
     )
 
     return settings
 
 
 class Intimacy:
-
     def __init__(
-        self,
-        repo=None,
-        cfg: dict | None = None,
-        clock=time.time,
-        day_fn=None
+        self, repo=None, cfg: dict | None = None, clock=time.time, day_fn=None
     ):
 
         self.cfg = _settings(cfg)
@@ -134,9 +132,8 @@ class Intimacy:
     def repo(self):
 
         if self._repo is None:
-
             from cosmo.data.database.repositories.person_repository import (
-                person_repository
+                person_repository,
             )
 
             self._repo = person_repository
@@ -147,11 +144,7 @@ class Intimacy:
     # Valor e faixa
     # ---------------------------------------------------------
 
-    def _decayed(
-        self,
-        person: dict,
-        now: float
-    ) -> float:
+    def _decayed(self, person: dict, now: float) -> float:
 
         value = float(person.get("intimacy") or 0.0)
         last = person.get("last_interaction")
@@ -166,21 +159,14 @@ class Intimacy:
 
         return max(0.0, value - days * float(self.cfg["decay_per_day"]))
 
-    def value(
-        self,
-        person_id: int,
-        now: float | None = None
-    ) -> float:
+    def value(self, person_id: int, now: float | None = None) -> float:
 
         now = self.clock() if now is None else now
         person = self.repo.get(person_id)
 
         return round(self._decayed(person, now), 2) if person else 0.0
 
-    def band(
-        self,
-        value: float
-    ) -> str:
+    def band(self, value: float) -> str:
 
         known, friend, close = (float(x) for x in self.cfg["bands"])
 
@@ -195,12 +181,7 @@ class Intimacy:
 
         return BAND_UNKNOWN
 
-    def profile(
-        self,
-        person: dict | None,
-        now: float | None = None
-    ) -> dict | None:
-
+    def profile(self, person: dict | None, now: float | None = None) -> dict | None:
         """
         Jeito dele com a pessoa: {person_id, name, value, band, label,
         offsets, line}. None sem pessoa reconhecida.
@@ -244,9 +225,8 @@ class Intimacy:
         person_id: int | None,
         points: float,
         reason: str = "",
-        now: float | None = None
+        now: float | None = None,
     ) -> float:
-
         """Soma pontos (com teto do dia). Devolve o quanto entrou."""
 
         if person_id is None or points <= 0 or not self.enabled:
@@ -270,13 +250,7 @@ class Intimacy:
 
         value = min(100.0, self._decayed(person, now) + gained)
 
-        self.repo.set_intimacy(
-            person_id,
-            value,
-            day,
-            today + gained,
-            now
-        )
+        self.repo.set_intimacy(person_id, value, day, today + gained, now)
 
         logger.debug(
             f"Intimidade: {person['name']} (id {person_id}) +{gained:.1f} "
@@ -285,23 +259,16 @@ class Intimacy:
 
         return gained
 
-    def note_turn(
-        self,
-        person_id: int | None,
-        session_id=None
-    ) -> None:
-
+    def note_turn(self, person_id: int | None, session_id=None) -> None:
         """Turno da conversa com esta pessoa na frente."""
 
         if person_id is None:
             return
 
         if session_id is None:
-
             try:
-
                 from cosmo.cognition.conversation.conversation_session import (
-                    conversation_session
+                    conversation_session,
                 )
 
                 current = conversation_session.current
@@ -315,11 +282,7 @@ class Intimacy:
 
         self._turns.setdefault(session_id, Counter())[int(person_id)] += 1
 
-    def on_session_ended(
-        self,
-        meta: dict,
-        exchanges: list
-    ) -> None:
+    def on_session_ended(self, meta: dict, exchanges: list) -> None:
 
         meta = meta or {}
         counts = self._turns.pop(meta.get("session_id"), None)
@@ -332,19 +295,14 @@ class Intimacy:
 
         points = (
             float(self.cfg["session_points"])
-            + float(self.cfg["turn_points"])
-            * min(turns, int(self.cfg["max_turns"]))
+            + float(self.cfg["turn_points"]) * min(turns, int(self.cfg["max_turns"]))
             + float(self.cfg["minute_points"])
             * min(minutes, float(self.cfg["max_minutes"]))
         )
 
         self.add(person_id, points, reason=f"conversa ({turns} turnos)")
 
-    def on_memory(
-        self,
-        person_id: int | None,
-        category: str
-    ) -> None:
+    def on_memory(self, person_id: int | None, category: str) -> None:
 
         key = "learned_points" if category == "learned" else "memory_points"
 
@@ -358,29 +316,24 @@ class Intimacy:
         self._attached = True
 
         from cosmo.cognition.conversation.conversation_session import (
-            conversation_session
+            conversation_session,
         )
 
-        conversation_session.add_ended_listener(
-            self.on_session_ended
-        )
+        conversation_session.add_ended_listener(self.on_session_ended)
 
 
 intimacy = Intimacy()
 
 
 def current_profile() -> dict | None:
-
     """Jeito com quem está na frente agora (None se ninguém)."""
 
     try:
-
         from cosmo.vision.recognition.identity import face_identity
 
         return intimacy.profile(face_identity.confirmed_person())
 
     except Exception as error:
-
         logger.debug(f"Intimidade indisponível: {error}")
 
         return None

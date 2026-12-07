@@ -41,7 +41,6 @@ STATE_DISABLED = "disabled"
 
 
 class _Entry:
-
     __slots__ = (
         "until",
         "disabled",
@@ -62,12 +61,7 @@ class _Entry:
 
 
 class CircuitBreakerRegistry:
-
-    def __init__(
-        self,
-        cfg: dict | None = None,
-        clock=time.monotonic
-    ):
+    def __init__(self, cfg: dict | None = None, clock=time.monotonic):
 
         cfg = cfg or {}
 
@@ -86,17 +80,11 @@ class CircuitBreakerRegistry:
     # ---------------------------------------------------------
 
     @staticmethod
-    def key(
-        provider: str,
-        model: str | None = None
-    ) -> str:
+    def key(provider: str, model: str | None = None) -> str:
 
         return provider if model is None else f"{provider}/{model}"
 
-    def _entry(
-        self,
-        key: str
-    ) -> _Entry:
+    def _entry(self, key: str) -> _Entry:
 
         entry = self._entries.get(key)
 
@@ -106,12 +94,7 @@ class CircuitBreakerRegistry:
 
         return entry
 
-    def log_once(
-        self,
-        key: str,
-        level: str,
-        message: str
-    ) -> None:
+    def log_once(self, key: str, level: str, message: str) -> None:
 
         if key in self._logged_once:
             return
@@ -122,12 +105,7 @@ class CircuitBreakerRegistry:
 
     # ---------------------------------------------------------
 
-    def check(
-        self,
-        provider: str,
-        model: str | None = None
-    ) -> str | None:
-
+    def check(self, provider: str, model: str | None = None) -> str | None:
         """
         None se disponível; senão o motivo (para log/status).
         """
@@ -140,7 +118,6 @@ class CircuitBreakerRegistry:
         now = self.clock()
 
         for key in keys:
-
             entry = self._entries.get(key)
 
             if entry is None:
@@ -158,10 +135,7 @@ class CircuitBreakerRegistry:
         return None
 
     def record_success(
-        self,
-        provider: str,
-        model: str | None = None,
-        remote: bool = False
+        self, provider: str, model: str | None = None, remote: bool = False
     ) -> None:
 
         keys = {self.key(provider), self.key(provider, model)}
@@ -175,11 +149,9 @@ class CircuitBreakerRegistry:
             )
 
         for key in keys:
-
             entry = self._entries.get(key)
 
             if entry is not None and not entry.disabled:
-
                 entry.failures = 0
                 entry.until = 0.0
                 entry.reason = None
@@ -189,9 +161,8 @@ class CircuitBreakerRegistry:
         provider: str,
         model: str | None,
         error: ProviderError,
-        failure_scope: str = "provider"
+        failure_scope: str = "provider",
     ) -> float | None:
-
         """
         Aplica a regra do tipo de erro. Devolve os segundos de
         espera aplicados (None = desativado ou sem espera).
@@ -205,7 +176,6 @@ class CircuitBreakerRegistry:
             return None
 
         if kind == ERR_AUTH:
-
             entry = self._entry(self.key(provider))
             entry.disabled = True
             entry.reason = f"chave recusada (HTTP {error.status})"
@@ -216,13 +186,12 @@ class CircuitBreakerRegistry:
                 f"auth:{provider}",
                 "warning",
                 f"LLM {provider}: chave inválida ou sem permissão "
-                f"(HTTP {error.status}); provider desativado até reiniciar"
+                f"(HTTP {error.status}); provider desativado até reiniciar",
             )
 
             return None
 
         if kind == ERR_MODEL_GONE:
-
             key = self.key(provider, model)
             entry = self._entry(key)
             entry.disabled = True
@@ -234,13 +203,12 @@ class CircuitBreakerRegistry:
                 f"gone:{key}",
                 "warning",
                 f"LLM {provider}: modelo {model} indisponível "
-                f"(HTTP {error.status}); desativado, seguindo com os outros"
+                f"(HTTP {error.status}); desativado, seguindo com os outros",
             )
 
             return None
 
         if kind == ERR_RATE_LIMIT:
-
             seconds = error.retry_after
 
             if seconds is None:
@@ -255,22 +223,17 @@ class CircuitBreakerRegistry:
                 key = self.key(provider, model)
 
             return self._cool(
-                key,
-                seconds,
-                "rate limit (429)",
-                detail,
-                count_failure=False
+                key, seconds, "rate limit (429)", detail, count_failure=False
             )
 
         if kind == ERR_POLICY:
-
             self.log_once(
                 f"policy:{provider}",
                 "warning",
                 f"LLM {provider}: modelos recusados pela política de "
                 f"privacidade da conta (HTTP {error.status}). Dica: no "
                 f"OpenRouter, libere os endpoints grátis em "
-                f"Settings > Privacy. Provider em espera."
+                f"Settings > Privacy. Provider em espera.",
             )
 
             return self._cool(
@@ -278,21 +241,19 @@ class CircuitBreakerRegistry:
                 self.payment_seconds,
                 "bloqueado pela política da conta",
                 detail,
-                count_failure=False
+                count_failure=False,
             )
 
         if kind == ERR_PAYMENT:
-
             return self._cool(
                 self.key(provider),
                 self.payment_seconds,
                 "sem crédito (402)",
                 detail,
-                count_failure=False
+                count_failure=False,
             )
 
         if kind in (ERR_NETWORK, ERR_TIMEOUT, ERR_SERVER):
-
             if kind == ERR_NETWORK or failure_scope == "provider" or model is None:
                 key = self.key(provider)
 
@@ -303,50 +264,26 @@ class CircuitBreakerRegistry:
                 key,
                 kind,
                 detail,
-                self.network_max if kind == ERR_NETWORK else self.failure_max
+                self.network_max if kind == ERR_NETWORK else self.failure_max,
             )
 
         if kind in (ERR_BAD_REQUEST, ERR_BAD_RESPONSE):
-
             return self._backoff(
-                self.key(provider, model),
-                kind,
-                detail,
-                self.failure_max
+                self.key(provider, model), kind, detail, self.failure_max
             )
 
         return None
 
-    def _backoff(
-        self,
-        key: str,
-        reason: str,
-        detail: str,
-        maximum: float
-    ) -> float:
+    def _backoff(self, key: str, reason: str, detail: str, maximum: float) -> float:
 
         failures = self._entry(key).failures + 1
 
-        seconds = min(
-            self.failure_base * (2 ** (failures - 1)),
-            maximum
-        )
+        seconds = min(self.failure_base * (2 ** (failures - 1)), maximum)
 
-        return self._cool(
-            key,
-            seconds,
-            reason,
-            detail,
-            count_failure=True
-        )
+        return self._cool(key, seconds, reason, detail, count_failure=True)
 
     def _cool(
-        self,
-        key: str,
-        seconds: float,
-        reason: str,
-        detail: str,
-        count_failure: bool
+        self, key: str, seconds: float, reason: str, detail: str, count_failure: bool
     ) -> float:
 
         entry = self._entry(key)
@@ -359,9 +296,7 @@ class CircuitBreakerRegistry:
         entry.last_error = detail
         entry.last_change = time.time()
 
-        logger.info(
-            f"LLM breaker: {key} em espera por {seconds:.0f}s ({reason})"
-        )
+        logger.info(f"LLM breaker: {key} em espera por {seconds:.0f}s ({reason})")
 
         return seconds
 
@@ -373,7 +308,6 @@ class CircuitBreakerRegistry:
         result = {}
 
         for key, entry in self._entries.items():
-
             if entry.disabled:
                 state = STATE_DISABLED
 
@@ -386,9 +320,7 @@ class CircuitBreakerRegistry:
             result[key] = {
                 "state": state,
                 "remaining_seconds": (
-                    round(entry.until - now, 1)
-                    if state == STATE_COOLING
-                    else 0
+                    round(entry.until - now, 1) if state == STATE_COOLING else 0
                 ),
                 "reason": entry.reason,
                 "consecutive_failures": entry.failures,

@@ -123,11 +123,13 @@ def test_unknown_keys_only_warn(base):
     errors, warnings = validate_settings(data)
 
     assert errors == []
-    assert sorted(warnings) == sorted([
-        "chave desconhecida no settings.yaml: tts.volumee",
-        "chave desconhecida no settings.yaml: llm.providers[0].models[0].foo",
-        "chave desconhecida no settings.yaml: novidade",
-    ])
+    assert sorted(warnings) == sorted(
+        [
+            "chave desconhecida no settings.yaml: tts.volumee",
+            "chave desconhecida no settings.yaml: llm.providers[0].models[0].foo",
+            "chave desconhecida no settings.yaml: novidade",
+        ]
+    )
 
 
 def test_boot_exit_code(base):

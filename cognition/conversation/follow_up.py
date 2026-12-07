@@ -18,40 +18,26 @@ dita no início dentro da janela e reconhece as frases de encerramento.
 import asyncio
 import re
 
-from dataclasses import (
-    dataclass
-)
+from dataclasses import dataclass
 
-from cosmo.core.config.settings_manager import (
-    config
-)
+from cosmo.core.config.settings_manager import config
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.logger.logger_manager import logger
 
-from cosmo.core.runtime.runtime_state import (
-    runtime_state
-)
+from cosmo.core.runtime.runtime_state import runtime_state
 
-from cosmo.core.runtime.system_control import (
-    system_control
-)
+from cosmo.core.runtime.system_control import system_control
 
-from cosmo.audio.capture.audio_capture_manager import (
-    audio_capture_manager
-)
+from cosmo.audio.capture.audio_capture_manager import audio_capture_manager
 
-from cosmo.audio.tts.tts_phrases import (
-    WAKEWORD_ACK
-)
+from cosmo.audio.tts.tts_phrases import WAKEWORD_ACK
 
 from cosmo.ai.llm.offline_responses import (
     INTENT_FAREWELL,
     INTENT_NOT_UNDERSTOOD,
     INTENT_THANKS,
     OfflineResponder,
-    detect_intent
+    detect_intent,
 )
 
 from cosmo.cognition.conversation.conversation_session import (
@@ -63,22 +49,31 @@ from cosmo.cognition.conversation.conversation_session import (
     REASON_RESTART,
     REASON_SHUTDOWN,
     REASON_TTS_ERROR,
-    conversation_session
+    conversation_session,
 )
 
 from cosmo.cognition.conversation.end_phrases import (
     KIND_FAREWELL,
     KIND_QUIET,
     end_phrase_matcher,
-    normalize
+    normalize,
 )
 
 
 # Respostas curtas que, como frase inteira, são resposta de verdade
 # (a uma pergunta do Cosmo), não ruído: vão para o LLM.
-SHORT_REPLIES = frozenset({
-    "e", "ah e", "ta", "ah ta", "sim", "nao", "uhum", "aham",
-})
+SHORT_REPLIES = frozenset(
+    {
+        "e",
+        "ah e",
+        "ta",
+        "ah ta",
+        "sim",
+        "nao",
+        "uhum",
+        "aham",
+    }
+)
 
 # Folga do wait_for da captura além da janela + gravação máxima.
 CAPTURE_TIMEOUT_MARGIN_SECONDS = 5.0
@@ -91,7 +86,6 @@ ACTION_QUIET = "quiet"
 
 @dataclass(slots=True)
 class TurnPlan:
-
     # ACTION_LLM: segue o fluxo normal com `text`.
     # ACTION_ACK / ACTION_FAREWELL: fala `reply` sem chamar o LLM.
     # ACTION_QUIET: encerra calado.
@@ -109,25 +103,18 @@ class TurnPlan:
 
 def _wake_words() -> set[str]:
 
-    words = config.get(
-        "wakeword",
-        "words",
-        default=None
-    ) or ("cosmo", "cosmos", "cosme")
+    words = config.get("wakeword", "words", default=None) or (
+        "cosmo",
+        "cosmos",
+        "cosme",
+    )
 
-    return {
-        normalize(word)
-        for word in words
-        if normalize(word)
-    }
+    return {normalize(word) for word in words if normalize(word)}
 
 
 class FollowUpManager:
-
     def __init__(
-        self,
-        sessions=conversation_session,
-        capture_manager=audio_capture_manager
+        self, sessions=conversation_session, capture_manager=audio_capture_manager
     ):
 
         self.sessions = sessions
@@ -149,9 +136,7 @@ class FollowUpManager:
     # Fim da fala: abre a janela?
     # ---------------------------------------------------------
 
-    def should_open_window(
-        self
-    ) -> bool:
+    def should_open_window(self) -> bool:
 
         session = self.sessions.current
 
@@ -165,10 +150,7 @@ class FollowUpManager:
             system_control.pending_action == "shutdown"
             or system_control.shutdown_requested
         ):
-
-            self.sessions.request_end(
-                REASON_SHUTDOWN
-            )
+            self.sessions.request_end(REASON_SHUTDOWN)
 
             return False
 
@@ -176,46 +158,32 @@ class FollowUpManager:
             system_control.pending_action == "restart"
             or system_control.restart_requested
         ):
-
-            self.sessions.request_end(
-                REASON_RESTART
-            )
+            self.sessions.request_end(REASON_RESTART)
 
             return False
 
         limit = self.sessions.limit_reason()
 
         if limit:
-
             logger.info(
-                f"Conversa {session.id}: limite atingido ({limit}); "
-                f"sem nova janela"
+                f"Conversa {session.id}: limite atingido ({limit}); sem nova janela"
             )
 
-            self.sessions.request_end(
-                limit
-            )
+            self.sessions.request_end(limit)
 
             return False
 
         return True
 
-    def note_speech_failed(
-        self
-    ) -> None:
+    def note_speech_failed(self) -> None:
 
-        self.sessions.request_end(
-            REASON_TTS_ERROR
-        )
+        self.sessions.request_end(REASON_TTS_ERROR)
 
     # ---------------------------------------------------------
     # A janela
     # ---------------------------------------------------------
 
-    async def run_window(
-        self
-    ) -> None:
-
+    async def run_window(self) -> None:
         """
         Captura sem wake word. Sempre termina em transcribing (houve
         fala: o STT segue pelo AUDIO_CAPTURED) ou em idle.
@@ -226,18 +194,13 @@ class FollowUpManager:
         seconds = self.sessions.follow_up_seconds
 
         try:
-
             if session is None:
-
                 runtime_state.set_idle()
 
                 return
 
             if runtime_state.mode != runtime_state.FOLLOW_UP:
-
-                runtime_state.set_follow_up(
-                    seconds
-                )
+                runtime_state.set_follow_up(seconds)
 
             session.windows += 1
 
@@ -253,29 +216,24 @@ class FollowUpManager:
             result = await asyncio.wait_for(
                 self.capture_manager.capture(
                     no_speech_timeout_seconds=seconds,
-                    ignore_start_seconds=(
-                        self.sessions.follow_up_ignore_start_seconds
-                    ),
+                    ignore_start_seconds=(self.sessions.follow_up_ignore_start_seconds),
                     # Sem pré-roll: seria o fim da própria fala.
-                    preroll_seconds=0.0
+                    preroll_seconds=0.0,
                 ),
                 timeout=(
                     seconds
                     + float(self.capture_manager.max_record_seconds or 30)
                     + CAPTURE_TIMEOUT_MARGIN_SECONDS
-                )
+                ),
             )
 
             if not result.speech_detected:
-
                 logger.info(
                     f"Janela de continuação terminou sem fala "
                     f"({result.stop_reason}); voltando ao idle"
                 )
 
-                self.sessions.end(
-                    REASON_NO_SPEECH
-                )
+                self.sessions.end(REASON_NO_SPEECH)
 
                 runtime_state.set_idle()
 
@@ -283,36 +241,23 @@ class FollowUpManager:
 
             # Mesma transição única do fluxo da wake word.
             if runtime_state.mode == runtime_state.FOLLOW_UP:
-
                 runtime_state.set_transcribing()
 
         except asyncio.CancelledError:
-
-            self.sessions.end(
-                REASON_CANCELLED
-            )
+            self.sessions.end(REASON_CANCELLED)
 
             runtime_state.set_idle()
 
             raise
 
         except Exception as error:
-
             if isinstance(error, (asyncio.TimeoutError, TimeoutError)):
-
-                logger.warning(
-                    "Timeout na captura da janela de continuação"
-                )
+                logger.warning("Timeout na captura da janela de continuação")
 
             else:
+                logger.exception(f"Erro na janela de continuação: {error}")
 
-                logger.exception(
-                    f"Erro na janela de continuação: {error}"
-                )
-
-            self.sessions.end(
-                REASON_CAPTURE_ERROR
-            )
+            self.sessions.end(REASON_CAPTURE_ERROR)
 
             runtime_state.set_idle()
 
@@ -320,11 +265,7 @@ class FollowUpManager:
     # Texto do turno
     # ---------------------------------------------------------
 
-    def is_noise_transcript(
-        self,
-        text: str
-    ) -> bool:
-
+    def is_noise_transcript(self, text: str) -> bool:
         """
         Só interjeições ("hum", "a"): ruído/TV, não uma pergunta.
         "é", "tá", "sim", "não", "uhum" sozinhos são resposta.
@@ -335,11 +276,7 @@ class FollowUpManager:
 
         return detect_intent(text) == INTENT_NOT_UNDERSTOOD
 
-    def strip_wake_word(
-        self,
-        text: str
-    ) -> str:
-
+    def strip_wake_word(self, text: str) -> str:
         """'cosmo, que horas são' -> 'que horas são'."""
 
         words = (text or "").split()
@@ -347,16 +284,9 @@ class FollowUpManager:
         while words and normalize(words[0]) in self.wake_words:
             words.pop(0)
 
-        return re.sub(
-            r"^[\s,.;:!?-]+",
-            "",
-            " ".join(words)
-        ).strip()
+        return re.sub(r"^[\s,.;:!?-]+", "", " ".join(words)).strip()
 
-    def prepare_turn(
-        self,
-        text: str
-    ) -> TurnPlan:
+    def prepare_turn(self, text: str) -> TurnPlan:
 
         text = (text or "").strip()
 
@@ -368,67 +298,44 @@ class FollowUpManager:
         addressed = True
 
         if session.follow_up_turn:
-
             # Sem wake word na janela: só vale como "chamado" se a
             # fala trouxer o nome.
-            addressed = bool(
-                self.wake_words & set(normalize(text).split())
-            )
+            addressed = bool(self.wake_words & set(normalize(text).split()))
 
             stripped = self.strip_wake_word(text)
 
             if not stripped:
-
                 # Só chamou o nome de novo: "Oi?" e nova janela.
                 return TurnPlan(ACTION_ACK, text, WAKEWORD_ACK, addressed)
 
             if stripped != text:
-
-                logger.info(
-                    "Wake word removida do início da transcrição"
-                )
+                logger.info("Wake word removida do início da transcrição")
 
             text = stripped
 
         kind = self.end_phrases.match(text)
 
         if kind == KIND_QUIET:
-
             return TurnPlan(ACTION_QUIET, text, "", addressed)
 
         if kind == KIND_FAREWELL:
-
             intent = (
-                INTENT_THANKS
-                if self.end_phrases.is_thanks(text)
-                else INTENT_FAREWELL
+                INTENT_THANKS if self.end_phrases.is_thanks(text) else INTENT_FAREWELL
             )
 
             return TurnPlan(
-                ACTION_FAREWELL,
-                text,
-                self.responder.pick(intent),
-                addressed
+                ACTION_FAREWELL, text, self.responder.pick(intent), addressed
             )
 
         return TurnPlan(ACTION_LLM, text, "", addressed)
 
-    def close_with(
-        self,
-        plan: TurnPlan
-    ) -> None:
-
+    def close_with(self, plan: TurnPlan) -> None:
         """Registra o turno de encerramento e marca o motivo."""
 
-        self.sessions.record_turn(
-            plan.text,
-            plan.reply
-        )
+        self.sessions.record_turn(plan.text, plan.reply)
 
         self.sessions.request_end(
-            REASON_QUIET
-            if plan.action == ACTION_QUIET
-            else REASON_END_PHRASE
+            REASON_QUIET if plan.action == ACTION_QUIET else REASON_END_PHRASE
         )
 
         logger.info(

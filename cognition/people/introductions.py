@@ -24,13 +24,9 @@ import sys
 import time
 import unicodedata
 
-from cosmo.core.config.settings_manager import (
-    config
-)
+from cosmo.core.config.settings_manager import config
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.logger.logger_manager import logger
 
 
 KIND_INTRO = "intro"
@@ -48,7 +44,8 @@ DEFAULTS = {
 
 # Palavras que nunca são nome (já sem acento): pronomes, artigos,
 # conectivos, verbos e interjeições comuns, adjetivos de humor/jeito.
-NOT_NAMES = frozenset("""
+NOT_NAMES = frozenset(
+    """
     nao sim sei seu sua voce eu ele ela nos eles elas ninguem alguem nada
     quem que qual como onde quando um uma uns umas muito muita pouco
     bem mal aqui ai la ali cosmo cosmos cosme amigo amiga robo menino
@@ -68,26 +65,68 @@ NOT_NAMES = frozenset("""
     melhor pior certo errado assim talvez claro beleza show tranquilo
     nossa eita oxe uai ue hum hm ha ahn eh ah oh atencao igual normal
     sozinho sozinha ninguem tudo todo toda coisa coisas
-""".split())
+""".split()
+)
 
 # Conectivos aceitos no meio de um nome ("Ana de Souza").
 NAME_LINKS = frozenset({"de", "da", "do", "dos", "das"})
 
 # Antes de "eu sou", estas palavras tiram o sentido de correção
 # ("não sei se eu sou capaz", "não acho que eu sou").
-NOT_CLAUSE_START = frozenset({
-    "se", "que", "quando", "porque", "onde", "como", "nao", "sei",
-})
+NOT_CLAUSE_START = frozenset(
+    {
+        "se",
+        "que",
+        "quando",
+        "porque",
+        "onde",
+        "como",
+        "nao",
+        "sei",
+    }
+)
 
-LEADING = frozenset({
-    "cosmo", "cosmos", "cosme", "oi", "ei", "olha", "ah", "ahn", "entao",
-    "bom", "bem", "e", "ola", "opa", "hum", "uai", "ue",
-})
+LEADING = frozenset(
+    {
+        "cosmo",
+        "cosmos",
+        "cosme",
+        "oi",
+        "ei",
+        "olha",
+        "ah",
+        "ahn",
+        "entao",
+        "bom",
+        "bem",
+        "e",
+        "ola",
+        "opa",
+        "hum",
+        "uai",
+        "ue",
+    }
+)
 
-TRAILING = frozenset({
-    "cosmo", "cosmos", "cosme", "ta", "viu", "ok", "prazer", "beleza",
-    "tudo", "bem", "certo", "sabe", "ne", "hein", "tchau",
-})
+TRAILING = frozenset(
+    {
+        "cosmo",
+        "cosmos",
+        "cosme",
+        "ta",
+        "viu",
+        "ok",
+        "prazer",
+        "beleza",
+        "tudo",
+        "bem",
+        "certo",
+        "sabe",
+        "ne",
+        "hein",
+        "tchau",
+    }
+)
 
 _NAME = r"(?P<name>[a-z]+(?: [a-z]+){0,3})"
 
@@ -149,17 +188,12 @@ def _strip_accents(word: str) -> str:
 
 
 def _words(text: str) -> tuple[list[str], list[str]]:
-
     """(palavras sem acento, as mesmas com acento), alinhadas."""
 
     original = re.findall(r"[^\W\d_]+", (text or "").lower())
     plain = [_strip_accents(word) for word in original]
 
-    pairs = [
-        (p, o)
-        for p, o in zip(plain, original)
-        if re.fullmatch(r"[a-z]+", p)
-    ]
+    pairs = [(p, o) for p, o in zip(plain, original) if re.fullmatch(r"[a-z]+", p)]
 
     return [p for p, _ in pairs], [o for _, o in pairs]
 
@@ -170,7 +204,6 @@ def normalize(text: str) -> str:
 
 
 def _trim(words: list[str]) -> tuple[int, int]:
-
     """Índices [início, fim) sem vocativos/cortesias nas pontas."""
 
     start, end = 0, len(words)
@@ -184,11 +217,7 @@ def _trim(words: list[str]) -> tuple[int, int]:
     return start, end
 
 
-def clean_name(
-    plain: list[str],
-    original: list[str] | None = None
-) -> str | None:
-
+def clean_name(plain: list[str], original: list[str] | None = None) -> str | None:
     """
     Nome falado -> "Gabriel" / "Ana de Souza" / "João" (com o acento da
     fala); None se não parece nome.
@@ -203,9 +232,7 @@ def clean_name(
         return None
 
     for index, word in enumerate(words):
-
         if index and word in NAME_LINKS and index < len(words) - 1:
-
             # "difícil de falar": de + infinitivo não é sobrenome.
             if re.search(r"(?:ar|er|ir)$", words[index + 1]):
                 return None
@@ -216,14 +243,12 @@ def clean_name(
             return None
 
     return " ".join(
-        shown[index] if words[index] in NAME_LINKS
-        else shown[index].capitalize()
+        shown[index] if words[index] in NAME_LINKS else shown[index].capitalize()
         for index in range(len(words))
     )
 
 
 def _correction(plain: str) -> tuple[int, int] | None:
-
     """
     (índice da 1ª palavra do nome, nº de palavras) para "não, eu sou X" /
     "eu não sou Y, eu sou X"; None se "eu sou" não começa uma oração.
@@ -244,7 +269,6 @@ def _correction(plain: str) -> tuple[int, int] | None:
     lead = {"nao", "errou", "errado", "errada", "cosmo"}
 
     if before and not all(word in lead for word in before):
-
         if before[-1] in NOT_CLAUSE_START:
             return None
 
@@ -254,11 +278,7 @@ def _correction(plain: str) -> tuple[int, int] | None:
     return first, count
 
 
-def parse(
-    text: str,
-    expecting_answer: bool = False
-) -> tuple[str, str] | None:
-
+def parse(text: str, expecting_answer: bool = False) -> tuple[str, str] | None:
     """(tipo, nome) ou None. Respostas soltas só valem com pergunta pendente."""
 
     plain_words, original_words = _words(text)
@@ -273,12 +293,10 @@ def parse(
     correction = _correction(plain)
 
     if correction is not None:
-
         first, count = correction
 
         name = clean_name(
-            plain_words[first:first + count],
-            original_words[first:first + count]
+            plain_words[first : first + count], original_words[first : first + count]
         )
 
         if name:
@@ -292,9 +310,7 @@ def parse(
         groups.append((KIND_ANSWER, ANSWER_PATTERNS))
 
     for kind, patterns in groups:
-
         for pattern in patterns:
-
             found = pattern.match(plain)
 
             if not found:
@@ -304,8 +320,8 @@ def parse(
             count = found.group("name").count(" ") + 1
 
             name = clean_name(
-                plain_words[first:first + count],
-                original_words[first:first + count]
+                plain_words[first : first + count],
+                original_words[first : first + count],
             )
 
             if name:
@@ -328,10 +344,8 @@ def sentences(text: str) -> list[str]:
 
 
 def parse_utterance(
-    text: str,
-    expecting_answer: bool = False
+    text: str, expecting_answer: bool = False
 ) -> tuple[str, str, bool] | None:
-
     """
     (tipo, nome, só_apresentação) procurando a apresentação em cada frase
     da fala. só_apresentação=False: há mais conteúdo (vai para o LLM).
@@ -341,17 +355,12 @@ def parse_utterance(
     parts = sentences(text)
 
     for index, part in enumerate(parts):
-
         parsed = parse(part, expecting_answer=expecting_answer)
 
         if parsed is None:
             continue
 
-        rest = [
-            other
-            for position, other in enumerate(parts)
-            if position != index
-        ]
+        rest = [other for position, other in enumerate(parts) if position != index]
 
         def has_content(other: str) -> bool:
 
@@ -371,17 +380,12 @@ def _settings(cfg: dict | None) -> dict:
 
     settings = dict(DEFAULTS)
 
-    settings.update(
-        cfg
-        if cfg is not None
-        else (config.get("faces", default={}) or {})
-    )
+    settings.update(cfg if cfg is not None else (config.get("faces", default={}) or {}))
 
     return settings
 
 
 class Introductions:
-
     def __init__(
         self,
         identity=None,
@@ -389,7 +393,7 @@ class Introductions:
         cfg: dict | None = None,
         clock=time.time,
         rng: random.Random | None = None,
-        vision_running=None
+        vision_running=None,
     ):
 
         self.cfg = _settings(cfg)
@@ -407,7 +411,6 @@ class Introductions:
     def identity(self):
 
         if self._identity is None:
-
             from cosmo.vision.recognition.identity import face_identity
 
             self._identity = face_identity
@@ -418,9 +421,8 @@ class Introductions:
     def repo(self):
 
         if self._repo is None:
-
             from cosmo.data.database.repositories.person_repository import (
-                person_repository
+                person_repository,
             )
 
             self._repo = person_repository
@@ -431,11 +433,7 @@ class Introductions:
     # "Quem é você?" (BehaviorEngine)
     # ---------------------------------------------------------
 
-    def ask_candidate(
-        self,
-        now: float | None = None
-    ) -> dict | None:
-
+    def ask_candidate(self, now: float | None = None) -> dict | None:
         """Visitante recorrente na frente que pode ser perguntado agora."""
 
         if not self.cfg.get("ask_name_enabled", True):
@@ -465,18 +463,15 @@ class Introductions:
 
         asked_at = person.get("asked_at")
 
-        if asked_at is not None and now - float(asked_at) < float(
-            self.cfg["ask_cooldown_hours"]
-        ) * 3600.0:
+        if (
+            asked_at is not None
+            and now - float(asked_at) < float(self.cfg["ask_cooldown_hours"]) * 3600.0
+        ):
             return None
 
         return person
 
-    def mark_asked(
-        self,
-        person_id: int,
-        now: float | None = None
-    ) -> None:
+    def mark_asked(self, person_id: int, now: float | None = None) -> None:
 
         now = self.clock() if now is None else now
 
@@ -487,20 +482,15 @@ class Introductions:
             "at": now,
         }
 
-        logger.info(
-            f"Pessoas: perguntou o nome do visitante {person_id}"
-        )
+        logger.info(f"Pessoas: perguntou o nome do visitante {person_id}")
 
     # ---------------------------------------------------------
     # Cumprimento pelo nome (F4 R2, BehaviorEngine)
     # ---------------------------------------------------------
 
     def greet_candidate(
-        self,
-        now: float | None = None,
-        anyone: bool = False
+        self, now: float | None = None, anyone: bool = False
     ) -> dict | None:
-
         """
         Pessoa reconhecida com certeza que pode ser cumprimentada pelo
         nome agora: {id, name, key}, key = faixa de intimidade ou
@@ -521,7 +511,6 @@ class Introductions:
         confirmed = getattr(self.identity, "confirmed_person", None)
 
         if confirmed is not None:
-
             if not confirmed():
                 return None
 
@@ -534,9 +523,9 @@ class Introductions:
             return None
 
         last = person.get("last_greeted")
-        cooldown = float(
-            config.get("people", "greet_cooldown_hours", default=3) or 3
-        ) * 3600.0
+        cooldown = (
+            float(config.get("people", "greet_cooldown_hours", default=3) or 3) * 3600.0
+        )
 
         if last is not None and now - float(last) < cooldown:
             return None
@@ -545,7 +534,6 @@ class Introductions:
             key = "visitante"
 
         else:
-
             from cosmo.cognition.people.intimacy import intimacy
 
             # Pela linha já lida (mesmo banco deste repositório).
@@ -557,21 +545,11 @@ class Introductions:
             "key": key,
         }
 
-    def mark_greeted(
-        self,
-        person_id: int,
-        now: float | None = None
-    ) -> None:
+    def mark_greeted(self, person_id: int, now: float | None = None) -> None:
 
-        self.repo.mark_greeted(
-            person_id,
-            self.clock() if now is None else now
-        )
+        self.repo.mark_greeted(person_id, self.clock() if now is None else now)
 
-    def expecting_answer(
-        self,
-        now: float | None = None
-    ) -> bool:
+    def expecting_answer(self, now: float | None = None) -> bool:
 
         now = self.clock() if now is None else now
 
@@ -588,23 +566,14 @@ class Introductions:
     # Fala
     # ---------------------------------------------------------
 
-    def handle_text(
-        self,
-        text: str,
-        now: float | None = None
-    ) -> str | None:
-
+    def handle_text(self, text: str, now: float | None = None) -> str | None:
         """Resposta local para apresentação/correção, ou None."""
 
         now = self.clock() if now is None else now
 
         try:
-
             # A frase primeiro (barato); a visão só se for apresentação.
-            parsed = parse_utterance(
-                text,
-                expecting_answer=self.expecting_answer(now)
-            )
+            parsed = parse_utterance(text, expecting_answer=self.expecting_answer(now))
 
             if (
                 parsed is None
@@ -632,25 +601,18 @@ class Introductions:
             return None
 
         except Exception as error:
-
             logger.warning(
                 f"Pessoas: apresentação não tratada ({error}); segue a conversa"
             )
 
             return None
 
-    def _act(
-        self,
-        kind: str,
-        name: str,
-        now: float
-    ) -> str:
+    def _act(self, kind: str, name: str, now: float) -> str:
 
         identity = self.identity
         current = identity.current_person()
 
         if kind == KIND_ANSWER:
-
             person_id = self.pending["person_id"]
             self.pending = None
 
@@ -661,7 +623,6 @@ class Introductions:
                 and current["person_id"] == person_id
                 and current.get("provisional")
             ):
-
                 logger.info(
                     f"Pessoas: resposta ao 'quem é você?' descartada "
                     f"(na frente: {current and current['person_id']}, "
@@ -675,8 +636,7 @@ class Introductions:
             identity.start_enrollment(name, person_id=final_id, now=now)
 
             logger.info(
-                f"Pessoas: visitante {person_id} disse que é {name} "
-                f"(pessoa {final_id})"
+                f"Pessoas: visitante {person_id} disse que é {name} (pessoa {final_id})"
             )
 
             return self._reply(ANSWER_REPLIES, name)
@@ -684,49 +644,41 @@ class Introductions:
         # Apresentação ou correção mudam quem está na frente.
         self.pending = None
 
-        if current and current["name"].lower() == name.lower() and not (
-            current.get("provisional")
+        if (
+            current
+            and current["name"].lower() == name.lower()
+            and not (current.get("provisional"))
         ):
-
             # Já sabia: aproveita para juntar mais amostras.
             identity.start_enrollment(
-                name,
-                person_id=current["person_id"],
-                now=now,
-                known=True
+                name, person_id=current["person_id"], now=now, known=True
             )
 
             return self._reply(KNOWN_REPLIES, name)
 
         if current and current.get("provisional"):
-
             final_id = self._name(current["person_id"], name, now)
 
             identity.start_enrollment(name, person_id=final_id, now=now)
 
             logger.info(
-                f"Pessoas: {current['name']} agora é {name} "
-                f"(pessoa {final_id})"
+                f"Pessoas: {current['name']} agora é {name} (pessoa {final_id})"
             )
 
             return self._reply(
-                CORRECTION_REPLIES if kind == KIND_CORRECTION
-                else INTRO_REPLIES,
-                name
+                CORRECTION_REPLIES if kind == KIND_CORRECTION else INTRO_REPLIES, name
             )
 
         exclude = None
 
         if current and kind == KIND_CORRECTION:
-
             # "Não, eu sou X" com uma nomeada na frente: o reconhecimento
             # errou. Ela não muda e não recebe as amostras; quem decide o
             # destino é o rosto (outra pessoa existente ou uma nova).
             exclude = current["person_id"]
 
             logger.info(
-                f"Pessoas: não é {current['name']} (id {exclude}); "
-                f"diz que é {name}"
+                f"Pessoas: não é {current['name']} (id {exclude}); diz que é {name}"
             )
 
             identity.reset("correção")
@@ -734,39 +686,24 @@ class Introductions:
         visible = identity.face_visible(now)
 
         # Sem dica: o rosto decide no fim do cadastro (nunca o nome).
-        identity.start_enrollment(
-            name,
-            person_id=None,
-            now=now,
-            exclude=exclude
-        )
+        identity.start_enrollment(name, person_id=None, now=now, exclude=exclude)
 
         if kind == KIND_CORRECTION:
             return self._reply(CORRECTION_REPLIES, name)
 
         return self._reply(INTRO_REPLIES if visible else FAR_REPLIES, name)
 
-    def _name(
-        self,
-        person_id: int,
-        name: str,
-        now: float
-    ) -> int:
+    def _name(self, person_id: int, name: str, now: float) -> int:
 
         try:
             return self.identity.name_person(person_id, name, now=now)
 
         except ValueError as error:
-
             logger.info(f"Pessoas: nome não aplicado ({error})")
 
             return person_id
 
-    def _reply(
-        self,
-        options: tuple,
-        name: str
-    ) -> str:
+    def _reply(self, options: tuple, name: str) -> str:
 
         return self.rng.choice(options).format(name=name)
 
@@ -783,11 +720,9 @@ introductions = Introductions()
 
 
 def current_person_id() -> int | None:
-
     """Quem está na frente agora (para a memória por pessoa, F3.6/R2)."""
 
     try:
-
         from cosmo.vision.recognition.identity import face_identity
 
         return face_identity.current_person_id()

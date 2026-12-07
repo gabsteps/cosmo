@@ -12,43 +12,23 @@ import subprocess
 import sys
 import time
 
-from cosmo.interfaces.face.face_model import (
-    ASLEEP,
-    AWAKE,
-    DROWSY,
-    FaceModel
-)
+from cosmo.interfaces.face.face_model import ASLEEP, AWAKE, DROWSY, FaceModel
 
-from cosmo.interfaces.face.face_render import (
-    FaceRenderer
-)
+from cosmo.interfaces.face.face_render import FaceRenderer
 
 from cosmo.interfaces.face.face_controller import (
     PACKAGE_PARENT,
     FaceController,
-    speech_envelope
+    speech_envelope,
 )
 
 
-def _model(
-    hour: int = 12,
-    **cfg
-) -> FaceModel:
+def _model(hour: int = 12, **cfg) -> FaceModel:
 
-    return FaceModel(
-        cfg,
-        now=0.0,
-        rng=random.Random(1),
-        hour_fn=lambda now: hour
-    )
+    return FaceModel(cfg, now=0.0, rng=random.Random(1), hour_fn=lambda now: hour)
 
 
-def _run(
-    model: FaceModel,
-    start: float,
-    end: float,
-    step: float = 0.04
-) -> dict:
+def _run(model: FaceModel, start: float, end: float, step: float = 0.04) -> dict:
 
     t = start
     pose = model.update(t)
@@ -224,10 +204,7 @@ def test_envelope() -> None:
     loud = (8000 * np.sin(2 * np.pi * 220 * t)).astype("<i2")
     quiet = np.zeros(rate // 2, dtype="<i2")
 
-    env = speech_envelope(
-        quiet.tobytes() + loud.tobytes(),
-        rate
-    )
+    env = speech_envelope(quiet.tobytes() + loud.tobytes(), rate)
 
     assert len(env) == 37, len(env)
     assert max(env[:10]) == 0
@@ -262,12 +239,7 @@ def test_process_dummy() -> None:
         {"mode": "thinking"},
         {"quit": True},
     ):
-
-        line = (
-            message
-            if isinstance(message, str)
-            else json.dumps(message)
-        )
+        line = message if isinstance(message, str) else json.dumps(message)
 
         process.stdin.write(line.encode() + b"\n")
         process.stdin.flush()
@@ -297,18 +269,13 @@ def test_process_dummy() -> None:
 
 async def test_controller_failures() -> None:
 
-    from cosmo.core.config.settings_manager import (
-        config
-    )
+    from cosmo.core.config.settings_manager import config
 
-    from cosmo.core.runtime.runtime_state import (
-        runtime_state
-    )
+    from cosmo.core.runtime.runtime_state import runtime_state
 
     original = config.data.get("face")
 
     try:
-
         # Desligado: nada de processo, ganchos viram no-op.
         config.data["face"] = {"enabled": False}
         controller = FaceController()
@@ -353,14 +320,12 @@ async def test_controller_failures() -> None:
         assert time.monotonic() - started < 2.0
 
     finally:
-
         config.data["face"] = original
 
     print("[OK] controlador: desligado, sem tela (WARNING) e dummy com fim limpo")
 
 
 def _eye_stats(frame, x0, x1):
-
     """Pixels acesos, altura e topo do olho na faixa de colunas."""
 
     # Só a faixa dos olhos (a boca fica abaixo da linha 525).
@@ -396,7 +361,6 @@ def _emotion_frame(emotion: str):
 
 
 def test_emotions() -> None:
-
     """F1.6: expressões da resposta (render em buffer)."""
 
     import numpy as np
@@ -410,7 +374,7 @@ def test_emotions() -> None:
         x0, x1 = (0, 683) if left_eye else (683, 1366)
         _, _, top, c0, c1 = _eye_stats(frame, x0, x1)
         mid = (c0 + c1) // 2
-        band = frame[top: top + 60, :, 1] > 100
+        band = frame[top : top + 60, :, 1] > 100
         left_part = int(band[:, c0:mid].sum())
         right_part = int(band[:, mid:c1].sum())
         # Olho esquerdo: o canto interno fica à direita.
@@ -473,7 +437,9 @@ def test_emotions() -> None:
     model.set_emotion("xpto", 22.0)
     assert model.emotion is None, "emoção desconhecida = neutro"
 
-    print("[OK] expressões: feliz, curioso, surpreso, triste, sem_graca, bravo, sonolento")
+    print(
+        "[OK] expressões: feliz, curioso, surpreso, triste, sem_graca, bravo, sonolento"
+    )
 
 
 def main() -> None:

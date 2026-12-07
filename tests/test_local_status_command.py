@@ -1,27 +1,17 @@
 import asyncio
 
-from cosmo.cognition.response.response_generator import (
-    response_generator
-)
+from cosmo.cognition.response.response_generator import response_generator
 
-from cosmo.cognition.conversation.conversation_manager import (
-    conversation_manager
-)
+from cosmo.cognition.conversation.conversation_manager import conversation_manager
 
-from cosmo.core.runtime.runtime_state import (
-    runtime_state
-)
+from cosmo.core.runtime.runtime_state import runtime_state
 
 
 class MockLLMProvider:
-
     def __init__(self):
         self.calls = 0
 
-    async def generate(
-        self,
-        messages
-    ):
+    async def generate(self, messages):
         self.calls += 1
         return "Resposta do LLM. Isso não deveria aparecer."
 
@@ -35,13 +25,10 @@ async def main():
     llm_provider = MockLLMProvider()
 
     response = await response_generator.generate(
-        user_text="cosmo status do sistema",
-        llm_provider=llm_provider
+        user_text="cosmo status do sistema", llm_provider=llm_provider
     )
 
-    print(
-        response
-    )
+    print(response)
 
     assert llm_provider.calls == 0
 
@@ -57,7 +44,7 @@ async def main():
 
     from cosmo.core.commands.local_command_handler import (
         local_command_handler,
-        format_duration
+        format_duration,
     )
 
     assert format_duration(3725) == "1 hora e 2 minutos"
@@ -101,12 +88,8 @@ async def main():
     assert "1 erro" in text
     assert "TimeoutError no listener" in text
 
-    print(
-        "[TEST] Comando local de status validado com sucesso."
-    )
+    print("[TEST] Comando local de status validado com sucesso.")
 
 
 if __name__ == "__main__":
-    asyncio.run(
-        main()
-    )
+    asyncio.run(main())

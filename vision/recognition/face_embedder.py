@@ -12,28 +12,18 @@ import threading
 import cv2
 import numpy as np
 
-from cosmo.core.config.settings_manager import (
-    config
-)
+from cosmo.core.config.settings_manager import config
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.logger.logger_manager import logger
 
-from cosmo.vision.detection.face_detector import (
-    resolve_model_path
-)
+from cosmo.vision.detection.face_detector import resolve_model_path
 
 
 DEFAULT_SFACE_MODEL = "cosmo/models/faces/face_recognition_sface_2021dec.onnx"
 
 
 class FaceEmbedder:
-
-    def __init__(
-        self,
-        model_path=None
-    ):
+    def __init__(self, model_path=None):
 
         self._lock = threading.Lock()
         self._model = None
@@ -47,7 +37,6 @@ class FaceEmbedder:
 
     @property
     def ready(self) -> bool:
-
         """
         Pode reconhecer. Não carrega o modelo (isso fica para a primeira
         chamada de embed(), na thread da câmera): só confere o arquivo.
@@ -69,43 +58,27 @@ class FaceEmbedder:
         self._tried = True
 
         if not self.model_path.exists():
-
             self.last_error = f"SFace não encontrado em {self.model_path}"
 
-            logger.warning(
-                f"Reconhecimento facial desligado: {self.last_error}"
-            )
+            logger.warning(f"Reconhecimento facial desligado: {self.last_error}")
 
             return None
 
         try:
+            self._model = cv2.FaceRecognizerSF.create(str(self.model_path), "")
 
-            self._model = cv2.FaceRecognizerSF.create(
-                str(self.model_path),
-                ""
-            )
-
-            logger.info(
-                f"SFace carregado ({self.model_path.name})"
-            )
+            logger.info(f"SFace carregado ({self.model_path.name})")
 
         except Exception as error:
-
             self.last_error = str(error)
 
             logger.warning(
-                f"Reconhecimento facial desligado: SFace não carregou "
-                f"({error})"
+                f"Reconhecimento facial desligado: SFace não carregou ({error})"
             )
 
         return self._model
 
-    def embed(
-        self,
-        frame,
-        landmarks
-    ) -> tuple[np.ndarray, float] | None:
-
+    def embed(self, frame, landmarks) -> tuple[np.ndarray, float] | None:
         """(embedding normalizado, nitidez) ou None."""
 
         model = self._load()
@@ -116,27 +89,14 @@ class FaceEmbedder:
         image = frame
 
         if len(image.shape) == 2:
+            image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
 
-            image = cv2.cvtColor(
-                image,
-                cv2.COLOR_GRAY2BGR
-            )
-
-        row = np.asarray(
-            landmarks,
-            dtype=np.float32
-        ).reshape(1, -1)
+        row = np.asarray(landmarks, dtype=np.float32).reshape(1, -1)
 
         with self._lock:
+            aligned = model.alignCrop(image, row)
 
-            aligned = model.alignCrop(
-                image,
-                row
-            )
-
-            vector = model.feature(
-                aligned
-            ).reshape(-1).astype(np.float32)
+            vector = model.feature(aligned).reshape(-1).astype(np.float32)
 
         norm = float(np.linalg.norm(vector))
 
@@ -144,10 +104,7 @@ class FaceEmbedder:
             return None
 
         sharpness = float(
-            cv2.Laplacian(
-                cv2.cvtColor(aligned, cv2.COLOR_BGR2GRAY),
-                cv2.CV_64F
-            ).var()
+            cv2.Laplacian(cv2.cvtColor(aligned, cv2.COLOR_BGR2GRAY), cv2.CV_64F).var()
         )
 
         return vector / norm, sharpness

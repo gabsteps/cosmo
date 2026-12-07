@@ -1,28 +1,16 @@
+from cosmo.core.logger.logger_manager import logger
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.events.async_event_bus import async_event_bus
 
-from cosmo.core.events.async_event_bus import (
-    async_event_bus
-)
-
-from cosmo.core.events.event_types import (
-    SYSTEM_STARTED
-)
+from cosmo.core.events.event_types import SYSTEM_STARTED
 
 
 async def on_system_started(data):
 
-    logger.info(
-        f"Sistema async iniciado: {data}"
-    )
+    logger.info(f"Sistema async iniciado: {data}")
 
 
-async_event_bus.subscribe(
-    SYSTEM_STARTED,
-    on_system_started
-)
+async_event_bus.subscribe(SYSTEM_STARTED, on_system_started)
 
 # async def listener_1(data):
 

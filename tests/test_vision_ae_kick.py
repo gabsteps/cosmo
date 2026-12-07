@@ -29,7 +29,6 @@ from cosmo.tests.test_vision_f08 import (
 
 
 class AeCapture(FakeCapture):
-
     """Câmera falsa com o controle auto_exposure (valores V4L2)."""
 
     initial_ae = 3
@@ -57,7 +56,6 @@ class AeCapture(FakeCapture):
 
 
 class PatchedAe(Patched):
-
     def __enter__(self):
 
         super().__enter__()
@@ -75,7 +73,6 @@ def run_black_sequence(initial_ae: int = 3, enabled: bool = True):
     AeCapture.calls = []
 
     with tempfile.TemporaryDirectory() as tmp, PatchedAe():
-
         camera = make_camera(Path(tmp))
         camera.black_frame_ae_kick = enabled
 
@@ -135,7 +132,6 @@ def test_capture_without_get_is_safe():
     reset_frame_store()
 
     with tempfile.TemporaryDirectory() as tmp, Patched():
-
         camera = make_camera(Path(tmp))
 
         assert camera.start()

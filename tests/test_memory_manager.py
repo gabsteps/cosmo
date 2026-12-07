@@ -1,17 +1,11 @@
-from cosmo.cognition.memory.memory_manager import (
-    memory_manager
-)
+from cosmo.cognition.memory.memory_manager import memory_manager
 
-from cosmo.core.config.settings_manager import (
-    config
-)
+from cosmo.core.config.settings_manager import config
 
-from cosmo.data.database.repositories.memory_repository import (
-    memory_repository
-)
+from cosmo.data.database.repositories.memory_repository import memory_repository
 
 from cosmo.data.database.repositories.conversation_repository import (
-    conversation_repository
+    conversation_repository,
 )
 
 
@@ -24,9 +18,7 @@ def main():
 
     user_id = memory_manager.default_user_id
 
-    conversation_repository.clear_history(
-        user_id
-    )
+    conversation_repository.clear_history(user_id)
 
     memory_manager.clear_user_memory()
 
@@ -35,14 +27,13 @@ def main():
     memory_manager.process_interaction(
         user_text="Eu prefiro respostas curtas e diretas.",
         assistant_text="Entendido.",
-        extract_memories=True
+        extract_memories=True,
     )
 
     assert memory_repository.get_recent_memories(user_id=user_id, limit=10) == []
 
     history = conversation_repository.get_recent_conversation_context(
-        user_id=user_id,
-        limit=2
+        user_id=user_id, limit=2
     )
 
     assert len(history) == 2
@@ -53,7 +44,7 @@ def main():
     memory_manager.process_interaction(
         user_text="lembra que eu prefiro respostas curtas",
         assistant_text="Pode deixar!",
-        tags=tags
+        tags=tags,
     )
 
     assert memory_repository.get_recent_memories(user_id=user_id, limit=10) == []
@@ -61,30 +52,26 @@ def main():
     config.data["memory"]["extraction_enabled"] = True
 
     try:
-
         assert "[lembrar:" in memory_manager.extraction_rule()
 
         for _ in range(2):
             memory_manager.process_interaction(
                 user_text="lembra que eu prefiro respostas curtas",
                 assistant_text="Pode deixar!",
-                tags=tags
+                tags=tags,
             )
 
         # Vazia ou ruído não entra.
         memory_manager.process_interaction(
             user_text="lembra disso",
             assistant_text="Hum...",
-            tags=[("lembrar", "  "), ("lembrar", "sei lá")]
+            tags=[("lembrar", "  "), ("lembrar", "sei lá")],
         )
 
     finally:
         config.data["memory"]["extraction_enabled"] = False
 
-    memories = memory_repository.get_recent_memories(
-        user_id=user_id,
-        limit=10
-    )
+    memories = memory_repository.get_recent_memories(user_id=user_id, limit=10)
 
     assert len(memories) == 1, [dict(m) for m in memories]
     assert memories[0]["category"] == "explicit"
@@ -97,7 +84,6 @@ def main():
     config.data["memory"]["retrieval_enabled"] = True
 
     try:
-
         context = memory_manager.build_memory_context("quero respostas curtas")
         assert "respostas curtas" in context.lower(), context
         assert memory_manager.build_memory_context("qual é o próximo passo?") == ""
@@ -107,9 +93,7 @@ def main():
 
     memory_manager.clear_user_memory()
 
-    print(
-        "[TEST] MemoryManager (saída estruturada + FTS5) validado com sucesso."
-    )
+    print("[TEST] MemoryManager (saída estruturada + FTS5) validado com sucesso.")
 
 
 if __name__ == "__main__":

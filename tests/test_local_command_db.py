@@ -1,29 +1,17 @@
-from cosmo.core.commands.local_command_parser import (
-    local_command_parser
-)
+from cosmo.core.commands.local_command_parser import local_command_parser
 
 
 def main():
 
-    assert local_command_parser.parse(
-        "diagnóstico"
-    ) == "system_status"
+    assert local_command_parser.parse("diagnóstico") == "system_status"
 
-    assert local_command_parser.parse(
-        "diagnóstico do sistema"
-    ) == "system_status"
+    assert local_command_parser.parse("diagnóstico do sistema") == "system_status"
 
-    assert local_command_parser.parse(
-        "o que você lembra sobre mim"
-    ) == "memory_list"
+    assert local_command_parser.parse("o que você lembra sobre mim") == "memory_list"
 
-    assert local_command_parser.parse(
-        "limpar minhas memórias"
-    ) == "memory_clear"
+    assert local_command_parser.parse("limpar minhas memórias") == "memory_clear"
 
-    assert local_command_parser.parse(
-        "faça uma piada curta"
-    ) is None
+    assert local_command_parser.parse("faça uma piada curta") is None
 
     # Frase inteira, com cortesias só nas pontas.
     should_match = {
@@ -96,13 +84,9 @@ def main():
 
     # Pergunta/pedido a terceiros não bloqueia comandos inofensivos.
     assert local_command_parser.parse("status?") == "system_status"
-    assert local_command_parser.parse(
-        "pode me dar o status do sistema"
-    ) is None
+    assert local_command_parser.parse("pode me dar o status do sistema") is None
 
-    print(
-        "[TEST] LocalCommandParser com banco validado com sucesso."
-    )
+    print("[TEST] LocalCommandParser com banco validado com sucesso.")
 
 
 if __name__ == "__main__":

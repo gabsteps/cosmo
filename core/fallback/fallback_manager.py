@@ -1,14 +1,9 @@
-from cosmo.core.fallback.fallback_messages import (
-    FallbackMessages
-)
+from cosmo.core.fallback.fallback_messages import FallbackMessages
 
-from cosmo.core.runtime.runtime_state import (
-    runtime_state
-)
+from cosmo.core.runtime.runtime_state import runtime_state
 
 
 class FallbackManager:
-
     def stt_empty(self) -> str:
         return FallbackMessages.STT_EMPTY
 

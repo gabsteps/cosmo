@@ -159,7 +159,6 @@ INTENT_DETECTED = "intent_detected"
 PLANNER_TASK_CREATED = "planner_task_created"
 
 
-
 # No futuro:
 # adicione async.
 

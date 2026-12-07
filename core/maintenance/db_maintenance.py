@@ -7,97 +7,50 @@ import asyncio
 import sqlite3
 import time
 
-from cosmo.core.config.settings_manager import (
-    config
-)
+from cosmo.core.config.settings_manager import config
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.logger.logger_manager import logger
 
-from cosmo.core.runtime.runtime_state import (
-    runtime_state
-)
+from cosmo.core.runtime.runtime_state import runtime_state
 
-from cosmo.data.database.database import (
-    db
-)
+from cosmo.data.database.database import db
 
-from cosmo.data.database.repositories.log_repository import (
-    log_repository
-)
+from cosmo.data.database.repositories.log_repository import log_repository
 
-from cosmo.data.database.repositories.event_repository import (
-    event_repository
-)
+from cosmo.data.database.repositories.event_repository import event_repository
 
 
 class DBMaintenance:
+    def __init__(self):
 
-    def __init__(
-        self
-    ):
-
-        self.enabled = config.get(
-            "maintenance",
-            "enabled",
-            default=True
-        ) is not False
+        self.enabled = config.get("maintenance", "enabled", default=True) is not False
 
         self.initial_delay_minutes = float(
-            config.get(
-                "maintenance",
-                "initial_delay_minutes",
-                default=10
-            )
+            config.get("maintenance", "initial_delay_minutes", default=10)
         )
 
         self.interval_hours = float(
-            config.get(
-                "maintenance",
-                "interval_hours",
-                default=24
-            )
+            config.get("maintenance", "interval_hours", default=24)
         )
 
         self.logs_retention_days = int(
-            config.get(
-                "maintenance",
-                "logs_retention_days",
-                default=14
-            )
+            config.get("maintenance", "logs_retention_days", default=14)
         )
 
         self.events_retention_days = int(
-            config.get(
-                "maintenance",
-                "events_retention_days",
-                default=7
-            )
+            config.get("maintenance", "events_retention_days", default=7)
         )
 
         self.vacuum_min_deleted_rows = int(
-            config.get(
-                "maintenance",
-                "vacuum_min_deleted_rows",
-                default=50000
-            )
+            config.get("maintenance", "vacuum_min_deleted_rows", default=50000)
         )
 
         self.vacuum_retry_minutes = float(
-            config.get(
-                "maintenance",
-                "vacuum_retry_minutes",
-                default=5
-            )
+            config.get("maintenance", "vacuum_retry_minutes", default=5)
         )
 
         self.vacuum_max_retries = int(
-            config.get(
-                "maintenance",
-                "vacuum_max_retries",
-                default=6
-            )
+            config.get("maintenance", "vacuum_max_retries", default=6)
         )
 
         # Linhas removidas desde o último VACUUM (acumula entre
@@ -106,15 +59,10 @@ class DBMaintenance:
 
         self.last_summary = None
 
-    async def start(
-        self
-    ):
+    async def start(self):
 
         if not self.enabled:
-
-            logger.info(
-                "Manutenção do banco desabilitada por configuração"
-            )
+            logger.info("Manutenção do banco desabilitada por configuração")
 
             return
 
@@ -127,53 +75,31 @@ class DBMaintenance:
         )
 
         # Não compete com o boot (warmup do TTS, wake word, WebUI).
-        await asyncio.sleep(
-            max(
-                self.initial_delay_minutes,
-                0
-            ) * 60
-        )
+        await asyncio.sleep(max(self.initial_delay_minutes, 0) * 60)
 
         while True:
-
             try:
-
                 await self.run_once()
 
             except asyncio.CancelledError:
                 raise
 
             except Exception as error:
+                logger.exception(f"Falha na manutenção do banco: {error}")
 
-                logger.exception(
-                    f"Falha na manutenção do banco: {error}"
-                )
+            await asyncio.sleep(max(self.interval_hours, 0.01) * 3600)
 
-            await asyncio.sleep(
-                max(
-                    self.interval_hours,
-                    0.01
-                ) * 3600
-            )
-
-    async def run_once(
-        self
-    ) -> dict:
+    async def run_once(self) -> dict:
 
         size_before = self._database_size()
 
         delete_started_at = time.perf_counter()
 
-        logs_deleted, events_deleted = await asyncio.to_thread(
-            self._delete_expired
-        )
+        logs_deleted, events_deleted = await asyncio.to_thread(self._delete_expired)
 
         delete_elapsed = time.perf_counter() - delete_started_at
 
-        self.pending_vacuum_rows += (
-            logs_deleted
-            + events_deleted
-        )
+        self.pending_vacuum_rows += logs_deleted + events_deleted
 
         vacuum = False
         vacuum_elapsed = 0.0
@@ -182,7 +108,6 @@ class DBMaintenance:
             self.pending_vacuum_rows > 0
             and self.pending_vacuum_rows >= self.vacuum_min_deleted_rows
         ):
-
             vacuum_elapsed = await self._vacuum_when_idle()
 
             vacuum = vacuum_elapsed is not None
@@ -219,17 +144,11 @@ class DBMaintenance:
 
         return summary
 
-    def _delete_expired(
-        self
-    ) -> tuple:
+    def _delete_expired(self) -> tuple:
 
-        logs_deleted = log_repository.delete_older_than(
-            self.logs_retention_days
-        )
+        logs_deleted = log_repository.delete_older_than(self.logs_retention_days)
 
-        events_deleted = event_repository.delete_older_than(
-            self.events_retention_days
-        )
+        events_deleted = event_repository.delete_older_than(self.events_retention_days)
 
         return (
             logs_deleted,
@@ -246,27 +165,18 @@ class DBMaintenance:
             and not runtime_state.capture_active
         )
 
-    async def _vacuum_when_idle(
-        self
-    ) -> float | None:
-
+    async def _vacuum_when_idle(self) -> float | None:
         """
         VACUUM trava escritas no banco enquanto roda; só executa
         com o Cosmo ocioso. Retorna a duração, ou None se foi
         adiado para o próximo ciclo.
         """
 
-        for attempt in range(
-            self.vacuum_max_retries + 1
-        ):
-
+        for attempt in range(self.vacuum_max_retries + 1):
             if self._is_idle():
-
                 started_at = time.perf_counter()
 
-                await asyncio.to_thread(
-                    self._vacuum
-                )
+                await asyncio.to_thread(self._vacuum)
 
                 return time.perf_counter() - started_at
 
@@ -280,9 +190,7 @@ class DBMaintenance:
                 f"({attempt + 1}/{self.vacuum_max_retries})"
             )
 
-            await asyncio.sleep(
-                self.vacuum_retry_minutes * 60
-            )
+            await asyncio.sleep(self.vacuum_retry_minutes * 60)
 
         logger.info(
             f"VACUUM adiado para o próximo ciclo "
@@ -291,36 +199,21 @@ class DBMaintenance:
 
         return None
 
-    def _vacuum(
-        self
-    ) -> None:
+    def _vacuum(self) -> None:
 
-        connection = sqlite3.connect(
-            str(
-                db.path
-            ),
-            timeout=30
-        )
+        connection = sqlite3.connect(str(db.path), timeout=30)
 
         try:
-
-            connection.execute(
-                "VACUUM;"
-            )
+            connection.execute("VACUUM;")
 
             # Em WAL o VACUUM reescreve o banco no -wal;
             # o checkpoint devolve esse espaço ao disco.
-            connection.execute(
-                "PRAGMA wal_checkpoint(TRUNCATE);"
-            )
+            connection.execute("PRAGMA wal_checkpoint(TRUNCATE);")
 
         finally:
-
             connection.close()
 
-    def _database_size(
-        self
-    ) -> int:
+    def _database_size(self) -> int:
 
         total = 0
 
@@ -329,10 +222,7 @@ class DBMaintenance:
             "-wal",
             "-shm",
         ):
-
-            path = db.path.with_name(
-                db.path.name + suffix
-            )
+            path = db.path.with_name(db.path.name + suffix)
 
             if path.exists():
                 total += path.stat().st_size
@@ -340,9 +230,7 @@ class DBMaintenance:
         return total
 
     @staticmethod
-    def _format_mb(
-        size: int
-    ) -> str:
+    def _format_mb(size: int) -> str:
 
         return f"{size / (1024 * 1024):.1f}MB"
 

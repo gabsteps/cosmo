@@ -30,13 +30,9 @@ import time
 
 import numpy as np
 
-from cosmo.core.config.settings_manager import (
-    config
-)
+from cosmo.core.config.settings_manager import config
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.logger.logger_manager import logger
 
 
 DEFAULTS = {
@@ -95,7 +91,6 @@ FLATNESS_RANGE = (100.0, 4000.0)
 
 
 class SoundAnalyzer:
-
     """
     Lógica pura (sem microfone nem event bus): process() recebe um chunk
     filtrado e devolve [(nome do evento, payload)]. Relógio vem de fora.
@@ -106,7 +101,7 @@ class SoundAnalyzer:
         cfg: dict | None = None,
         sample_rate: int = 16000,
         chunk_size: int = 2048,
-        vad=None
+        vad=None,
     ):
 
         self.cfg = {**DEFAULTS, **(cfg or {})}
@@ -120,20 +115,15 @@ class SoundAnalyzer:
         self._window = np.hanning(self.chunk_size)
 
         self._band_index = np.clip(
-            np.searchsorted(BAND_EDGES, freqs) - 1,
-            -1,
-            len(BAND_EDGES) - 1
+            np.searchsorted(BAND_EDGES, freqs) - 1, -1, len(BAND_EDGES) - 1
         )
 
         self._band_ok = (freqs >= BAND_EDGES[0]) & (freqs < BAND_EDGES[-1])
 
-        self._flat_mask = (
-            (freqs >= FLATNESS_RANGE[0]) & (freqs < FLATNESS_RANGE[1])
-        )
+        self._flat_mask = (freqs >= FLATNESS_RANGE[0]) & (freqs < FLATNESS_RANGE[1])
 
         self._chunks = lambda seconds: max(
-            1,
-            math.ceil(float(seconds) / self.chunk_seconds - 1e-9)
+            1, math.ceil(float(seconds) / self.chunk_seconds - 1e-9)
         )
 
         self.music_window = self._chunks(self.cfg["music_window_seconds"])
@@ -162,7 +152,6 @@ class SoundAnalyzer:
         self.reset()
 
     def reset(self) -> None:
-
         """Pausa (runtime ocupado): esquece o que estava em andamento."""
 
         self._recent = collections.deque(maxlen=8)
@@ -181,35 +170,24 @@ class SoundAnalyzer:
 
     # ---------------------------------------------------------
 
-    def _spectrum(
-        self,
-        samples: np.ndarray
-    ) -> tuple[np.ndarray, float]:
+    def _spectrum(self, samples: np.ndarray) -> tuple[np.ndarray, float]:
 
-        power = np.abs(
-            np.fft.rfft(samples * self._window)
-        ) ** 2 + 1e-9
+        power = np.abs(np.fft.rfft(samples * self._window)) ** 2 + 1e-9
 
         bands = np.bincount(
             self._band_index[self._band_ok],
             weights=power[self._band_ok],
-            minlength=len(BAND_EDGES) - 1
+            minlength=len(BAND_EDGES) - 1,
         )[: len(BAND_EDGES) - 1]
 
         flat = power[self._flat_mask]
 
-        flatness = float(
-            np.exp(np.mean(np.log(flat))) / np.mean(flat)
-        )
+        flatness = float(np.exp(np.mean(np.log(flat))) / np.mean(flat))
 
         return np.log10(bands + 1e-6), flatness
 
     def process(
-        self,
-        pcm: bytes,
-        rms: float,
-        now: float,
-        noise_floor: float | None = None
+        self, pcm: bytes, rms: float, now: float, noise_floor: float | None = None
     ) -> list[tuple[str, dict]]:
 
         events = []
@@ -224,8 +202,7 @@ class SoundAnalyzer:
         floor = self.floor(noise_floor)
 
         active_level = max(
-            float(cfg["activity_min_rms"]),
-            floor * float(cfg["activity_factor"])
+            float(cfg["activity_min_rms"]), floor * float(cfg["activity_factor"])
         )
 
         active = rms >= active_level
@@ -242,23 +219,16 @@ class SoundAnalyzer:
         similarity = None
 
         if self._prev_bands is not None:
-
             a = bands - bands.mean()
             b = self._prev_bands - self._prev_bands.mean()
 
             denominator = float(np.linalg.norm(a) * np.linalg.norm(b))
 
-            similarity = (
-                float(np.dot(a, b) / denominator)
-                if denominator > 0
-                else 0.0
-            )
+            similarity = float(np.dot(a, b) / denominator) if denominator > 0 else 0.0
 
         self._prev_bands = bands
 
-        self._features.append(
-            (active, rms, flatness, similarity)
-        )
+        self._features.append((active, rms, flatness, similarity))
 
         events += self._music(now)
 
@@ -272,11 +242,7 @@ class SoundAnalyzer:
 
     # ---------------------------------------------------------
 
-    def floor(
-        self,
-        fallback: float | None = None
-    ) -> float:
-
+    def floor(self, fallback: float | None = None) -> float:
         """
         Piso próprio (p10 dos chunks não ativos); antes de ter 5 s
         deles, o do microfone (ou 100).
@@ -286,31 +252,25 @@ class SoundAnalyzer:
             return max(20.0, float(fallback or 0.0) or 100.0)
 
         if self._floor is None or self._floor_dirty >= 8:
-
             self._floor = max(
                 20.0,
                 float(
                     np.percentile(
                         np.fromiter(self._floor_samples, dtype=np.float64),
-                        float(self.cfg["floor_percentile"])
+                        float(self.cfg["floor_percentile"]),
                     )
-                )
+                ),
             )
 
             self._floor_dirty = 0
 
         return self._floor
 
-    def _learn_floor(
-        self,
-        rms: float,
-        active: bool
-    ) -> None:
+    def _learn_floor(self, rms: float, active: bool) -> None:
 
         self._all_levels.append(rms)
 
         if not active:
-
             self._floor_samples.append(rms)
             self._floor_dirty += 1
             self._active_streak = 0
@@ -319,45 +279,28 @@ class SoundAnalyzer:
 
         self._active_streak += 1
 
-        if (
-            self._active_streak >= self._all_levels.maxlen
-            and not self.music_playing
-        ):
-
+        if self._active_streak >= self._all_levels.maxlen and not self.music_playing:
             # Ativo sem pausa pela janela inteira e sem música: o fundo
             # mudou (ventilador, chuva). Reaprende com tudo.
             self._floor_samples = collections.deque(
-                self._all_levels,
-                maxlen=self._all_levels.maxlen
+                self._all_levels, maxlen=self._all_levels.maxlen
             )
             self._floor = None
             self._active_streak = 0
 
-    def _loud(
-        self,
-        samples: np.ndarray,
-        rms: float,
-        now: float,
-        floor: float
-    ) -> list:
+    def _loud(self, samples: np.ndarray, rms: float, now: float, floor: float) -> list:
 
         cfg = self.cfg
 
-        threshold = max(
-            float(cfg["loud_min_rms"]),
-            floor * float(cfg["loud_factor"])
-        )
+        threshold = max(float(cfg["loud_min_rms"]), floor * float(cfg["loud_factor"]))
 
         events = []
 
         if self._burst is not None:
-
             if rms >= threshold / 3:
-
                 self._burst["chunks"] += 1
 
                 if rms > self._burst["peak"]:
-
                     self._burst["peak"] = rms
                     self._burst["crest"] = _crest(samples, rms)
                     self._burst["flatness"] = self._spectrum(samples)[1]
@@ -375,11 +318,9 @@ class SoundAnalyzer:
                 and burst["flatness"] >= float(cfg["loud_min_flatness"])
                 and (
                     self._last_loud_at is None
-                    or now - self._last_loud_at
-                    >= float(cfg["loud_cooldown_seconds"])
+                    or now - self._last_loud_at >= float(cfg["loud_cooldown_seconds"])
                 )
             ):
-
                 self._last_loud_at = now
                 self.counts["loud"] += 1
 
@@ -393,7 +334,7 @@ class SoundAnalyzer:
                             "duration_s": round(seconds, 2),
                             "crest": round(burst["crest"], 1),
                             "flatness": round(burst["flatness"], 2),
-                        }
+                        },
                     )
                 )
 
@@ -401,11 +342,9 @@ class SoundAnalyzer:
                     events += self._emit_hint(now, "barulho")
 
             else:
-
                 self.counts["loud_rejected"] += 1
 
         if rms < threshold / 5:
-
             self._quiet_run += 1
 
             if self._quiet_run >= self._chunks(cfg["loud_rearm_seconds"]):
@@ -415,18 +354,9 @@ class SoundAnalyzer:
 
         self._quiet_run = 0
 
-        background = (
-            float(np.median(self._recent))
-            if self._recent
-            else 0.0
-        )
+        background = float(np.median(self._recent)) if self._recent else 0.0
 
-        if (
-            self._armed
-            and rms >= threshold
-            and background < threshold / 5
-        ):
-
+        if self._armed and rms >= threshold and background < threshold / 5:
             self._armed = False
 
             self._burst = {
@@ -438,10 +368,7 @@ class SoundAnalyzer:
 
         return events
 
-    def _music(
-        self,
-        now: float
-    ) -> list:
+    def _music(self, now: float) -> list:
 
         cfg = self.cfg
 
@@ -479,11 +406,9 @@ class SoundAnalyzer:
         }
 
         if candidate:
-
             self._music_off_run = 0
 
             if not self.music_playing:
-
                 self.music_playing = True
                 self.music_since = now
                 self.counts["music"] += 1
@@ -495,7 +420,7 @@ class SoundAnalyzer:
                             "at": time.time(),
                             "playing": True,
                             **self.last_music_features,
-                        }
+                        },
                     )
                 ]
 
@@ -522,41 +447,30 @@ class SoundAnalyzer:
                     "at": time.time(),
                     "playing": False,
                     "duration_s": round(duration),
-                }
+                },
             )
         ]
 
-    def _silence(
-        self,
-        active: bool,
-        now: float
-    ) -> list:
+    def _silence(self, active: bool, now: float) -> list:
 
         self._active_recent.append(active)
 
         # Um estalo solto não quebra o silêncio: 3 chunks ativos em 2 s.
         if sum(self._active_recent) >= 3:
-
             self.silence_seconds = 0.0
 
             if self.silence_active:
-
                 self.silence_active = False
 
-                return [
-                    (EVENT_SILENCE, {"at": time.time(), "active": False})
-                ]
+                return [(EVENT_SILENCE, {"at": time.time(), "active": False})]
 
             return []
 
         self.silence_seconds += self.chunk_seconds
 
-        if (
-            not self.silence_active
-            and self.silence_seconds
-            >= float(self.cfg["long_silence_seconds"])
+        if not self.silence_active and self.silence_seconds >= float(
+            self.cfg["long_silence_seconds"]
         ):
-
             self.silence_active = True
             self.counts["silence"] += 1
 
@@ -567,23 +481,17 @@ class SoundAnalyzer:
                         "at": time.time(),
                         "active": True,
                         "seconds": round(self.silence_seconds),
-                    }
+                    },
                 )
             ]
 
         return []
 
-    def _hint(
-        self,
-        pcm: bytes,
-        active: bool,
-        now: float
-    ) -> list:
+    def _hint(self, pcm: bytes, active: bool, now: float) -> list:
 
         voice = False
 
         if active and self.vad is not None:
-
             ratio = self.vad.speech_ratio(pcm)
 
             voice = ratio is not None and ratio >= 0.5
@@ -602,31 +510,20 @@ class SoundAnalyzer:
 
         return self._emit_hint(now, "voz")
 
-    def _emit_hint(
-        self,
-        now: float,
-        kind: str
-    ) -> list:
+    def _emit_hint(self, now: float, kind: str) -> list:
 
-        if (
-            self._last_hint_at is not None
-            and now - self._last_hint_at
-            < float(self.cfg["hint_cooldown_seconds"])
+        if self._last_hint_at is not None and now - self._last_hint_at < float(
+            self.cfg["hint_cooldown_seconds"]
         ):
             return []
 
         self._last_hint_at = now
         self.counts["hint"] += 1
 
-        return [
-            (EVENT_HINT, {"at": time.time(), "kind": kind})
-        ]
+        return [(EVENT_HINT, {"at": time.time(), "kind": kind})]
 
 
-def _crest(
-    samples: np.ndarray,
-    rms: float
-) -> float:
+def _crest(samples: np.ndarray, rms: float) -> float:
 
     if rms <= 0:
         return 0.0
@@ -635,7 +532,6 @@ def _crest(
 
 
 class SoundMonitor:
-
     """Tarefa assíncrona: microfone -> SoundAnalyzer -> event bus."""
 
     def __init__(
@@ -644,14 +540,12 @@ class SoundMonitor:
         microphone=None,
         runtime=None,
         bus=None,
-        clock=time.monotonic
+        clock=time.monotonic,
     ):
 
         settings = dict(DEFAULTS)
         settings.update(
-            cfg
-            if cfg is not None
-            else (config.get("sound", default={}) or {})
+            cfg if cfg is not None else (config.get("sound", default={}) or {})
         )
 
         self.cfg = settings
@@ -679,10 +573,7 @@ class SoundMonitor:
     def microphone(self):
 
         if self._microphone is None:
-
-            from cosmo.audio.input.microphone_stream import (
-                microphone_stream
-            )
+            from cosmo.audio.input.microphone_stream import microphone_stream
 
             self._microphone = microphone_stream
 
@@ -692,10 +583,7 @@ class SoundMonitor:
     def runtime(self):
 
         if self._runtime is None:
-
-            from cosmo.core.runtime.runtime_state import (
-                runtime_state
-            )
+            from cosmo.core.runtime.runtime_state import runtime_state
 
             self._runtime = runtime_state
 
@@ -705,10 +593,7 @@ class SoundMonitor:
     def bus(self):
 
         if self._bus is None:
-
-            from cosmo.core.events.async_event_bus import (
-                async_event_bus
-            )
+            from cosmo.core.events.async_event_bus import async_event_bus
 
             self._bus = async_event_bus
 
@@ -717,28 +602,25 @@ class SoundMonitor:
     def _make_analyzer(self) -> SoundAnalyzer:
 
         try:
-
             from cosmo.audio.vad.vad_engine import VADEngine
 
             vad = VADEngine(
                 aggressiveness=2,
-                sample_rate=config.get("audio", "sample_rate") or 16000
+                sample_rate=config.get("audio", "sample_rate") or 16000,
             )
 
         except Exception:
-
             vad = None
 
         return SoundAnalyzer(
             self.cfg,
             sample_rate=config.get("audio", "sample_rate") or 16000,
             chunk_size=config.get("audio", "chunk_size") or 2048,
-            vad=vad
+            vad=vad,
         )
 
     @staticmethod
     def _camera_dark() -> bool:
-
         """
         Estado inicial da pista: a visão rodando e a presença em
         "unknown" por transição (escureceu). O "unknown" do boot, sem a
@@ -746,7 +628,6 @@ class SoundMonitor:
         """
 
         try:
-
             import sys
 
             module = sys.modules.get("cosmo.vision.vision_stream")
@@ -757,17 +638,12 @@ class SoundMonitor:
 
             presence = stream.presence
 
-            return (
-                presence.state == "unknown"
-                and presence.state_since is not None
-            )
+            return presence.state == "unknown" and presence.state_since is not None
 
         except Exception:
-
             return False
 
     def attach_presence(self) -> None:
-
         """A pista só sai com a câmera em "unknown" (escuro/sem câmera)."""
 
         if self._subscribed_presence:
@@ -793,7 +669,6 @@ class SoundMonitor:
             ("PERSON_LEFT", False),
             ("MOTION_DETECTED", False),
         ):
-
             event = getattr(event_types, name, None)
 
             if event is not None:
@@ -804,10 +679,7 @@ class SoundMonitor:
     async def start(self) -> None:
 
         if not self.enabled:
-
-            logger.info(
-                "Percepção sonora desligada (sound.enabled)"
-            )
+            logger.info("Percepção sonora desligada (sound.enabled)")
 
             return
 
@@ -828,19 +700,15 @@ class SoundMonitor:
         )
 
         try:
-
             while self.running:
-
                 await self.step()
 
         finally:
-
             self.running = False
 
             self._close()
 
     async def step(self) -> None:
-
         """Uma volta do loop (testável)."""
 
         runtime = self.runtime
@@ -848,13 +716,11 @@ class SoundMonitor:
         now = self.clock()
 
         if runtime.mode != runtime.IDLE:
-
             # Ocupado (ouvindo, pensando, falando, cooldown do TTS):
             # nada de análise, e mais resume_after_seconds depois.
             self._busy_until = now + float(self.cfg["resume_after_seconds"])
 
             if self._subscription is not None:
-
                 self._close()
 
                 self.analyzer.reset()
@@ -868,25 +734,18 @@ class SoundMonitor:
             return
 
         if self._subscription is None:
+            self._subscription = self.microphone.subscribe("sound")
 
-            self._subscription = self.microphone.subscribe(
-                "sound"
-            )
-
-        chunk = await self._subscription.read(
-            timeout=1.0
-        )
+        chunk = await self._subscription.read(timeout=1.0)
 
         now = self.clock()
 
         if chunk is None:
-
             self._maybe_summary(now)
 
             return
 
         if runtime.mode != runtime.IDLE or now < self._busy_until:
-
             self._busy_seconds += self.analyzer.chunk_seconds
 
             self._maybe_summary(now)
@@ -894,19 +753,15 @@ class SoundMonitor:
             return
 
         try:
-
             events = self.analyzer.process(
                 chunk.filtered,
                 chunk.rms_filtered,
                 now,
-                getattr(self.microphone, "noise_floor", None)
+                getattr(self.microphone, "noise_floor", None),
             )
 
         except Exception as error:
-
-            logger.warning(
-                f"Percepção sonora: falha na análise: {error!r}"
-            )
+            logger.warning(f"Percepção sonora: falha na análise: {error!r}")
 
             events = []
 
@@ -915,16 +770,11 @@ class SoundMonitor:
         self._levels.append(chunk.rms_filtered)
 
         for name, payload in events:
-
             await self._emit(name, payload)
 
         self._maybe_summary(now)
 
-    async def _emit(
-        self,
-        name: str,
-        payload: dict
-    ) -> None:
+    async def _emit(self, name: str, payload: dict) -> None:
 
         from cosmo.core.events import event_types
 
@@ -935,30 +785,17 @@ class SoundMonitor:
 
         self._summary_counts[name] += 1
 
-        logger.info(
-            f"Percepção sonora: {event} {payload}"
-        )
+        logger.info(f"Percepção sonora: {event} {payload}")
 
         try:
-
-            await self.bus.emit(
-                event,
-                payload
-            )
+            await self.bus.emit(event, payload)
 
         except Exception as error:
+            logger.warning(f"Percepção sonora: falha ao emitir {event}: {error!r}")
 
-            logger.warning(
-                f"Percepção sonora: falha ao emitir {event}: {error!r}"
-            )
-
-    def _maybe_summary(
-        self,
-        now: float
-    ) -> None:
+    def _maybe_summary(self, now: float) -> None:
 
         if self._summary_at is None:
-
             self._summary_at = now
 
             return
@@ -973,7 +810,6 @@ class SoundMonitor:
         chunk_seconds = analyzer.chunk_seconds if analyzer else 0.128
 
         if self._levels:
-
             levels = np.array(self._levels)
 
             level_text = (
@@ -983,20 +819,21 @@ class SoundMonitor:
             )
 
         else:
-
             level_text = "sem análise"
 
         noise = getattr(self.microphone, "noise_floor", None)
 
-        events = ", ".join(
-            f"{name.lower()}={count}"
-            for name, count in sorted(self._summary_counts.items())
-        ) or "nenhum"
+        events = (
+            ", ".join(
+                f"{name.lower()}={count}"
+                for name, count in sorted(self._summary_counts.items())
+            )
+            or "nenhum"
+        )
 
         state = []
 
         if analyzer is not None:
-
             if analyzer.music_playing:
                 state.append("música tocando")
 

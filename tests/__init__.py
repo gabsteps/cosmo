@@ -14,7 +14,6 @@ import shutil
 import tempfile
 
 if not os.environ.get("COSMO_STATE_DIR"):
-
     _state_dir = tempfile.mkdtemp(prefix="cosmo_test_state_")
 
     os.environ["COSMO_STATE_DIR"] = _state_dir

@@ -19,10 +19,7 @@ from cosmo.core.logger.logger_manager import logger
 _SOURCES: dict[str, Callable[[], str]] = {}
 
 
-def register_system_prompt_source(
-    name: str,
-    factory: Callable[[], str]
-) -> None:
+def register_system_prompt_source(name: str, factory: Callable[[], str]) -> None:
 
     _SOURCES[str(name)] = factory
 
@@ -33,7 +30,6 @@ def unregister_system_prompt_source(name: str) -> None:
 
 
 def resolve_system_prompt_source(name: str | None) -> str | None:
-
     """Texto da fonte, ou None (sem fonte registrada ou falha)."""
 
     if not name:
@@ -43,8 +39,7 @@ def resolve_system_prompt_source(name: str | None) -> str | None:
 
     if factory is None:
         logger.warning(
-            f"Fonte de prompt '{name}' não registrada; usando o prompt "
-            "da conversa"
+            f"Fonte de prompt '{name}' não registrada; usando o prompt da conversa"
         )
         return None
 
@@ -52,9 +47,7 @@ def resolve_system_prompt_source(name: str | None) -> str | None:
         text = str(factory() or "").strip()
 
     except Exception as error:
-        logger.exception(
-            f"Falha ao gerar o prompt da fonte '{name}': {error}"
-        )
+        logger.exception(f"Falha ao gerar o prompt da fonte '{name}': {error}")
         return None
 
     return text or None

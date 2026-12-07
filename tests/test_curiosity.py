@@ -24,39 +24,29 @@ import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from cosmo.cognition.response.speech_stream import (
-    SpeechStream,
-    parse_data_tags
-)
+from cosmo.cognition.response.speech_stream import SpeechStream, parse_data_tags
 
 from cosmo.data.database.repositories.memory_repository import (
     MemoryRepository,
-    fts_query
+    fts_query,
 )
 
-from cosmo.data.database.repositories.curiosity_repository import (
-    CuriosityRepository
-)
+from cosmo.data.database.repositories.curiosity_repository import CuriosityRepository
 
 from cosmo.cognition.curiosity.curiosity_manager import (
     CuriosityManager,
-    curiosity_manager
+    curiosity_manager,
 )
 
-from cosmo.cognition.memory.memory_filter import (
-    memory_filter
-)
+from cosmo.cognition.memory.memory_filter import memory_filter
 
-from cosmo.cognition.memory.memory_manager import (
-    memory_manager
-)
+from cosmo.cognition.memory.memory_manager import memory_manager
 
 
 TMP = Path(tempfile.mkdtemp(prefix="cosmo_curiosity_test_"))
 
 
 class TempDB:
-
     """Mesma interface do Database (execute/fetchone/fetchall)."""
 
     def __init__(self, path):
@@ -85,7 +75,6 @@ class TempDB:
 
 
 class Clock:
-
     def __init__(self):
         self.t = 2_000_000.0
 
@@ -97,7 +86,6 @@ class Clock:
 
 
 class FakeMemory:
-
     def __init__(self):
         self.saved = []
 
@@ -115,7 +103,7 @@ curiosities:
   - {key: b_bicho, kind: casa, question: "Tem bicho aqui em casa?"}
   - {key: e_ruim, kind: alien, question: "Tipo inválido?"}
 """,
-    encoding="utf-8"
+    encoding="utf-8",
 )
 
 CFG = {
@@ -146,7 +134,7 @@ def make_manager(memory=None):
         clock=clock,
         rng=random.Random(3),
         catalog_path=CATALOG,
-        memory=memory or FakeMemory()
+        memory=memory or FakeMemory(),
     )
 
     return manager, clock, db
@@ -167,7 +155,11 @@ def test_data_tags():
     assert text == "Tá bom, sem problema!" and tags == [("recusou", "")]
 
     # Só "[nome:" ou "[nome]": parêntese e "[Aprendi que..." são texto.
-    for raw in ("Olha (aprendi: x) ok", "[Aprendi que a Bia gosta]", "Lista [1] e [ok]"):
+    for raw in (
+        "Olha (aprendi: x) ok",
+        "[Aprendi que a Bia gosta]",
+        "Lista [1] e [ok]",
+    ):
         assert parse_data_tags(raw) == (raw, []), parse_data_tags(raw)
 
     assert parse_data_tags("Ok. [aprendi : Azul]") == ("Ok.", [("aprendi", "Azul")])
@@ -180,8 +172,8 @@ def test_data_tags():
 
         speech = SpeechStream()
         reply = (
-            "[feliz] Uau, que nome legal! Eu ia chamar de Trovão. "
-            "\n[apren", "di: o cachorro da casa se chama Thor]"
+            "[feliz] Uau, que nome legal! Eu ia chamar de Trovão. \n[apren",
+            "di: o cachorro da casa se chama Thor]",
         )
 
         for chunk in reply:
@@ -198,7 +190,10 @@ def test_data_tags():
 
         speech = SpeechStream()
 
-        for chunk in ("[feliz] Que nome legal! Ele late muito alto? ", "[aprendi: o cachorro se ch"):
+        for chunk in (
+            "[feliz] Que nome legal! Ele late muito alto? ",
+            "[aprendi: o cachorro se ch",
+        ):
             await speech.feed(chunk)
 
         await speech.finish(drop_partial=True)
@@ -242,7 +237,6 @@ def test_migration_idempotent():
     old.close()
 
     for _ in range(2):
-
         repo = MemoryRepository(TempDB(path))
         repo.ensure_schema()
         repo.ensure_schema()
@@ -276,9 +270,7 @@ def test_migration_idempotent():
 
     repo.delete_memory(2)
     assert repo.search("cachorro") == []
-    assert repo.db.fetchone(
-        "SELECT COUNT(*) AS n FROM memories"
-    )["n"] == 3
+    assert repo.db.fetchone("SELECT COUNT(*) AS n FROM memories")["n"] == 3
 
     # Fala só com stopwords/sintaxe estranha: consulta vazia ou segura.
     assert fts_query("o que é isso?") == ""
@@ -344,8 +336,11 @@ def test_catalog_and_one_at_a_time():
 
     # Estado global persiste (reinício não pergunta antes da hora).
     again = CuriosityManager(
-        cfg=dict(CFG), repository=manager.repo, clock=clock,
-        catalog_path=CATALOG, memory=FakeMemory()
+        cfg=dict(CFG),
+        repository=manager.repo,
+        clock=clock,
+        catalog_path=CATALOG,
+        memory=FakeMemory(),
     )
     manager.mark_asked(other, other["question"])
     assert again.next_question() is None
@@ -413,10 +408,7 @@ def test_decline_ignore_and_limits():
     assert manager.next_allowed_at >= before
 
     # "agora não, cosmo" é frase de encerramento calado (quiet).
-    from cosmo.cognition.conversation.end_phrases import (
-        KIND_QUIET,
-        end_phrase_matcher
-    )
+    from cosmo.cognition.conversation.end_phrases import KIND_QUIET, end_phrase_matcher
 
     assert end_phrase_matcher.match("Agora não, Cosmo.") == KIND_QUIET
 
@@ -443,8 +435,10 @@ def test_decline_ignore_and_limits():
 
     # Desligada: nada.
     off = CuriosityManager(
-        cfg=dict(CFG, enabled=False), repository=manager.repo, clock=clock,
-        catalog_path=CATALOG
+        cfg=dict(CFG, enabled=False),
+        repository=manager.repo,
+        clock=clock,
+        catalog_path=CATALOG,
     )
     assert off.next_question() is None
 
@@ -462,10 +456,10 @@ def test_catalog_sync():
     edited.write_text(
         f"""
 curiosities:
-  - {{key: {asked['key']}, kind: casa, question: "Texto novo da já perguntada?"}}
+  - {{key: {asked["key"]}, kind: casa, question: "Texto novo da já perguntada?"}}
   - {{key: f_planta, kind: casa, question: "Tem planta aqui?"}}
 """,
-        encoding="utf-8"
+        encoding="utf-8",
     )
 
     manager.catalog_path = edited
@@ -485,7 +479,7 @@ curiosities:
   - {{key: {other}, kind: pessoa, question: "Pergunta reescrita?"}}
   - {{key: f_planta, kind: casa, question: "Tem planta aqui? Ela tem nome?"}}
 """,
-        encoding="utf-8"
+        encoding="utf-8",
     )
 
     assert manager.sync_catalog() == 0
@@ -502,24 +496,26 @@ def test_generator():
         STATE_DAY,
         CuriosityGenerator,
         is_duplicate,
-        parse_questions
+        parse_questions,
     )
 
     raw = (
-        "```json\n[{\"kind\": \"casa\", \"question\": \"Do que a Mel gosta de brincar\"},"
-        " {\"kind\": \"alien\", \"question\": \"Tipo errado aqui?\"},"
-        " {\"kind\": \"pessoa\", \"question\": \"Oi?\"},"
-        " {\"kind\": \"palavra\", \"question\": \"O que é [x]?\"}]\n```"
+        '```json\n[{"kind": "casa", "question": "Do que a Mel gosta de brincar"},'
+        ' {"kind": "alien", "question": "Tipo errado aqui?"},'
+        ' {"kind": "pessoa", "question": "Oi?"},'
+        ' {"kind": "palavra", "question": "O que é [x]?"}]\n```'
     )
     assert parse_questions(raw) == [("casa", "Do que a Mel gosta de brincar?")]
     assert parse_questions("nada") == [] and parse_questions("[]") == []
-    assert parse_questions('{"perguntas": [{"kind": "visto", "question": "O que tem no quintal?"}]}') == [
-        ("visto", "O que tem no quintal?")
-    ]
+    assert parse_questions(
+        '{"perguntas": [{"kind": "visto", "question": "O que tem no quintal?"}]}'
+    ) == [("visto", "O que tem no quintal?")]
 
     assert is_duplicate("Qual é a sua cor favorita??", ["Qual é a sua cor favorita?"])
     assert is_duplicate("E a sua cor favorita, qual é?", ["Qual é a sua cor favorita?"])
-    assert not is_duplicate("Do que a Mel gosta de brincar?", ["Qual é a sua cor favorita?"])
+    assert not is_duplicate(
+        "Do que a Mel gosta de brincar?", ["Qual é a sua cor favorita?"]
+    )
 
     manager, clock, db = make_manager()
     manager.load()
@@ -552,7 +548,7 @@ def test_generator():
         now_fn=lambda: moment["now"],
         llm=llm,
         reflection_day=lambda: reflection["day"],
-        sources=lambda: sources["value"]
+        sources=lambda: sources["value"],
     )
 
     # Antes das 4h, ou antes da reflexão do dia: nada.
@@ -566,7 +562,9 @@ def test_generator():
     # A repetida sai; no máximo 3 novas, com origem llm.
     questions = [item["question"] for item in added]
     assert questions == [
-        "Do que a Mel gosta de brincar?", "A Mel dorme onde?", "O que quer dizer miau?"
+        "Do que a Mel gosta de brincar?",
+        "A Mel dorme onde?",
+        "O que quer dizer miau?",
     ], questions
     rows = db.fetchall("SELECT * FROM curiosities WHERE source = 'llm'")
     assert len(rows) == 3 and all(row["status"] == "open" for row in rows)
@@ -575,7 +573,12 @@ def test_generator():
 
     # Uma vez por dia.
     assert asyncio.run(gen.maybe_generate()) is None and len(calls) == 1
-    assert db.fetchone("SELECT value FROM system_state WHERE key = ?", (STATE_DAY,))["value"] == "2026-12-07"
+    assert (
+        db.fetchone("SELECT value FROM system_state WHERE key = ?", (STATE_DAY,))[
+            "value"
+        ]
+        == "2026-12-07"
+    )
 
     # LLM fora: nada, sem erro; e o dia não repete.
     moment["now"] = datetime(2026, 12, 8, 5, 0)
@@ -592,14 +595,22 @@ def test_generator():
     assert asyncio.run(gen.maybe_generate()) == [] and len(calls) == before
 
     # Teto de perguntas abertas: as mais tentadas/velhas saem.
-    open_before = db.fetchone("SELECT COUNT(*) AS n FROM curiosities WHERE status = 'open'")["n"]
+    open_before = db.fetchone(
+        "SELECT COUNT(*) AS n FROM curiosities WHERE status = 'open'"
+    )["n"]
     assert open_before == 5, open_before
     assert manager.repo.retire_excess(3) == 2
-    assert db.fetchone("SELECT COUNT(*) AS n FROM curiosities WHERE status = 'open'")["n"] == 3
+    assert (
+        db.fetchone("SELECT COUNT(*) AS n FROM curiosities WHERE status = 'open'")["n"]
+        == 3
+    )
 
     # A sincronização do YAML não reabre as aposentadas.
     manager.sync_catalog()
-    assert db.fetchone("SELECT COUNT(*) AS n FROM curiosities WHERE status = 'open'")["n"] == 3
+    assert (
+        db.fetchone("SELECT COUNT(*) AS n FROM curiosities WHERE status = 'open'")["n"]
+        == 3
+    )
 
 
 def test_behavior_engine_asks():
@@ -612,7 +623,9 @@ def test_behavior_engine_asks():
     curious = next(item for item in catalog if item.id == "curiosidade")
 
     assert curious.conditions == {
-        "present": True, "min_silence_s": 600, "curiosity": True
+        "present": True,
+        "min_silence_s": 600,
+        "curiosity": True,
     }, curious.conditions
     assert "{pergunta}" in curious.instruction
 
@@ -637,7 +650,7 @@ def test_behavior_engine_asks():
         sysinfo=lambda: (None, None),
         rng=random.Random(1),
         weights=lambda: {},
-        curiosity=manager
+        curiosity=manager,
     )
 
     runtime_state.set_idle()
@@ -677,7 +690,6 @@ def test_response_generator_learns():
     from cosmo.core.config.settings_manager import config
 
     class Mock:
-
         def __init__(self, text):
             self.text = text
             self.messages = None
@@ -715,7 +727,8 @@ def test_response_generator_learns():
     assert curiosity_manager.last_outcome == "learned"
 
     learned = [
-        row for row in memory_manager.get_recent_memories(limit=20)
+        row
+        for row in memory_manager.get_recent_memories(limit=20)
         if row["category"] == "learned"
     ]
     assert [row["content"] for row in learned] == [
@@ -730,7 +743,9 @@ def test_response_generator_learns():
     memory_manager.save_memory("learned", "a cor favorita do Gabriel é verde", 4)
     llm2 = Mock("[curioso] Hmm, o Thor gosta de passear?")
     asyncio.run(
-        response_generator.generate("vamos levar o cachorro pra passear?", llm_provider=llm2)
+        response_generator.generate(
+            "vamos levar o cachorro pra passear?", llm_provider=llm2
+        )
     )
     text = systems(llm2.messages)
     assert "O QUE VOCÊ JÁ APRENDEU" in text and "Thor" in text, text

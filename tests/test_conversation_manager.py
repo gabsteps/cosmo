@@ -6,7 +6,6 @@ from cosmo.cognition.conversation.conversation_manager import (
 
 
 class FakeClock:
-
     def __init__(self, now: float = 1000.0):
         self.now = now
 
@@ -19,19 +18,13 @@ def test_limit_from_config():
     conversation_manager.clear()
 
     for index in range(20):
-        conversation_manager.add_user_message(
-            f"user {index}"
-        )
+        conversation_manager.add_user_message(f"user {index}")
 
-        conversation_manager.add_assistant_message(
-            f"assistant {index}"
-        )
+        conversation_manager.add_assistant_message(f"assistant {index}")
 
     history = conversation_manager.get_history()
 
-    print(
-        f"[TEST] tamanho do histórico: {len(history)}"
-    )
+    print(f"[TEST] tamanho do histórico: {len(history)}")
 
     # settings.yaml: history_max_messages 6 (3 trocas).
     assert conversation_manager.max_messages == 6
@@ -110,9 +103,7 @@ def main():
     test_expires_by_time()
     test_truncates_messages()
 
-    print(
-        "[TEST] ConversationManager validado com limite de histórico."
-    )
+    print("[TEST] ConversationManager validado com limite de histórico.")
 
 
 if __name__ == "__main__":

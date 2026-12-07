@@ -14,39 +14,19 @@ import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from cosmo.cognition.behavior.behavior_engine import (
-    BehaviorEngine,
-    behavior_engine
-)
+from cosmo.cognition.behavior.behavior_engine import BehaviorEngine, behavior_engine
 
-from cosmo.cognition.behavior.catalog import (
-    Behavior,
-    load_catalog,
-    render
-)
+from cosmo.cognition.behavior.catalog import Behavior, load_catalog, render
 
-from cosmo.cognition.behavior.drives import (
-    BOREDOM,
-    CURIOSITY,
-    ENERGY,
-    SOCIABILITY
-)
+from cosmo.cognition.behavior.drives import BOREDOM, CURIOSITY, ENERGY, SOCIABILITY
 
-from cosmo.core.runtime.runtime_state import (
-    runtime_state
-)
+from cosmo.core.runtime.runtime_state import runtime_state
 
-from cosmo.cognition.conversation.conversation_session import (
-    conversation_session
-)
+from cosmo.cognition.conversation.conversation_session import conversation_session
 
-from cosmo.core.commands.local_command_parser import (
-    local_command_parser
-)
+from cosmo.core.commands.local_command_parser import local_command_parser
 
-from cosmo.core.commands.local_command_handler import (
-    local_command_handler
-)
+from cosmo.core.commands.local_command_handler import local_command_handler
 
 
 TMP = Path(tempfile.mkdtemp(prefix="cosmo_behavior_test_"))
@@ -55,7 +35,6 @@ BASE_DAY = datetime(2026, 12, 7, 0, 0)
 
 
 class Clock:
-
     """Relógio simulado: epoch fictício e a hora local correspondente."""
 
     def __init__(self, hour: int, minute: int = 0):
@@ -78,7 +57,6 @@ class Clock:
 
 
 class Speaker:
-
     def __init__(self):
 
         self.calls = []
@@ -108,7 +86,6 @@ _counter = 0
 
 
 class NoCuriosity:
-
     """Curiosidade (F3.8) sem perguntas: os casos daqui não dependem dela."""
 
     def next_question(self, now=None, person_id=None):
@@ -118,14 +95,7 @@ class NoCuriosity:
         pass
 
 
-def make_engine(
-    hour=14,
-    catalog=None,
-    cfg=None,
-    llm=None,
-    sysinfo=None,
-    speaker=None
-):
+def make_engine(hour=14, catalog=None, cfg=None, llm=None, sysinfo=None, speaker=None):
 
     global _counter
 
@@ -146,7 +116,7 @@ def make_engine(
         llm=llm,
         sysinfo=sysinfo or (lambda: (10.0, 50.0)),
         rng=random.Random(1),
-        curiosity=NoCuriosity()
+        curiosity=NoCuriosity(),
     )
 
     # Silêncio "antigo": a espera depois de atividade já passou.
@@ -176,11 +146,10 @@ def b(id_, priority=10, cooldown_s=0.0, **kw):
 # Casos
 # ---------------------------------------------------------------------
 
+
 def test_selection_and_no_repeat():
 
-    engine, clock = make_engine(
-        catalog=[b("baixo", 10), b("alto", 20)]
-    )
+    engine, clock = make_engine(catalog=[b("baixo", 10), b("alto", 20)])
 
     assert tick(engine).id == "alto"
 
@@ -225,14 +194,12 @@ def test_cooldown():
 def test_hourly_limit():
 
     engine, clock = make_engine(
-        catalog=[b("a", 10), b("b", 10)],
-        cfg={"min_gap_seconds": 0}
+        catalog=[b("a", 10), b("b", 10)], cfg={"min_gap_seconds": 0}
     )
 
     spoken = 0
 
     for _ in range(40):
-
         if tick(engine):
             spoken += 1
 
@@ -256,7 +223,6 @@ def test_quiet_hours():
         (8, 0, True),
         (22, 59, True),
     ):
-
         engine, clock = make_engine(catalog=[b("a")])
         clock.base = BASE_DAY.replace(hour=hour, minute=minute)
 
@@ -308,7 +274,7 @@ def test_pause_and_resume():
     ):
         assert local_command_parser.parse(text) not in (
             "behavior_pause",
-            "behavior_resume"
+            "behavior_resume",
         ), text
 
     # O handler usa o motor global.
@@ -320,9 +286,7 @@ def test_pause_and_resume():
     assert not behavior_engine.is_paused()
 
     # "Fica quieto" na conversa (frase de encerramento, sem LLM).
-    from cosmo.cognition.conversation.conversation_pipeline import (
-        conversation_pipeline
-    )
+    from cosmo.cognition.conversation.conversation_pipeline import conversation_pipeline
 
     conversation_pipeline._pause_behavior_if_asked("fica quieto")
     assert behavior_engine.is_paused()
@@ -339,7 +303,6 @@ def test_nothing_during_conversation():
     runtime_state.add_mode_listener(engine.on_mode)
 
     try:
-
         for enter, mode in (
             (runtime_state.set_wake_detected, "wake_detected"),
             (runtime_state.set_listening, "listening"),
@@ -375,7 +338,7 @@ def test_nothing_during_conversation():
 
         engine2, clock2 = make_engine(
             catalog=[b("pensa", cost="llm", instruction="x", templates=[])],
-            llm=slow_llm
+            llm=slow_llm,
         )
 
         assert tick(engine2) is not None
@@ -383,7 +346,6 @@ def test_nothing_during_conversation():
         assert engine2.last_behavior_id is None
 
     finally:
-
         runtime_state._mode_listeners.remove(engine.on_mode)
         runtime_state.set_idle()
 
@@ -469,7 +431,7 @@ def test_persistence():
         clock=clock,
         now_fn=clock.now,
         state_path=engine.state_path,
-        speaker=Speaker()
+        speaker=Speaker(),
     )
     again.load()
 
@@ -483,8 +445,7 @@ def test_persistence():
     broken = TMP / "broken.json"
     broken.write_text("{nada")
     fresh = BehaviorEngine(
-        cfg=dict(CFG), catalog=[], clock=clock, now_fn=clock.now,
-        state_path=broken
+        cfg=dict(CFG), catalog=[], clock=clock, now_fn=clock.now, state_path=broken
     )
     fresh.load()
     assert fresh.drives.get(ENERGY) == 80.0
@@ -495,10 +456,18 @@ def test_catalog_and_vision_events():
     catalog = load_catalog()
 
     assert len(catalog) >= 8, [item.id for item in catalog]
-    assert {"bom_dia", "cumprimentar", "quem_ta_ai", "tedio",
-            "pensamento_curioso", "sono_noite"} <= {item.id for item in catalog}
+    assert {
+        "bom_dia",
+        "cumprimentar",
+        "quem_ta_ai",
+        "tedio",
+        "pensamento_curioso",
+        "sono_noite",
+    } <= {item.id for item in catalog}
 
-    assert render("{saudacao}! Voltou?", {"saudacao": "boa tarde"}) == "Boa tarde! Voltou?"
+    assert (
+        render("{saudacao}! Voltou?", {"saudacao": "boa tarde"}) == "Boa tarde! Voltou?"
+    )
     assert render("Oi! {saudacao}!", {"saudacao": "boa tarde"}) == "Oi! Boa tarde!"
 
     # Manhã: 1ª presença do dia -> bom dia.
@@ -552,9 +521,11 @@ def test_catalog_and_vision_events():
     # sem contar como saída (nada de last_left_at nem person_left).
     engine9, clock9 = make_engine(hour=15, catalog=catalog)
     assert engine9.snapshot()["presence"] == "unknown"
-    asyncio.run(engine9.on_presence_restored(
-        {"at": clock9.t, "face_count": 0, "state": "absent", "unknown_s": 500.0}
-    ))
+    asyncio.run(
+        engine9.on_presence_restored(
+            {"at": clock9.t, "face_count": 0, "state": "absent", "unknown_s": 500.0}
+        )
+    )
     assert engine9.snapshot()["presence"] == "absent"
     assert engine9.last_left_at is None
     assert "person_left" not in engine9.pending_events
@@ -580,9 +551,11 @@ def test_catalog_and_vision_events():
     clock7.advance(6)
     assert tick(engine7).id == "cumprimentar"
     clock7.advance(600)
-    asyncio.run(engine7.on_presence_unknown(
-        {"at": clock7.t, "face_count": 0, "previous": "present"}
-    ))
+    asyncio.run(
+        engine7.on_presence_unknown(
+            {"at": clock7.t, "face_count": 0, "previous": "present"}
+        )
+    )
     assert engine7.snapshot()["presence"] == "unknown"
     clock7.advance(300)
     asyncio.run(engine7.on_person_appeared({"face_count": 1}))
@@ -650,7 +623,7 @@ def test_llm_behavior():
         cost="llm",
         instruction="puxe assunto",
         templates=["reserva"],
-        emotion="feliz"
+        emotion="feliz",
     )
 
     engine, _ = make_engine(catalog=[item], llm=good)
@@ -688,7 +661,6 @@ def test_llm_behavior():
     from cosmo.ai.llm.types import LLMResult
 
     class FakeRouter:
-
         supports_purpose = True
 
         def __init__(self, layer="remote"):
@@ -699,7 +671,10 @@ def test_llm_behavior():
             self.calls.append((messages, purpose, max_tokens))
             return LLMResult(
                 text="[curioso] Ei, você sabia que polvo tem três corações?",
-                provider="fake", model="m", layer=self.layer, latency_ms=1
+                provider="fake",
+                model="m",
+                layer=self.layer,
+                latency_ms=1,
             )
 
     router = FakeRouter()
@@ -713,11 +688,14 @@ def test_llm_behavior():
     assert messages[0]["role"] == "system" and "Cosmo" in messages[0]["content"]
     assert messages[-1]["role"] == "user" and "puxe assunto" in messages[-1]["content"]
 
-    assert asyncio.run(
-        response_generator.generate_spontaneous(
-            "x", llm_provider=FakeRouter(layer="template")
+    assert (
+        asyncio.run(
+            response_generator.generate_spontaneous(
+                "x", llm_provider=FakeRouter(layer="template")
+            )
         )
-    ) is None
+        is None
+    )
 
 
 def test_mood_to_face():
@@ -767,13 +745,10 @@ def test_mood_to_face():
 
 
 def test_real_speaker_opens_session():
-
     """Fala pelo TTSPipeline (falso) com sessão "behavior" e janela."""
 
     from cosmo.audio.tts import tts_pipeline as tts_module
-    from cosmo.cognition.conversation.conversation_manager import (
-        conversation_manager
-    )
+    from cosmo.cognition.conversation.conversation_manager import conversation_manager
     from cosmo.cognition.conversation.follow_up import follow_up_manager
 
     calls = []
@@ -838,7 +813,6 @@ def test_real_speaker_opens_session():
         asyncio.run(scenario())
 
     finally:
-
         tts_module.tts_pipeline.speak_response = original
         conversation_manager.clear()
         runtime_state.set_idle()
@@ -853,7 +827,7 @@ def test_run_loop_saves_on_cancel():
             catalog=[b("a")],
             state_path=TMP / "loop.json",
             speaker=Speaker(),
-            sysinfo=lambda: (None, None)
+            sysinfo=lambda: (None, None),
         )
 
         task = asyncio.create_task(engine.run())
@@ -902,9 +876,7 @@ def main():
         test()
         print(f"[TEST] {test.__name__} ok")
 
-    print(
-        f"[TEST] BehaviorEngine validado com sucesso ({len(tests)} casos)."
-    )
+    print(f"[TEST] BehaviorEngine validado com sucesso ({len(tests)} casos).")
 
 
 if __name__ == "__main__":

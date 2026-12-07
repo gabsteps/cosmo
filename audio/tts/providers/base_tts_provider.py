@@ -1,17 +1,9 @@
 class BaseTTSProvider:
+    async def speak(self, text: str) -> None:
 
-    async def speak(
-        self,
-        text: str
-    ) -> None:
+        raise NotImplementedError("TTS provider precisa implementar speak(text)")
 
-        raise NotImplementedError(
-            "TTS provider precisa implementar speak(text)"
-        )
-
-    async def warmup(
-        self
-    ) -> bool:
+    async def warmup(self) -> bool:
 
         # Providers sem modelo residente não precisam de aquecimento.
         return False

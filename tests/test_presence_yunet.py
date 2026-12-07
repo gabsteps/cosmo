@@ -44,7 +44,7 @@ def tracker():
         leave_after=15.0,
         motion_hold=2.0,
         max_without_face=180.0,
-        wall_clock=lambda: 1.0
+        wall_clock=lambda: 1.0,
     )
 
     t.update(0.0)  # sai do "unknown"
@@ -112,11 +112,12 @@ def test_tracker_rules():
     for now in range(1, 30):
         assert t.update(float(now), faces=0, keepalive=True) == []
 
-    print("presença: 1 rosto forte chega, 2 em 3 s, fraco/keepalive seguram, saída igual: ok")
+    print(
+        "presença: 1 rosto forte chega, 2 em 3 s, fraco/keepalive seguram, saída igual: ok"
+    )
 
 
 class Detector:
-
     """Roteiro de (face_count, weak, best_confidence)."""
 
     def __init__(self):
@@ -145,11 +146,10 @@ class Detector:
 
 
 def low_contrast_block(x: int):
-
     """Pessoa de roupa parecida com o fundo: diferença de ~20 níveis."""
 
     frame = _BACKGROUND.astype(np.int16)
-    frame[150:330, x:x + 90] += 20
+    frame[150:330, x : x + 90] += 20
 
     return np.clip(frame, 0, 255).astype(np.uint8)
 
@@ -157,7 +157,6 @@ def low_contrast_block(x: int):
 def test_stream_motion_and_strong_face():
 
     with Env() as env:
-
         stream = env.stream
         detector = Detector()
         camera_module.face_detector = detector
@@ -175,7 +174,9 @@ def test_stream_motion_and_strong_face():
 
         def noisy():
             noise = rng.integers(-6, 7, size=_BACKGROUND.shape, dtype=np.int16)
-            return np.clip(_BACKGROUND.astype(np.int16) + noise, 0, 255).astype(np.uint8)
+            return np.clip(_BACKGROUND.astype(np.int16) + noise, 0, 255).astype(
+                np.uint8
+            )
 
         events = env.run_for(5.0, noisy)
         assert presence_names(events) == [], events
@@ -198,7 +199,6 @@ def test_stream_motion_and_strong_face():
         assert MOTION_DETECTED in presence_names(events), events
 
     with Env() as env:
-
         stream = env.stream
         detector = Detector()
         camera_module.face_detector = detector
@@ -224,7 +224,6 @@ def test_stream_motion_and_strong_face():
         assert presence_names(events) == [PERSON_LEFT], events
 
     with Env() as env:
-
         stream = env.stream
         detector = Detector()
         camera_module.face_detector = detector
@@ -237,7 +236,9 @@ def test_stream_motion_and_strong_face():
         events = env.run_for(4.0, static_frame)
         assert presence_names(events) == [PERSON_APPEARED], events
 
-    print("stream: ruído não é movimento, passagem de pouco contraste é, rosto forte chega, fraco segura: ok")
+    print(
+        "stream: ruído não é movimento, passagem de pouco contraste é, rosto forte chega, fraco segura: ok"
+    )
 
 
 def test_real_yunet_confidence():
@@ -253,26 +254,30 @@ def test_real_yunet_confidence():
         return
 
     image = cv2.imread(str(demo))[:, :512]
-    metrics = {"image_quality": "ok", "brightness_mean": 120.0,
-               "dark_ratio": 0.0, "blur_score": 200.0}
+    metrics = {
+        "image_quality": "ok",
+        "brightness_mean": 120.0,
+        "dark_ratio": 0.0,
+        "blur_score": 200.0,
+    }
     found = face_detector.detect(
-        cv2.cvtColor(image, cv2.COLOR_BGR2GRAY),
-        image_metrics=metrics,
-        verbose=False
+        cv2.cvtColor(image, cv2.COLOR_BGR2GRAY), image_metrics=metrics, verbose=False
     )
 
-    assert found["face_count"] == 1 and found["best_confidence"] >= 0.85, found["best_confidence"]
+    assert found["face_count"] == 1 and found["best_confidence"] >= 0.85, found[
+        "best_confidence"
+    ]
     assert "weak_face_count" in found
 
     # Desfocado e escuro: o score cai, mas ainda aparece (forte ou fraco).
     blurred = cv2.GaussianBlur(image, (0, 0), 3)
     dim = cv2.convertScaleAbs(blurred, alpha=0.45)
     found = face_detector.detect(
-        cv2.cvtColor(dim, cv2.COLOR_BGR2GRAY),
-        image_metrics=metrics,
-        verbose=False
+        cv2.cvtColor(dim, cv2.COLOR_BGR2GRAY), image_metrics=metrics, verbose=False
     )
-    print(f"  escuro+desfocado: rostos={found['face_count']} fracos={found['weak_face_count']} best={found['best_confidence']}")
+    print(
+        f"  escuro+desfocado: rostos={found['face_count']} fracos={found['weak_face_count']} best={found['best_confidence']}"
+    )
     assert found["face_count"] + found["weak_face_count"] >= 1
 
     print("YuNet real: score no resultado, rosto fraco separado: ok")

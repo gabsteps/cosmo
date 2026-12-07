@@ -18,21 +18,14 @@ from cosmo.cognition.personality.evolution import (
     PersonalityEvolution,
     detect_signals,
     parse_reflection,
-    rule_deltas
+    rule_deltas,
 )
 
-from cosmo.cognition.behavior.behavior_engine import (
-    BehaviorEngine
-)
+from cosmo.cognition.behavior.behavior_engine import BehaviorEngine
 
-from cosmo.cognition.behavior.catalog import (
-    Behavior,
-    load_catalog
-)
+from cosmo.cognition.behavior.catalog import Behavior, load_catalog
 
-from cosmo.core.runtime.runtime_state import (
-    runtime_state
-)
+from cosmo.core.runtime.runtime_state import runtime_state
 
 
 TMP = Path(tempfile.mkdtemp(prefix="cosmo_reflection_test_"))
@@ -47,7 +40,6 @@ BASE = {
 
 
 class Clock:
-
     def __init__(self, start: datetime):
         self.moment = start
 
@@ -62,7 +54,6 @@ class Clock:
 
 
 class World:
-
     """Valores atuais, histórico e applier falsos (como o ResponseGenerator)."""
 
     def __init__(self, clock: Clock, values: dict | None = None):
@@ -75,19 +66,20 @@ class World:
         before = self.values[param]
         self.values[param] = value
         self.calls.append((param, before, value, reason, source))
-        self.history.append({
-            "at": datetime.fromtimestamp(self.clock(), UTC).isoformat(),
-            "parameter": param,
-            "from": before,
-            "to": value,
-            "source": source,
-            "reason": reason,
-        })
+        self.history.append(
+            {
+                "at": datetime.fromtimestamp(self.clock(), UTC).isoformat(),
+                "parameter": param,
+                "from": before,
+                "to": value,
+                "source": source,
+                "reason": reason,
+            }
+        )
         return before, value
 
 
 class FakeLLM:
-
     def __init__(self, reply=None, error=None):
         self.reply = reply
         self.error = error
@@ -117,11 +109,13 @@ def make(name: str, clock: Clock, world: World, llm=None, busy=None, **cfg):
         values_fn=lambda: dict(world.values),
         base_fn=lambda: dict(BASE),
         history_fn=lambda: list(world.history),
-        busy_fn=busy or (lambda: None)
+        busy_fn=busy or (lambda: None),
     )
 
 
-def session(evo, clock, exchanges, reason="no_speech", trigger="wakeword", behavior=None):
+def session(
+    evo, clock, exchanges, reason="no_speech", trigger="wakeword", behavior=None
+):
 
     meta = {
         "session_id": f"s{clock():.0f}",
@@ -152,21 +146,30 @@ def test_signals():
     assert counts.get("laugh") == 3, counts
     assert counts.get("question_answered") == 1, counts
 
-    counts = detect_signals({"reason": "no_speech"}, [
-        {"user": "quanto é 7 vezes 8?", "cosmo": "54!"},
-        {"user": "tá errado, é 56", "cosmo": "Ih, verdade. E 9 vezes 9?"},
-        {"user": "81", "cosmo": "Acertei? Tô bom nisso?"},
-        {"user": "isso mesmo, acertou", "cosmo": "Eba! Me pergunta outra?"},
-    ])
+    counts = detect_signals(
+        {"reason": "no_speech"},
+        [
+            {"user": "quanto é 7 vezes 8?", "cosmo": "54!"},
+            {"user": "tá errado, é 56", "cosmo": "Ih, verdade. E 9 vezes 9?"},
+            {"user": "81", "cosmo": "Acertei? Tô bom nisso?"},
+            {"user": "isso mesmo, acertou", "cosmo": "Eba! Me pergunta outra?"},
+        ],
+    )
     assert counts.get("correction") == 1, counts
     assert counts.get("praise") == 1, counts
     assert counts.get("question_answered") == 2, counts
     assert counts.get("question_ignored") == 1, counts
 
-    counts = detect_signals({"reason": "quiet"}, [
-        {"user": "tô triste hoje", "cosmo": "Poxa, quer contar? Eu sou chato às vezes?"},
-        {"user": "que chato, para com isso, fica quieto", "cosmo": ""},
-    ])
+    counts = detect_signals(
+        {"reason": "quiet"},
+        [
+            {
+                "user": "tô triste hoje",
+                "cosmo": "Poxa, quer contar? Eu sou chato às vezes?",
+            },
+            {"user": "que chato, para com isso, fica quieto", "cosmo": ""},
+        ],
+    )
     assert counts.get("sad") == 1, counts
     assert counts.get("tease_negative") == 1, counts
     assert counts.get("quiet") == 1, counts
@@ -227,7 +230,9 @@ async def test_reflection_limits_and_range():
     assert world.calls[0][3].startswith("reflexão: riram"), world.calls
 
     user_content = llm.messages[-1]["content"]
-    assert "kkkkkk" in user_content and "humor: 50 (25-75)" in user_content, user_content
+    assert "kkkkkk" in user_content and "humor: 50 (25-75)" in user_content, (
+        user_content
+    )
 
     # A fila foi processada e os textos saíram do disco.
     assert evo.pending_entries() == []
@@ -263,10 +268,17 @@ async def test_llm_failure_uses_half_rules():
     evo = make("fallback", clock, world, llm)
 
     session(evo, clock, FUNNY_DAY)
-    session(evo, clock, [
-        {"user": "tô triste, meu cachorro sumiu", "cosmo": "Poxa... quer falar disso?"},
-        {"user": "tô muito chateado", "cosmo": "Eu fico aqui com você."},
-    ])
+    session(
+        evo,
+        clock,
+        [
+            {
+                "user": "tô triste, meu cachorro sumiu",
+                "cosmo": "Poxa... quer falar disso?",
+            },
+            {"user": "tô muito chateado", "cosmo": "Eu fico aqui com você."},
+        ],
+    )
 
     clock.moment = datetime(2026, 12, 8, 4, 0)
     summary = await evo.maybe_reflect()
@@ -302,10 +314,11 @@ async def test_no_conversation_does_nothing():
 
     # Fala espontânea que ninguém respondeu: não é conversa.
     session(
-        evo, clock,
+        evo,
+        clock,
         [{"user": "", "cosmo": "Ei, você sabia que o polvo tem três corações?"}],
         trigger="behavior",
-        behavior="pensamento_curioso"
+        behavior="pensamento_curioso",
     )
 
     summary = await evo.maybe_reflect()
@@ -314,7 +327,9 @@ async def test_no_conversation_does_nothing():
     assert llm.calls == 0
     assert world.calls == []
     # Os pesos aprendem mesmo assim: ninguém respondeu.
-    assert evo.behavior_weights() == {"pensamento_curioso": 0.85}, evo.behavior_weights()
+    assert evo.behavior_weights() == {"pensamento_curioso": 0.85}, (
+        evo.behavior_weights()
+    )
     assert evo.state["last_reflection_day"] == "2026-12-07"
 
     print("[TEST] sem conversa ok")
@@ -407,7 +422,10 @@ async def test_busy_after_llm_and_crash():
     lines = evo3.reflections_path.read_text().splitlines()
     evo3.reflections_path.write_text(json.dumps(old) + "\n" + "\n".join(lines) + "\n")
     evo3._prune_reflections()
-    days = [json.loads(line)["day"] for line in evo3.reflections_path.read_text().splitlines()]
+    days = [
+        json.loads(line)["day"]
+        for line in evo3.reflections_path.read_text().splitlines()
+    ]
     assert "2026-08-01" not in days and "2026-12-08" in days, days
 
     # O prompt pede motivo genérico, sem citar falas.
@@ -425,31 +443,37 @@ async def test_behavior_weights():
     evo = make("weights", clock, world, FakeLLM("{}"))
 
     for day in range(6):
-
         clock.moment = datetime(2026, 12, 7 + day, 18, 0)
 
         # pensamento_curioso: sempre ignorado; pergunta_do_dia: sempre respondida.
         session(
-            evo, clock,
+            evo,
+            clock,
             [{"user": "", "cosmo": "Você sabia que o polvo tem três corações?"}],
-            trigger="behavior", behavior="pensamento_curioso"
+            trigger="behavior",
+            behavior="pensamento_curioso",
         )
         session(
-            evo, clock,
+            evo,
+            clock,
             [
                 {"user": "", "cosmo": "E aí, como foi seu dia?"},
                 {"user": "foi bom, fui no parque", "cosmo": "Que legal!"},
             ],
-            trigger="behavior", behavior="pergunta_do_dia"
+            trigger="behavior",
+            behavior="pergunta_do_dia",
         )
         # "Fica quieto" depois da fala conta como não respondida.
         session(
-            evo, clock,
+            evo,
+            clock,
             [
                 {"user": "", "cosmo": "Uaaah... que tédio."},
                 {"user": "fica quieto", "cosmo": ""},
             ],
-            reason="quiet", trigger="behavior", behavior="tedio"
+            reason="quiet",
+            trigger="behavior",
+            behavior="tedio",
         )
 
         clock.moment = datetime(2026, 12, 8 + day, 4, 0)
@@ -460,7 +484,10 @@ async def test_behavior_weights():
     assert 0.5 <= weights["pensamento_curioso"] < 0.65, weights
     assert 1.35 < weights["pergunta_do_dia"] <= 1.5, weights
     assert weights["tedio"] < 0.65, weights
-    assert evo.state["behavior_totals"]["pergunta_do_dia"] == {"spoken": 6, "answered": 6}
+    assert evo.state["behavior_totals"]["pergunta_do_dia"] == {
+        "spoken": 6,
+        "answered": 6,
+    }
 
     # O motor usa o peso: 40 x 0,5 perde de 30 x 1,0.
     catalog = [
@@ -478,7 +505,7 @@ async def test_behavior_weights():
         sysinfo=lambda: (None, None),
         rng=random.Random(1),
         weights=evo.behavior_weights,
-        perception=evo
+        perception=evo,
     )
 
     ctx = engine.context(clock())
@@ -532,7 +559,7 @@ async def test_self_perception_cooldown():
         sysinfo=lambda: (None, None),
         rng=random.Random(2),
         weights=lambda: {},
-        perception=evo
+        perception=evo,
     )
 
     engine.present = True
@@ -577,16 +604,12 @@ async def test_real_applier_persists():
     print("\n[TEST] reflexão com o apply_personality_change de verdade")
 
     from cosmo.cognition.personality.personality_persistence import (
-        personality_persistence
+        personality_persistence,
     )
 
-    from cosmo.cognition.personality.personality_state import (
-        personality_state
-    )
+    from cosmo.cognition.personality.personality_state import personality_state
 
-    from cosmo.cognition.response.response_generator import (
-        response_generator
-    )
+    from cosmo.cognition.response.response_generator import response_generator
 
     original_overrides = dict(response_generator.user_overrides)
     original_parameters = personality_state.all()
@@ -601,7 +624,7 @@ async def test_real_applier_persists():
         clock=clock,
         now_fn=clock.now,
         llm=FakeLLM('{"humor": {"delta": 2, "motivo": "riram das piadas"}}'),
-        busy_fn=lambda: None
+        busy_fn=lambda: None,
     )
 
     before = personality_state.get("humor")

@@ -24,7 +24,6 @@ PRESENCE_UNKNOWN = "unknown"
 
 
 class PresenceTracker:
-
     def __init__(
         self,
         appear_hits: int = 2,
@@ -37,7 +36,7 @@ class PresenceTracker:
         max_without_face: float = 180.0,
         appear_strong: bool = True,
         fast_hold: float = 5.0,
-        wall_clock=time.time
+        wall_clock=time.time,
     ):
 
         self.appear_hits = max(int(appear_hits), 1)
@@ -81,29 +80,19 @@ class PresenceTracker:
         self.left_count = 0
         self.motion_event_count = 0
 
-    def _set_state(
-        self,
-        state: str
-    ) -> None:
+    def _set_state(self, state: str) -> None:
 
         if state != self.state:
-
             self.state = state
             self.state_since = self._wall()
 
-    def wants_fast_face(
-        self,
-        now: float
-    ) -> bool:
-
+    def wants_fast_face(self, now: float) -> bool:
         """Presença ativa, candidato pendente ou movimento recente."""
 
         if self.state == PRESENCE_UNKNOWN:
-
             return False
 
         if self.state == PRESENCE_PRESENT or self._hits:
-
             return True
 
         if (
@@ -125,9 +114,8 @@ class PresenceTracker:
         dark: bool = False,
         weak_faces: int = 0,
         strong: bool = False,
-        keepalive: bool = False
+        keepalive: bool = False,
     ) -> list[tuple[str, dict]]:
-
         """
         faces=None: a detecção não rodou ou foi pulada (sem informação),
         diferente de faces=0 (rodou e não achou rosto).
@@ -138,14 +126,12 @@ class PresenceTracker:
         """
 
         if dark:
-
             # Escuro: um único presence_unknown na entrada; nada de LEFT
             # nem APPEARED enquanto durar.
             self._hits.clear()
             self.face_count = 0
 
             if self.state == PRESENCE_UNKNOWN:
-
                 return []
 
             previous = self.state
@@ -161,12 +147,11 @@ class PresenceTracker:
                         "at": self._wall(),
                         "face_count": 0,
                         "previous": previous,
-                    }
+                    },
                 )
             ]
 
         if self.state == PRESENCE_UNKNOWN:
-
             # A luz voltou (ou a câmera começou a ver): recomeça de
             # "absent" com um presence_restored; quem estiver aí gera um
             # person_appeared novo pela histerese normal. O primeiro frame
@@ -189,19 +174,14 @@ class PresenceTracker:
                         "face_count": 0,
                         "state": PRESENCE_ABSENT,
                         "unknown_s": unknown_s,
-                    }
+                    },
                 )
             ]
 
         events = []
 
         if motion:
-
-            if (
-                self._last_motion is None
-                or now - self._last_motion > self.motion_hold
-            ):
-
+            if self._last_motion is None or now - self._last_motion > self.motion_hold:
                 self._motion_burst_start = now
 
             self._last_motion = now
@@ -210,40 +190,28 @@ class PresenceTracker:
         weak_faces = int(weak_faces or 0) if faces is not None else 0
 
         if faces is not None:
-
             self.face_count = int(faces)
 
             if faces > 0:
-
                 self._hits.append(now)
                 self.last_face_at = self._wall()
 
             if faces > 0 or weak_faces > 0:
                 self._last_any_face = now
 
-        self._hits = [
-            hit
-            for hit in self._hits
-            if now - hit <= self.appear_window
-        ]
+        self._hits = [hit for hit in self._hits if now - hit <= self.appear_window]
 
         if self.state == PRESENCE_ABSENT:
-
             motion_recent = (
                 self._last_motion is not None
                 and now - self._last_motion <= self.motion_hold
             )
 
-            if len(self._hits) >= self.appear_hits or (
-                self.appear_with_motion
-                and self._hits
-                and motion_recent
-            ) or (
-                self.appear_strong
-                and strong
-                and faces
+            if (
+                len(self._hits) >= self.appear_hits
+                or (self.appear_with_motion and self._hits and motion_recent)
+                or (self.appear_strong and strong and faces)
             ):
-
                 self._set_state(PRESENCE_PRESENT)
                 self._present_since = now
                 self._present_since_wall = self._wall()
@@ -258,19 +226,21 @@ class PresenceTracker:
                         {
                             "at": self._wall(),
                             "face_count": max(self.face_count, 1),
-                        }
+                        },
                     )
                 )
 
             # Movimento só vira evento se durar motion_confirm s sem rosto
             # candidato: quem entra olhando para a câmera gera só o APPEARED.
-            elif motion and not self._hits and (
-                now - self._motion_burst_start >= self.motion_confirm
-            ) and (
-                self._last_motion_event is None
-                or now - self._last_motion_event >= self.motion_cooldown
+            elif (
+                motion
+                and not self._hits
+                and (now - self._motion_burst_start >= self.motion_confirm)
+                and (
+                    self._last_motion_event is None
+                    or now - self._last_motion_event >= self.motion_cooldown
+                )
             ):
-
                 self._last_motion_event = now
                 self.motion_event_count += 1
 
@@ -280,7 +250,7 @@ class PresenceTracker:
                         {
                             "at": self._wall(),
                             "face_count": 0,
-                        }
+                        },
                     )
                 )
 
@@ -291,32 +261,25 @@ class PresenceTracker:
         seen_face = faces is not None and (faces > 0 or weak_faces > 0)
 
         if seen_face:
-
             self._last_face = now
 
         if motion or keepalive or seen_face:
-
             self._last_seen = now
 
         reason = None
 
         if now - self._last_seen >= self.leave_after:
-
             reason = "idle"
 
         elif (
             self._last_face is not None
             and now - self._last_face >= self.max_without_face
         ):
-
             reason = "no_face"
 
         if reason is not None:
-
             duration = now - (
-                self._present_since
-                if self._present_since is not None
-                else now
+                self._present_since if self._present_since is not None else now
             )
 
             self._set_state(PRESENCE_ABSENT)
@@ -336,15 +299,13 @@ class PresenceTracker:
                         # idle: 15 s sem rosto nem movimento;
                         # no_face: só movimento por max_without_face s.
                         "reason": reason,
-                    }
+                    },
                 )
             )
 
         return events
 
-    def snapshot(
-        self
-    ) -> dict:
+    def snapshot(self) -> dict:
 
         return {
             "state": self.state,

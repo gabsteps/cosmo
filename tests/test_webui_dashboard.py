@@ -39,9 +39,7 @@ def test_dashboard_has_every_id_the_js_updates():
 
     ids = set(JS_ID_CALLS.findall(js)) | set(DRIVE_IDS)
     missing = sorted(
-        element_id
-        for element_id in ids
-        if f'id="{element_id}"' not in html
+        element_id for element_id in ids if f'id="{element_id}"' not in html
     )
 
     assert not missing, f"ids sem elemento no painel: {missing}"

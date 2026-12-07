@@ -65,7 +65,6 @@ WEATHER_CODES = {
 
 
 def format_weather(data: dict) -> str:
-
     """Resposta do Open-Meteo -> "Lá fora: 27 graus, chuva fraca." ("" se faltar algo)."""
 
     current = (data or {}).get("current") or {}
@@ -85,11 +84,7 @@ def format_weather(data: dict) -> str:
     return f"{text}."
 
 
-def _fetch_sync(
-    lat: float,
-    lon: float,
-    timeout: float
-) -> dict:
+def _fetch_sync(lat: float, lon: float, timeout: float) -> dict:
 
     import httpx
 
@@ -101,7 +96,7 @@ def _fetch_sync(
             "current": "temperature_2m,weather_code",
             "timezone": "America/Sao_Paulo",
         },
-        timeout=timeout
+        timeout=timeout,
     )
 
     response.raise_for_status()
@@ -110,9 +105,7 @@ def _fetch_sync(
 
 
 async def fetch_open_meteo(
-    lat: float,
-    lon: float,
-    timeout: float = TIMEOUT_SECONDS
+    lat: float, lon: float, timeout: float = TIMEOUT_SECONDS
 ) -> dict:
 
     # Em thread: criar o cliente (contexto TLS) leva ~0,2 s no i3 e
@@ -121,13 +114,7 @@ async def fetch_open_meteo(
 
 
 class WeatherService:
-
-    def __init__(
-        self,
-        cfg: dict | None = None,
-        fetch=None,
-        clock=time.monotonic
-    ):
+    def __init__(self, cfg: dict | None = None, fetch=None, clock=time.monotonic):
 
         settings = dict(DEFAULTS)
         settings.update(
@@ -141,8 +128,7 @@ class WeatherService:
         self.lat = float(settings["lat"])
         self.lon = float(settings["lon"])
         self.refresh_seconds = max(
-            60.0,
-            float(settings.get("refresh_minutes") or 45) * 60.0
+            60.0, float(settings.get("refresh_minutes") or 45) * 60.0
         )
         # Um dado velho ainda serve por até 2 ciclos (rede caiu).
         self.max_age_seconds = 2 * self.refresh_seconds
@@ -163,12 +149,10 @@ class WeatherService:
     def _fresh(self, now: float) -> bool:
 
         return (
-            self.fetched_at is not None
-            and now - self.fetched_at < self.refresh_seconds
+            self.fetched_at is not None and now - self.fetched_at < self.refresh_seconds
         )
 
     def line(self) -> str:
-
         """Texto do cache (nunca espera); agenda a atualização se venceu."""
 
         if not self.enabled:
@@ -208,13 +192,9 @@ class WeatherService:
         from cosmo.core.runtime.async_runtime import async_runtime
 
         # Rastreada: cancelada no desligamento.
-        self._task = async_runtime.spawn(
-            self.refresh(),
-            name="WeatherRefresh"
-        )
+        self._task = async_runtime.spawn(self.refresh(), name="WeatherRefresh")
 
     async def warmup(self) -> str:
-
         """Busca já no boot (task própria); um turno no meio não duplica."""
 
         if not self.enabled:
@@ -225,14 +205,11 @@ class WeatherService:
         return await self.refresh()
 
     async def refresh(self) -> str:
-
         """Busca agora (com timeout). Falha = mantém o que tinha."""
 
         try:
-
             data = await asyncio.wait_for(
-                self.fetch(self.lat, self.lon),
-                timeout=self.timeout_seconds
+                self.fetch(self.lat, self.lon), timeout=self.timeout_seconds
             )
 
             text = format_weather(data)
@@ -244,7 +221,6 @@ class WeatherService:
             raise
 
         except Exception as error:
-
             self.failed_at = self.clock()
 
             logger.info(

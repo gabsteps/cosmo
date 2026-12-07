@@ -12,7 +12,4 @@ def on_command_received(data):
     logger.info(f"Comando recebido: {command}")
 
 
-event_bus.subscribe(
-    COMMAND_RECEIVED,
-    on_command_received
-)
+event_bus.subscribe(COMMAND_RECEIVED, on_command_received)

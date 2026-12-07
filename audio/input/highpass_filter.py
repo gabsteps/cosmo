@@ -25,11 +25,8 @@ import numpy as np
 
 
 def _butterworth_highpass_sections(
-    cutoff_hz: float,
-    sample_rate: int,
-    order: int
+    cutoff_hz: float, sample_rate: int, order: int
 ) -> list[tuple[float, float, float, float, float]]:
-
     """
     Coeficientes (b0, b1, b2, a1, a2) normalizados por a0 de cada
     seção de 2ª ordem (fórmulas do RBJ, transformação bilinear com
@@ -37,16 +34,10 @@ def _butterworth_highpass_sections(
     """
 
     if order < 2 or order % 2:
-
-        raise ValueError(
-            f"Ordem do passa-alta deve ser par e >= 2: {order}"
-        )
+        raise ValueError(f"Ordem do passa-alta deve ser par e >= 2: {order}")
 
     if not 0 < cutoff_hz < sample_rate / 2:
-
-        raise ValueError(
-            f"Frequência de corte inválida: {cutoff_hz} Hz"
-        )
+        raise ValueError(f"Frequência de corte inválida: {cutoff_hz} Hz")
 
     w0 = 2.0 * math.pi * cutoff_hz / sample_rate
 
@@ -56,14 +47,8 @@ def _butterworth_highpass_sections(
     sections = []
 
     for k in range(order // 2):
-
         # Q de cada par de polos do Butterworth de ordem "order".
-        q = 1.0 / (
-            2.0
-            * math.cos(
-                math.pi * (2 * k + 1) / (2 * order)
-            )
-        )
+        q = 1.0 / (2.0 * math.cos(math.pi * (2 * k + 1) / (2 * order)))
 
         alpha = sin_w0 / (2.0 * q)
 
@@ -83,11 +68,8 @@ def _butterworth_highpass_sections(
 
 
 def _all_pole_responses(
-    a1: float,
-    a2: float,
-    length: int
+    a1: float, a2: float, length: int
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-
     """
     Resposta ao impulso (g) e respostas à entrada nula (c1 para
     y[-1]=1, c2 para y[-2]=1) de y[n] = v[n] - a1 y[n-1] - a2 y[n-2].
@@ -106,7 +88,6 @@ def _all_pole_responses(
     q1, q2 = 0.0, 1.0
 
     for n in range(length):
-
         value = (1.0 if n == 0 else 0.0) - a1 * g1 - a2 * g2
         g[n] = value
         g1, g2 = value, g1
@@ -123,11 +104,8 @@ def _all_pole_responses(
 
 
 class _BiquadSection:
-
     def __init__(
-        self,
-        coefficients: tuple[float, float, float, float, float],
-        chunk_size: int
+        self, coefficients: tuple[float, float, float, float, float], chunk_size: int
     ):
 
         self.b0, self.b1, self.b2, self.a1, self.a2 = coefficients
@@ -136,32 +114,20 @@ class _BiquadSection:
 
         self.fft_size = 1 << (2 * chunk_size - 1).bit_length()
 
-        g, self.c1, self.c2 = _all_pole_responses(
-            self.a1,
-            self.a2,
-            chunk_size
-        )
+        g, self.c1, self.c2 = _all_pole_responses(self.a1, self.a2, chunk_size)
 
-        self.g_fft = np.fft.rfft(
-            g,
-            self.fft_size
-        )
+        self.g_fft = np.fft.rfft(g, self.fft_size)
 
         self.reset()
 
-    def reset(
-        self
-    ) -> None:
+    def reset(self) -> None:
 
         self.x1 = 0.0
         self.x2 = 0.0
         self.y1 = 0.0
         self.y2 = 0.0
 
-    def process(
-        self,
-        x: np.ndarray
-    ) -> np.ndarray:
+    def process(self, x: np.ndarray) -> np.ndarray:
 
         n = len(x)
 
@@ -169,35 +135,20 @@ class _BiquadSection:
             return x
 
         if n > self.chunk_size:
-
             # Chunk maior que o previsto: processa em partes.
             return np.concatenate(
                 [
-                    self.process(
-                        x[start:start + self.chunk_size]
-                    )
+                    self.process(x[start : start + self.chunk_size])
                     for start in range(0, n, self.chunk_size)
                 ]
             )
 
         # FIR com as duas amostras anteriores do chunk passado.
-        extended = np.concatenate(
-            (
-                (self.x2, self.x1),
-                x
-            )
-        )
+        extended = np.concatenate(((self.x2, self.x1), x))
 
-        v = (
-            self.b0 * extended[2:]
-            + self.b1 * extended[1:-1]
-            + self.b2 * extended[:-2]
-        )
+        v = self.b0 * extended[2:] + self.b1 * extended[1:-1] + self.b2 * extended[:-2]
 
-        y = np.fft.irfft(
-            np.fft.rfft(v, self.fft_size) * self.g_fft,
-            self.fft_size
-        )[:n]
+        y = np.fft.irfft(np.fft.rfft(v, self.fft_size) * self.g_fft, self.fft_size)[:n]
 
         y += self.y1 * self.c1[:n] + self.y2 * self.c2[:n]
 
@@ -212,18 +163,13 @@ class _BiquadSection:
 
 
 class HighpassFilter:
-
     """
     Passa-alta Butterworth de ordem par (padrão 4) para áudio
     int16 mono em chunks. Mantém estado entre chamadas.
     """
 
     def __init__(
-        self,
-        cutoff_hz: float,
-        sample_rate: int,
-        chunk_size: int,
-        order: int = 4
+        self, cutoff_hz: float, sample_rate: int, chunk_size: int, order: int = 4
     ):
 
         self.cutoff_hz = float(cutoff_hz)
@@ -231,47 +177,28 @@ class HighpassFilter:
         self.order = int(order)
 
         self.sections = [
-            _BiquadSection(
-                coefficients,
-                chunk_size
-            )
+            _BiquadSection(coefficients, chunk_size)
             for coefficients in _butterworth_highpass_sections(
-                self.cutoff_hz,
-                self.sample_rate,
-                self.order
+                self.cutoff_hz, self.sample_rate, self.order
             )
         ]
 
     @property
-    def coefficients(
-        self
-    ) -> list[tuple[float, float, float, float, float]]:
+    def coefficients(self) -> list[tuple[float, float, float, float, float]]:
 
-        return [
-            (s.b0, s.b1, s.b2, s.a1, s.a2)
-            for s in self.sections
-        ]
+        return [(s.b0, s.b1, s.b2, s.a1, s.a2) for s in self.sections]
 
-    def reset(
-        self
-    ) -> None:
+    def reset(self) -> None:
 
         for section in self.sections:
             section.reset()
 
-    def process(
-        self,
-        samples: np.ndarray
-    ) -> np.ndarray:
-
+    def process(self, samples: np.ndarray) -> np.ndarray:
         """
         Filtra amostras (qualquer dtype numérico) e devolve float64.
         """
 
-        y = np.asarray(
-            samples,
-            dtype=np.float64
-        )
+        y = np.asarray(samples, dtype=np.float64)
 
         for section in self.sections:
             y = section.process(y)
@@ -279,33 +206,16 @@ class HighpassFilter:
         return y
 
 
-def rms(
-    samples: np.ndarray
-) -> float:
+def rms(samples: np.ndarray) -> float:
 
     if len(samples) == 0:
         return 0.0
 
-    samples = np.asarray(
-        samples,
-        dtype=np.float64
-    )
+    samples = np.asarray(samples, dtype=np.float64)
 
-    return float(
-        np.sqrt(
-            np.dot(samples, samples) / len(samples)
-        )
-    )
+    return float(np.sqrt(np.dot(samples, samples) / len(samples)))
 
 
-def to_int16_bytes(
-    samples: np.ndarray
-) -> bytes:
+def to_int16_bytes(samples: np.ndarray) -> bytes:
 
-    return np.clip(
-        np.rint(samples),
-        -32768,
-        32767
-    ).astype(
-        "<i2"
-    ).tobytes()
+    return np.clip(np.rint(samples), -32768, 32767).astype("<i2").tobytes()

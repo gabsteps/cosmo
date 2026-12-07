@@ -30,7 +30,6 @@ LEGACY = {
 
 
 class LogCapture(logging.Handler):
-
     def __init__(self):
         super().__init__(level=logging.INFO)
         self.messages = []
@@ -64,7 +63,10 @@ def test_save_and_reload_roundtrip(tmp):
 
     data = json.loads(persistence.state_file.read_text(encoding="utf-8"))
 
-    assert data["version"] == "2.0" and data["parameters"] == {"humor": 90, "sarcasm": 70}
+    assert data["version"] == "2.0" and data["parameters"] == {
+        "humor": 90,
+        "sarcasm": 70,
+    }
     assert not persistence.state_file.with_suffix(".json.tmp").exists()
 
     # "Restart": outra instância lendo o mesmo arquivo.
@@ -72,7 +74,9 @@ def test_save_and_reload_roundtrip(tmp):
 
     merged = reloaded.load_merged("cosmo", "2.0", DEFAULTS)
 
-    assert merged == {"humor": 90, "sarcasm": 70, "honesty": 90, "curiosity": 85}, merged
+    assert merged == {"humor": 90, "sarcasm": 70, "honesty": 90, "curiosity": 85}, (
+        merged
+    )
     assert reloaded.load_overrides("outro", "2.0", DEFAULTS) == {}
 
     print("[TEST] salvar e recarregar (restart) preserva os ajustes")
@@ -81,8 +85,7 @@ def test_save_and_reload_roundtrip(tmp):
 def test_merge_ignores_unknown_and_clamps():
 
     merged = merge_parameters(
-        DEFAULTS,
-        {"humor": 150, "sarcasm": -5, "inventado": 70, "honesty": "x"}
+        DEFAULTS, {"humor": 150, "sarcasm": -5, "inventado": 70, "honesty": "x"}
     )
 
     assert merged["humor"] == 100
@@ -111,7 +114,9 @@ def test_version_change_keeps_user_overrides(tmp, capture):
     infos = [text for level, text in capture.messages if level == "INFO"]
 
     assert any("2.0 -> 3.0" in text and "mantidos" in text for text in infos), infos
-    assert any("curiosity" in text and "não existe mais" in text for text in infos), infos
+    assert any("curiosity" in text and "não existe mais" in text for text in infos), (
+        infos
+    )
 
     # Nada foi descartado do arquivo pela mudança de versão.
     data = json.loads(persistence.state_file.read_text(encoding="utf-8"))
@@ -157,9 +162,24 @@ def test_legacy_discard_once(tmp, capture):
 
     capture.messages.clear()
 
-    assert persistence.load_merged("cosmo", "2.0", DEFAULTS, legacy_policy="discard")["humor"] == 70
-    assert persistence.load_merged("cosmo", "2.1", DEFAULTS, legacy_policy="discard")["humor"] == 70
-    assert persistence.load_merged("cosmo", "2.2", DEFAULTS, legacy_policy="discard")["humor"] == 70
+    assert (
+        persistence.load_merged("cosmo", "2.0", DEFAULTS, legacy_policy="discard")[
+            "humor"
+        ]
+        == 70
+    )
+    assert (
+        persistence.load_merged("cosmo", "2.1", DEFAULTS, legacy_policy="discard")[
+            "humor"
+        ]
+        == 70
+    )
+    assert (
+        persistence.load_merged("cosmo", "2.2", DEFAULTS, legacy_policy="discard")[
+            "humor"
+        ]
+        == 70
+    )
     assert not any("legado" in text for _, text in capture.messages)
 
     print("[TEST] estado legado descartado uma vez e regravado com version 2.0")
@@ -175,7 +195,9 @@ def test_legacy_keep(tmp, capture):
 
     merged = persistence.load_merged("cosmo", "2.0", DEFAULTS, legacy_policy="keep")
 
-    assert merged == {"humor": 90, "sarcasm": 90, "honesty": 20, "curiosity": 85}, merged
+    assert merged == {"humor": 90, "sarcasm": 90, "honesty": 20, "curiosity": 85}, (
+        merged
+    )
     assert any("MANTIDO" in text for _, text in capture.messages)
 
     data = json.loads(persistence.state_file.read_text(encoding="utf-8"))
@@ -189,7 +211,6 @@ def test_legacy_keep(tmp, capture):
 def test_corrupt_state_is_quarantined(tmp, capture):
 
     for index, content in enumerate(("", "{nao e json", "[1, 2, 3]")):
-
         persistence = new_persistence(tmp, f"corrupt_{index}")
 
         persistence.state_file.write_text(content, encoding="utf-8")
@@ -201,7 +222,9 @@ def test_corrupt_state_is_quarantined(tmp, capture):
         assert merged == DEFAULTS, (content, merged)
         assert not persistence.state_file.exists(), content
 
-        moved = list(persistence.state_file.parent.glob("personality_state.json.corrupt-*"))
+        moved = list(
+            persistence.state_file.parent.glob("personality_state.json.corrupt-*")
+        )
 
         assert len(moved) == 1, moved
         assert moved[0].read_text(encoding="utf-8") == content
@@ -222,9 +245,7 @@ def test_save_failure_returns_false(tmp):
     blocker = tmp / "arquivo_no_lugar_da_pasta"
     blocker.write_text("x", encoding="utf-8")
 
-    persistence = PersonalityPersistence(
-        state_file=blocker / "personality_state.json"
-    )
+    persistence = PersonalityPersistence(state_file=blocker / "personality_state.json")
 
     assert persistence.save("cosmo", {"humor": 60}, "2.0") is False
 
@@ -237,16 +258,38 @@ def test_history(tmp):
 
     assert persistence.read_history() == []
 
-    persistence.record_change("cosmo", "humor", 50, 80, reason="riu de três piadas", source="interaction", profile_version="2.0")
-    persistence.record_change("cosmo", "humor", 80, 90, reason="conversa animada", source="learning", profile_version="2.0")
+    persistence.record_change(
+        "cosmo",
+        "humor",
+        50,
+        80,
+        reason="riu de três piadas",
+        source="interaction",
+        profile_version="2.0",
+    )
+    persistence.record_change(
+        "cosmo",
+        "humor",
+        80,
+        90,
+        reason="conversa animada",
+        source="learning",
+        profile_version="2.0",
+    )
 
     history = persistence.read_history()
 
     assert len(history) == 2
     assert history[0]["parameter"] == "humor"
     assert (history[0]["from"], history[0]["to"]) == (50, 80)
-    assert history[0]["source"] == "interaction" and history[0]["reason"] == "riu de três piadas"
-    assert history[1]["source"] == "learning" and history[1]["reason"] == "conversa animada"
+    assert (
+        history[0]["source"] == "interaction"
+        and history[0]["reason"] == "riu de três piadas"
+    )
+    assert (
+        history[1]["source"] == "learning"
+        and history[1]["reason"] == "conversa animada"
+    )
     assert history[1]["at"] and history[1]["version"] == "2.0"
     assert persistence.read_history(limit=1) == history[-1:]
     assert persistence.history_file.name == "personality_history.jsonl"
@@ -271,7 +314,7 @@ def test_state_files_not_versioned():
             cwd=root,
             capture_output=True,
             text=True,
-            timeout=10
+            timeout=10,
         )
 
     except Exception:
@@ -303,7 +346,6 @@ def main():
 
     try:
         with tempfile.TemporaryDirectory() as folder:
-
             tmp = Path(folder)
 
             test_missing_file_uses_defaults(tmp)
@@ -321,9 +363,7 @@ def main():
     finally:
         logger.removeHandler(capture)
 
-    print(
-        "[TEST] Persistência de personalidade validada com sucesso."
-    )
+    print("[TEST] Persistência de personalidade validada com sucesso.")
 
 
 if __name__ == "__main__":

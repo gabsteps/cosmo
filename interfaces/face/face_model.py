@@ -42,18 +42,18 @@ DEFAULTS = {
 
 # Pose neutra (escalas relativas; deslocamentos em fração da altura da tela).
 NEUTRAL = {
-    "gx": 0.0,        # olhar (fração da altura da tela)
+    "gx": 0.0,  # olhar (fração da altura da tela)
     "gy": 0.0,
-    "sw": 1.0,        # escala da largura dos olhos
-    "sh": 1.0,        # escala da altura dos olhos
-    "lid_top": 0.0,   # pálpebra de cima (0..1 da altura do olho)
-    "lid_bot": 0.0,   # pálpebra de baixo
-    "tilt": 0.0,      # inclinação da pálpebra de cima (px/px)
+    "sw": 1.0,  # escala da largura dos olhos
+    "sh": 1.0,  # escala da altura dos olhos
+    "lid_top": 0.0,  # pálpebra de cima (0..1 da altura do olho)
+    "lid_bot": 0.0,  # pálpebra de baixo
+    "tilt": 0.0,  # inclinação da pálpebra de cima (px/px)
     "bright": 1.0,
-    "mouth": 0.0,     # abertura da boca (0..1)
+    "mouth": 0.0,  # abertura da boca (0..1)
     "mouth_vis": 1.0,
-    "arc": 0.0,       # olho em arco "^" (0..1): feliz
-    "asym": 0.0,      # olho direito maior que o esquerdo (curioso)
+    "arc": 0.0,  # olho em arco "^" (0..1): feliz
+    "asym": 0.0,  # olho direito maior que o esquerdo (curioso)
 }
 
 # Velocidade da interpolação (1/s): maior = mais rápido.
@@ -79,8 +79,7 @@ EMOTION_POSES = {
     "curioso": {"asym": 0.16, "gy": -0.015},
     "surpreso": {"sw": 1.14, "sh": 1.32},
     "triste": {"tilt": -0.42, "lid_top": 0.14, "gy": 0.035, "sh": 0.92},
-    "sem_graca": {"gx": 0.085, "gy": 0.035, "sw": 0.84, "sh": 0.78,
-                  "lid_bot": 0.08},
+    "sem_graca": {"gx": 0.085, "gy": 0.035, "sw": 0.84, "sh": 0.78, "lid_bot": 0.08},
     "bravo": {"tilt": 0.48, "lid_top": 0.12, "sh": 0.9},
 }
 
@@ -113,22 +112,17 @@ def _local_hour(now: float) -> int:
 
 
 class FaceModel:
-
     def __init__(
         self,
         cfg: dict | None = None,
         now: float | None = None,
         rng: random.Random | None = None,
-        hour_fn=_local_hour
+        hour_fn=_local_hour,
     ):
 
         self.cfg = dict(DEFAULTS)
         self.cfg.update(
-            {
-                key: value
-                for key, value in (cfg or {}).items()
-                if key in DEFAULTS
-            }
+            {key: value for key, value in (cfg or {}).items() if key in DEFAULTS}
         )
 
         now = time.time() if now is None else now
@@ -178,10 +172,7 @@ class FaceModel:
     # Entradas
     # ------------------------------------------------------------------
 
-    def is_night(
-        self,
-        now: float
-    ) -> bool:
+    def is_night(self, now: float) -> bool:
 
         hour = self.hour_fn(now)
         start = int(self.cfg["night_start_hour"])
@@ -195,10 +186,7 @@ class FaceModel:
 
         return hour >= start or hour < end
 
-    def activity(
-        self,
-        now: float | None = None
-    ) -> None:
+    def activity(self, now: float | None = None) -> None:
 
         now = time.time() if now is None else now
 
@@ -209,11 +197,7 @@ class FaceModel:
             # Acordando: pisca logo em seguida.
             self.next_blink = now + 0.4
 
-    def set_mode(
-        self,
-        mode: str,
-        now: float | None = None
-    ) -> None:
+    def set_mode(self, mode: str, now: float | None = None) -> None:
 
         now = time.time() if now is None else now
 
@@ -231,15 +215,12 @@ class FaceModel:
             self.emotion_until = None
 
         elif self.emotion is not None:
-
             if mode in ("wake_detected", "listening", "thinking", "transcribing"):
                 # Novo turno: a expressão da resposta anterior sai.
                 self.emotion = None
 
             elif self.emotion_until is None:
-                self.emotion_until = now + float(
-                    self.cfg["emotion_hold_seconds"]
-                )
+                self.emotion_until = now + float(self.cfg["emotion_hold_seconds"])
 
         if mode == "wake_detected":
             self.jump_start = now
@@ -248,30 +229,18 @@ class FaceModel:
         elif mode == "thinking":
             self.think_side = self.rng.choice((-1.0, 1.0))
 
-    def speech(
-        self,
-        t0: float,
-        dt: float,
-        env: list
-    ) -> None:
+    def speech(self, t0: float, dt: float, env: list) -> None:
 
         self.speech_t0 = float(t0)
         self.speech_dt = max(0.005, float(dt))
-        self.speech_env = [
-            min(1.0, max(0.0, float(value)))
-            for value in env
-        ]
+        self.speech_env = [min(1.0, max(0.0, float(value))) for value in env]
         self.activity(t0)
 
     def speech_stop(self) -> None:
 
         self.speech_env = []
 
-    def set_emotion(
-        self,
-        emotion: str | None,
-        now: float | None = None
-    ) -> None:
+    def set_emotion(self, emotion: str | None, now: float | None = None) -> None:
 
         now = time.time() if now is None else now
 
@@ -289,17 +258,11 @@ class FaceModel:
             else now + float(self.cfg["emotion_hold_seconds"])
         )
 
-    def set_mood(
-        self,
-        mood: str | None
-    ) -> None:
+    def set_mood(self, mood: str | None) -> None:
 
         self.mood = mood if mood in MOODS else None
 
-    def active_emotion(
-        self,
-        now: float
-    ) -> str | None:
+    def active_emotion(self, now: float) -> str | None:
 
         if self.emotion is None:
             return None
@@ -311,10 +274,7 @@ class FaceModel:
 
         return self.emotion
 
-    def close(
-        self,
-        now: float | None = None
-    ) -> None:
+    def close(self, now: float | None = None) -> None:
 
         if self.closing_since is None:
             self.closing_since = time.time() if now is None else now
@@ -347,10 +307,7 @@ class FaceModel:
     # Atualização
     # ------------------------------------------------------------------
 
-    def _update_sleep(
-        self,
-        now: float
-    ) -> None:
+    def _update_sleep(self, now: float) -> None:
 
         if self.mode not in RESTING_MODES or self.speech_level(now) > 0:
             self.last_activity = now
@@ -376,10 +333,7 @@ class FaceModel:
         else:
             self.sleep_state = AWAKE
 
-    def speech_level(
-        self,
-        now: float
-    ) -> float:
+    def speech_level(self, now: float) -> float:
 
         if not self.speech_env:
             return 0.0
@@ -391,13 +345,9 @@ class FaceModel:
 
         return self.speech_env[index]
 
-    def _blink_factor(
-        self,
-        now: float
-    ) -> float:
+    def _blink_factor(self, now: float) -> float:
 
         if self.blink_start is None:
-
             if now < self.next_blink or self.jump_start is not None:
                 return 1.0
 
@@ -440,10 +390,7 @@ class FaceModel:
 
         return 1.0
 
-    def _targets(
-        self,
-        now: float
-    ) -> dict:
+    def _targets(self, now: float) -> dict:
 
         target = dict(NEUTRAL)
         mode = self.mode
@@ -453,7 +400,6 @@ class FaceModel:
             target["mouth_vis"] = 0.0
 
         if self.sleep_state == ASLEEP:
-
             breath = 0.5 + 0.5 * math.sin(2 * math.pi * now / 5.0)
 
             target.update(
@@ -469,7 +415,6 @@ class FaceModel:
         emotion = self.active_emotion(now)
 
         if self.sleep_state == DROWSY or emotion == "sonolento":
-
             droop = 0.5 + 0.5 * math.sin(2 * math.pi * now / 7.0)
 
             target.update(
@@ -482,32 +427,26 @@ class FaceModel:
                 return target
 
         if mode == "wake_detected" or mode in ("listening", "follow_up"):
-
             target.update(
                 sw=1.08,
                 sh=1.15,
             )
 
         elif mode == "thinking":
-
             target.update(
-                gx=self.think_side * 0.07
-                + 0.012 * math.sin(2 * math.pi * 0.6 * now),
+                gx=self.think_side * 0.07 + 0.012 * math.sin(2 * math.pi * 0.6 * now),
                 gy=-0.065 + 0.007 * math.sin(2 * math.pi * 0.9 * now),
                 sw=0.96,
                 sh=0.9,
             )
 
         elif mode == "transcribing":
-
             target.update(
                 sh=1.05,
             )
 
         elif mode in RESTING_MODES:
-
             if now >= self.next_look:
-
                 if self.rng.random() < 0.45:
                     self.look_target = (0.0, 0.0)
 
@@ -525,9 +464,7 @@ class FaceModel:
             target.update(EMOTION_POSES[emotion])
 
         elif emotion is None and mode in RESTING_MODES and self.mood:
-
             if self.mood == "sonolento":
-
                 droop = 0.5 + 0.5 * math.sin(2 * math.pi * now / 7.0)
 
                 target.update(
@@ -536,11 +473,9 @@ class FaceModel:
                 )
 
             else:
-
                 target.update(MOOD_POSES[self.mood])
 
         if level > 0.0:
-
             target["sh"] *= 1.0 + 0.08 * level
             target["sw"] *= 1.0 + 0.03 * level
 
@@ -548,10 +483,7 @@ class FaceModel:
 
         return target
 
-    def update(
-        self,
-        now: float | None = None
-    ) -> dict:
+    def update(self, now: float | None = None) -> dict:
 
         now = time.time() if now is None else now
 
@@ -573,22 +505,18 @@ class FaceModel:
         slow = 0.35 if self.sleep_state != AWAKE else 1.0
 
         for key, value in target.items():
-
             k = SPEED[key]
 
             if key in ("lid_top", "sh", "bright", "tilt"):
                 k *= slow
 
-            self.cur[key] += (value - self.cur[key]) * (
-                1.0 - math.exp(-dt * k)
-            )
+            self.cur[key] += (value - self.cur[key]) * (1.0 - math.exp(-dt * k))
 
         pose = dict(self.cur)
         pose["yoff"] = 0.0
 
         # Pulo da wake word (por cima de tudo).
         if self.jump_start is not None:
-
             u = (now - self.jump_start) / JUMP_SECONDS
 
             if u >= 1.0:
@@ -605,7 +533,6 @@ class FaceModel:
 
         # Desligamento: fecha os olhos e apaga.
         if self.closing_since is not None:
-
             u = min(1.0, (now - self.closing_since) / CLOSE_SECONDS)
             shut = _smoothstep(u / 0.6)
             pose["sh"] = pose["sh"] * (1.0 - shut) + 0.06 * shut

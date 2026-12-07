@@ -8,25 +8,16 @@ nem o modelo local).
 import asyncio
 import time
 
-from cosmo.core.events.listeners.transcript_listener import (
-    on_transcript_ready
-)
+from cosmo.core.events.listeners.transcript_listener import on_transcript_ready
 
-from cosmo.cognition.conversation.conversation_pipeline import (
-    conversation_pipeline
-)
+from cosmo.cognition.conversation.conversation_pipeline import conversation_pipeline
 
-from cosmo.cognition.conversation.conversation_manager import (
-    conversation_manager
-)
+from cosmo.cognition.conversation.conversation_manager import conversation_manager
 
-from cosmo.core.runtime.runtime_state import (
-    runtime_state
-)
+from cosmo.core.runtime.runtime_state import runtime_state
 
 
 class FakeLLM:
-
     def __init__(self):
         self.calls = 0
 
@@ -56,17 +47,11 @@ async def main():
     try:
         started_at = time.time()
 
-        await on_transcript_ready(
-            {
-                "text": "faça uma piada curta"
-            }
-        )
+        await on_transcript_ready({"text": "faça uma piada curta"})
 
         elapsed = time.time() - started_at
 
-        print(
-            f"on_transcript_ready retornou em {elapsed:.3f}s"
-        )
+        print(f"on_transcript_ready retornou em {elapsed:.3f}s")
 
         assert elapsed < 0.5, "on_transcript_ready não pode esperar o LLM"
 
@@ -75,9 +60,9 @@ async def main():
         while not responses and time.time() < deadline:
             await asyncio.sleep(0.05)
 
-        assert responses == [
-            ("Resposta falsa do LLM.", "faça uma piada curta")
-        ], responses
+        assert responses == [("Resposta falsa do LLM.", "faça uma piada curta")], (
+            responses
+        )
         assert fake.calls == 1
 
     finally:
@@ -86,9 +71,7 @@ async def main():
         conversation_manager.clear()
         runtime_state.set_idle()
 
-    print(
-        "[TEST] transcript em background com LLM falso validado com sucesso."
-    )
+    print("[TEST] transcript em background com LLM falso validado com sucesso.")
 
 
 asyncio.run(main())

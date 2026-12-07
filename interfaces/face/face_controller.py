@@ -16,13 +16,9 @@ import sys
 import time
 from pathlib import Path
 
-from cosmo.core.config.settings_manager import (
-    config
-)
+from cosmo.core.config.settings_manager import config
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.logger.logger_manager import logger
 
 
 # Diretório que contém o pacote cosmo (ex.: ~/zenith).
@@ -38,12 +34,7 @@ ENVELOPE_DT = 0.04
 PLAYBACK_LATENCY = 0.12
 
 
-def speech_envelope(
-    pcm: bytes,
-    sample_rate: int,
-    dt: float = ENVELOPE_DT
-) -> list:
-
+def speech_envelope(pcm: bytes, sample_rate: int, dt: float = ENVELOPE_DT) -> list:
     """
     Envelope de volume (0..99) do PCM S16_LE mono, um valor a cada dt,
     normalizado pelo pico típico da própria fala.
@@ -51,10 +42,9 @@ def speech_envelope(
 
     import numpy as np
 
-    samples = np.frombuffer(
-        pcm[: len(pcm) - (len(pcm) % 2)],
-        dtype="<i2"
-    ).astype(np.float32)
+    samples = np.frombuffer(pcm[: len(pcm) - (len(pcm) % 2)], dtype="<i2").astype(
+        np.float32
+    )
 
     window = max(1, int(sample_rate * dt))
     count = len(samples) // window
@@ -63,10 +53,7 @@ def speech_envelope(
         return []
 
     rms = np.sqrt(
-        np.mean(
-            samples[: count * window].reshape(count, window) ** 2,
-            axis=1
-        )
+        np.mean(samples[: count * window].reshape(count, window) ** 2, axis=1)
     )
 
     peak = float(np.percentile(rms, 95))
@@ -82,7 +69,6 @@ def speech_envelope(
 
 
 class FaceController:
-
     def __init__(self):
 
         self.process = None
@@ -101,15 +87,11 @@ class FaceController:
         cfg = config.get("face", default={}) or {}
 
         if not cfg.get("enabled", False):
-
-            logger.info(
-                "Rosto desligado por configuração (face.enabled)"
-            )
+            logger.info("Rosto desligado por configuração (face.enabled)")
 
             return False
 
         try:
-
             self.process = subprocess.Popen(
                 [
                     sys.executable,
@@ -129,10 +111,7 @@ class FaceController:
             os.set_blocking(self._fd, False)
 
         except Exception as error:
-
-            logger.warning(
-                f"Rosto indisponível (falha ao iniciar): {error}"
-            )
+            logger.warning(f"Rosto indisponível (falha ao iniciar): {error}")
 
             self.process = None
 
@@ -141,49 +120,30 @@ class FaceController:
         self.enabled = True
         self._dead_logged = False
 
-        from cosmo.core.runtime.runtime_state import (
-            runtime_state
-        )
+        from cosmo.core.runtime.runtime_state import runtime_state
 
-        from cosmo.core.events.async_event_bus import (
-            async_event_bus
-        )
+        from cosmo.core.events.async_event_bus import async_event_bus
 
-        from cosmo.core.events.event_types import (
-            VISION_FRAME_CAPTURED
-        )
+        from cosmo.core.events.event_types import VISION_FRAME_CAPTURED
 
-        runtime_state.add_mode_listener(
-            self.on_mode
-        )
+        runtime_state.add_mode_listener(self.on_mode)
 
         if not getattr(self, "_subscribed", False):
-
-            async_event_bus.subscribe(
-                VISION_FRAME_CAPTURED,
-                self.on_vision_frame
-            )
+            async_event_bus.subscribe(VISION_FRAME_CAPTURED, self.on_vision_frame)
 
             self._subscribed = True
 
-        self.on_mode(
-            runtime_state.mode
-        )
+        self.on_mode(runtime_state.mode)
 
         if self._mood:
             self.set_mood(self._mood)
 
-        logger.info(
-            f"Rosto iniciado (pid {self.process.pid})"
-        )
+        logger.info(f"Rosto iniciado (pid {self.process.pid})")
 
         # Sem tela/permissão o filho sai logo: avisa sem esperar a
         # próxima mensagem.
         try:
-            asyncio.get_running_loop().call_later(
-                2.0,
-                self.is_alive
-            )
+            asyncio.get_running_loop().call_later(2.0, self.is_alive)
 
         except RuntimeError:
             pass
@@ -201,7 +161,6 @@ class FaceController:
             return True
 
         if self.enabled and not self._dead_logged:
-
             self._dead_logged = True
 
             reason = (
@@ -210,28 +169,18 @@ class FaceController:
                 else f"código {code}"
             )
 
-            logger.warning(
-                f"Rosto encerrado ({reason}); o Cosmo segue sem rosto"
-            )
+            logger.warning(f"Rosto encerrado ({reason}); o Cosmo segue sem rosto")
 
         self.enabled = False
 
         return False
 
     def request_close(self) -> None:
-
         """Pede para o rosto fechar os olhos e sair (não bloqueia)."""
 
-        self._send(
-            {
-                "quit": True
-            }
-        )
+        self._send({"quit": True})
 
-    async def close(
-        self,
-        timeout: float = 2.0
-    ) -> None:
+    async def close(self, timeout: float = 2.0) -> None:
 
         process = self.process
 
@@ -245,19 +194,12 @@ class FaceController:
 
         deadline = time.monotonic() + timeout
 
-        while (
-            process.poll() is None
-            and time.monotonic() < deadline
-        ):
+        while process.poll() is None and time.monotonic() < deadline:
             await asyncio.sleep(0.05)
 
         try:
-
             if process.poll() is None:
-
-                logger.warning(
-                    "Rosto não encerrou a tempo; finalizando"
-                )
+                logger.warning("Rosto não encerrou a tempo; finalizando")
 
                 process.kill()
 
@@ -268,107 +210,61 @@ class FaceController:
 
         self.process = None
 
-        logger.info(
-            "Rosto encerrado"
-        )
+        logger.info("Rosto encerrado")
 
     # ------------------------------------------------------------------
     # Mensagens
     # ------------------------------------------------------------------
 
-    def _send(
-        self,
-        message: dict
-    ) -> bool:
+    def _send(self, message: dict) -> bool:
 
         if self.process is None or not self.is_alive():
             return False
 
-        data = (
-            json.dumps(
-                message,
-                separators=(",", ":")
-            )
-            + "\n"
-        ).encode()
+        data = (json.dumps(message, separators=(",", ":")) + "\n").encode()
 
         if len(data) > MAX_MESSAGE_BYTES:
             return False
 
         try:
-
-            os.write(
-                self._fd,
-                data
-            )
+            os.write(self._fd, data)
 
             return True
 
         except BlockingIOError:
-
             # Rosto atrasado: perde a mensagem, nunca trava o Cosmo.
             self._dropped += 1
 
             return False
 
         except OSError:
-
             self.is_alive()
 
             return False
 
-    def on_mode(
-        self,
-        mode: str
-    ) -> None:
+    def on_mode(self, mode: str) -> None:
 
-        self._send(
-            {
-                "mode": mode
-            }
-        )
+        self._send({"mode": mode})
 
-    async def on_vision_frame(
-        self,
-        data
-    ) -> None:
+    async def on_vision_frame(self, data) -> None:
 
         if self.process is None:
             return
 
-        from cosmo.vision.vision_manager import (
-            vision_manager
-        )
+        from cosmo.vision.vision_manager import vision_manager
 
-        detection = getattr(
-            vision_manager.camera_manager,
-            "face_detection",
-            None
-        ) or {}
+        detection = getattr(vision_manager.camera_manager, "face_detection", None) or {}
 
         if detection.get("face_detected"):
+            self._send({"activity": "presence"})
 
-            self._send(
-                {
-                    "activity": "presence"
-                }
-            )
-
-    def speech_started(
-        self,
-        pcm: bytes,
-        sample_rate: int
-    ) -> None:
+    def speech_started(self, pcm: bytes, sample_rate: int) -> None:
 
         if self.process is None:
             return
 
         try:
-
-            env = speech_envelope(
-                pcm,
-                sample_rate
-            )
+            env = speech_envelope(pcm, sample_rate)
 
             dt = ENVELOPE_DT
 
@@ -388,32 +284,17 @@ class FaceController:
             )
 
         except Exception as error:
+            logger.debug(f"Rosto: envelope da fala falhou: {error}")
 
-            logger.debug(
-                f"Rosto: envelope da fala falhou: {error}"
-            )
-
-    def set_emotion(
-        self,
-        emotion: str
-    ) -> None:
-
+    def set_emotion(self, emotion: str) -> None:
         """Expressão da resposta (F1.6): vale a fala e alguns segundos."""
 
         if self.process is None:
             return
 
-        self._send(
-            {
-                "emotion": str(emotion or "neutro")
-            }
-        )
+        self._send({"emotion": str(emotion or "neutro")})
 
-    def set_mood(
-        self,
-        mood: str | None
-    ) -> None:
-
+    def set_mood(self, mood: str | None) -> None:
         """
         Humor de fundo vindo dos drives (F2.2): "sonolento" (energia
         baixa), "entediado" (tédio alto) ou None. Vale só parado.
@@ -424,22 +305,14 @@ class FaceController:
         if self.process is None:
             return
 
-        self._send(
-            {
-                "mood": mood
-            }
-        )
+        self._send({"mood": mood})
 
     def speech_stopped(self) -> None:
 
         if self.process is None:
             return
 
-        self._send(
-            {
-                "speech_stop": True
-            }
-        )
+        self._send({"speech_stop": True})
 
 
 face_controller = FaceController()

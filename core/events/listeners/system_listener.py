@@ -9,7 +9,4 @@ def on_system_started(data):
     logger.info("Sistema iniciado")
 
 
-event_bus.subscribe(
-    SYSTEM_STARTED,
-    on_system_started
-)
+event_bus.subscribe(SYSTEM_STARTED, on_system_started)

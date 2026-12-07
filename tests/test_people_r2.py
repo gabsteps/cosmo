@@ -45,7 +45,6 @@ TMP = Path(tempfile.mkdtemp(prefix="cosmo_r2_"))
 
 
 class TestDB:
-
     def __init__(self, name):
 
         self.lock = threading.Lock()
@@ -71,7 +70,6 @@ class TestDB:
 
 
 class Clock:
-
     def __init__(self, t=1_800_000_000.0):
 
         self.t = t
@@ -90,6 +88,7 @@ def memory_on():
 # =========================
 # 1. MEMÓRIA POR PESSOA
 # =========================
+
 
 def test_memory_per_person():
 
@@ -121,11 +120,14 @@ def test_memory_per_person():
     memory_id = memory_manager.remember_request(
         "Oi Cosmo. Lembra que eu tenho prova de matemática na sexta!",
         person_id=901,
-        name="Gabriel"
+        name="Gabriel",
     )
     row = memory_repository.get(memory_id)
     assert row["person_id"] == 901 and row["category"] == "explicit"
-    assert row["content"] == "Gabriel pediu para lembrar: eu tenho prova de matemática na sexta.", row["content"]
+    assert (
+        row["content"]
+        == "Gabriel pediu para lembrar: eu tenho prova de matemática na sexta."
+    ), row["content"]
 
     for text in ("lembra de mim?", "você lembra do que eu falei?", "Lembra?"):
         assert memory_manager.remember_request(text, person_id=901) is None, text
@@ -133,7 +135,9 @@ def test_memory_per_person():
     # Pedido explícito volta no prompt mesmo sem palavra em comum.
     context = memory_manager.build_memory_context("o que eu faço hoje?", person_id=901)
     assert "prova de matemática" in context, context
-    assert "prova" not in memory_manager.build_memory_context("o que eu faço hoje?", person_id=902)
+    assert "prova" not in memory_manager.build_memory_context(
+        "o que eu faço hoje?", person_id=902
+    )
 
     # "Lembra que" que é pergunta ou lembrança compartilhada: nada.
     for text in (
@@ -151,7 +155,9 @@ def test_memory_per_person():
         ("anota aí que a reunião é às 3", "a reunião é às 3"),
     ):
         mid = memory_manager.remember_request(text, person_id=901)
-        assert mid and expected.lower() in memory_repository.get(mid)["content"].lower(), text
+        assert (
+            mid and expected.lower() in memory_repository.get(mid)["content"].lower()
+        ), text
 
     # Sem pessoa (None) o "esquece tudo" não apaga nada, nem as globais.
     globals_before = len(memory_repository.scoped_memories(None))
@@ -167,11 +173,12 @@ def test_memory_per_person():
     for pid in (None, 902):
         memory_repository.delete_scoped(pid)
 
-    print("memória: por pessoa + globais, nunca de outra; 'lembra que' grava direto; esquecer só a sua: ok")
+    print(
+        "memória: por pessoa + globais, nunca de outra; 'lembra que' grava direto; esquecer só a sua: ok"
+    )
 
 
 class MockLLM:
-
     def __init__(self, text):
 
         self.text = text
@@ -185,13 +192,10 @@ class MockLLM:
 
 
 def systems(messages):
-
     """Mensagens de sistema da memória (sem o prompt: o "Evite repetir"
     tem as falas recentes dele)."""
 
-    return "\n".join(
-        m["content"] for m in messages[1:] if m["role"] == "system"
-    )
+    return "\n".join(m["content"] for m in messages[1:] if m["role"] == "system")
 
 
 def test_response_generator_per_person():
@@ -206,25 +210,36 @@ def test_response_generator_per_person():
     gabriel = person_repository.create("Gabriel")
     ana = person_repository.create("Ana")
 
-    memory_manager.save_memory("explicit", "Gabriel tem um cachorro chamado Thor", 4, person_id=gabriel)
-    memory_manager.save_memory("explicit", "Ana tem um cachorro chamado Rex", 4, person_id=ana)
+    memory_manager.save_memory(
+        "explicit", "Gabriel tem um cachorro chamado Thor", 4, person_id=gabriel
+    )
+    memory_manager.save_memory(
+        "explicit", "Ana tem um cachorro chamado Rex", 4, person_id=ana
+    )
 
     current = {"value": None}
     original = response_generator._person
     response_generator._person = lambda: current["value"]
 
     try:
-
         # Gabriel, intimidade alta (próximo): memórias dele, linha e jeito.
         person_repository.set_intimacy(gabriel, 80, "2026-12-07", 0, None)
-        current["value"] = {"person_id": gabriel, "name": "Gabriel",
-                            "provisional": False, "confidence": "certo"}
+        current["value"] = {
+            "person_id": gabriel,
+            "name": "Gabriel",
+            "provisional": False,
+            "confidence": "certo",
+        }
 
-        llm = MockLLM("[feliz] Oi! O Thor tá bem?\n[lembrar: o Gabriel tem prova na sexta]")
-        asyncio.run(response_generator.generate(
-            "Cosmo, lembra que eu tenho prova na sexta. E o cachorro?",
-            llm_provider=llm
-        ))
+        llm = MockLLM(
+            "[feliz] Oi! O Thor tá bem?\n[lembrar: o Gabriel tem prova na sexta]"
+        )
+        asyncio.run(
+            response_generator.generate(
+                "Cosmo, lembra que eu tenho prova na sexta. E o cachorro?",
+                llm_provider=llm,
+            )
+        )
 
         text = systems(llm.messages)
         prompt = llm.messages[0]["content"]
@@ -232,17 +247,26 @@ def test_response_generator_per_person():
         assert "Com Gabriel você é bem à vontade (amigo próximo)" in prompt, prompt
 
         explicit = [
-            row for row in memory_repository.scoped_memories(gabriel)
+            row
+            for row in memory_repository.scoped_memories(gabriel)
             if row["category"] == "explicit"
         ]
         # O pedido foi gravado direto e a marcação do LLM ignorada (sem
         # duplicar).
-        assert sum("prova" in row["content"] for row in explicit) == 1, [r["content"] for r in explicit]
-        assert any(r["content"].startswith("Gabriel pediu para lembrar") for r in explicit)
+        assert sum("prova" in row["content"] for row in explicit) == 1, [
+            r["content"] for r in explicit
+        ]
+        assert any(
+            r["content"].startswith("Gabriel pediu para lembrar") for r in explicit
+        )
 
         # Ana, desconhecida: memórias dela e o jeito tímido/educado.
-        current["value"] = {"person_id": ana, "name": "Ana",
-                            "provisional": False, "confidence": "certo"}
+        current["value"] = {
+            "person_id": ana,
+            "name": "Ana",
+            "provisional": False,
+            "confidence": "certo",
+        }
         llm2 = MockLLM("[neutro] Oi, Ana.")
         asyncio.run(response_generator.generate("e o cachorro?", llm_provider=llm2))
 
@@ -256,18 +280,21 @@ def test_response_generator_per_person():
         current["value"] = None
         llm3 = MockLLM("[neutro] Oi!")
         asyncio.run(response_generator.generate("e o cachorro?", llm_provider=llm3))
-        assert "Thor" not in systems(llm3.messages) and "Rex" not in systems(llm3.messages)
+        assert "Thor" not in systems(llm3.messages) and "Rex" not in systems(
+            llm3.messages
+        )
         assert "amigo próximo" not in llm3.messages[0]["content"]
 
     finally:
-
         response_generator._person = original
 
         for pid in (gabriel, ana):
             memory_repository.delete_scoped(pid)
             person_repository.delete(pid)
 
-    print("conversa: memórias e jeito de quem está na frente; 'lembra que' sem duplicar a marcação: ok")
+    print(
+        "conversa: memórias e jeito de quem está na frente; 'lembra que' sem duplicar a marcação: ok"
+    )
 
 
 def test_forget_command_needs_confirmed_person():
@@ -277,13 +304,16 @@ def test_forget_command_needs_confirmed_person():
 
     memory_on()
     memory_manager.save_memory("explicit", "A casa tem um gato chamado Bolinha", 3)
-    memory_manager.save_memory("explicit", "Gabriel joga futebol na quarta", 4, person_id=903)
-    memory_manager.save_memory("explicit", "Ana faz natação no sábado", 4, person_id=904)
+    memory_manager.save_memory(
+        "explicit", "Gabriel joga futebol na quarta", 4, person_id=903
+    )
+    memory_manager.save_memory(
+        "explicit", "Ana faz natação no sábado", 4, person_id=904
+    )
 
     original = handler_module._current_person_id
 
     try:
-
         # Ninguém confirmado ("acho" ou rosto sumido): pergunta quem é.
         handler_module._current_person_id = lambda: None
         reply = local_command_handler.handle("memory_clear")
@@ -300,12 +330,13 @@ def test_forget_command_needs_confirmed_person():
         assert len(memory_repository.scoped_memories(None)) >= 1
 
     finally:
-
         handler_module._current_person_id = original
         memory_repository.delete_scoped(904)
         memory_manager.clear_user_memory()
 
-    print("'esquece tudo sobre mim': sem pessoa confirmada pergunta quem é; com pessoa, só as dela: ok")
+    print(
+        "'esquece tudo sobre mim': sem pessoa confirmada pergunta quem é; com pessoa, só as dela: ok"
+    )
 
 
 def test_confirmed_person():
@@ -332,12 +363,15 @@ def test_confirmed_person():
     assert identity.current_person() is not None
     assert identity.confirmed_person() is None
 
-    print("pessoa confirmada: 'certo' + rosto nos últimos 30 s; 'acho' e rosto sumido não: ok")
+    print(
+        "pessoa confirmada: 'certo' + rosto nos últimos 30 s; 'acho' e rosto sumido não: ok"
+    )
 
 
 # =========================
 # 2. INTIMIDADE
 # =========================
+
 
 def make_intimacy(cfg=None):
 
@@ -345,10 +379,18 @@ def make_intimacy(cfg=None):
     repo = PersonRepository(database=db)
     clock = Clock()
     settings = {
-        "intimacy_enabled": True, "session_points": 1.0, "turn_points": 0.4,
-        "max_turns": 6, "minute_points": 0.3, "max_minutes": 10,
-        "memory_points": 1.0, "learned_points": 1.5, "daily_cap": 5.0,
-        "decay_after_days": 14, "decay_per_day": 0.3, "bands": [15, 40, 70],
+        "intimacy_enabled": True,
+        "session_points": 1.0,
+        "turn_points": 0.4,
+        "max_turns": 6,
+        "minute_points": 0.3,
+        "max_minutes": 10,
+        "memory_points": 1.0,
+        "learned_points": 1.5,
+        "daily_cap": 5.0,
+        "decay_after_days": 14,
+        "decay_per_day": 0.3,
+        "bands": [15, 40, 70],
     }
     settings.update(cfg or {})
 
@@ -405,7 +447,9 @@ def test_intimacy():
     intimacy.on_session_ended({"session_id": "s3", "duration_seconds": 30}, [])
     assert intimacy.value(visitor) > 0
 
-    print("intimidade: sessão/turnos/minutos/memória, teto do dia, queda lenta, faixas e perfil: ok")
+    print(
+        "intimidade: sessão/turnos/minutos/memória, teto do dia, queda lenta, faixas e perfil: ok"
+    )
 
 
 def test_intimacy_seed_and_race():
@@ -430,6 +474,7 @@ def test_intimacy_seed_and_race():
     # A semente vem de people.seed_named_intimacy (0 no settings.yaml
     # desde 2026-12-07); o teste fixa 55 para ver a semeadura.
     from cosmo.core.config.settings_manager import config as _config
+
     people_cfg = _config.data.setdefault("people", {})
     old_seed = people_cfg.get("seed_named_intimacy")
     people_cfg["seed_named_intimacy"] = 55
@@ -439,17 +484,22 @@ def test_intimacy_seed_and_race():
     finally:
         people_cfg["seed_named_intimacy"] = old_seed
 
-    rows = {r["name"]: r["intimacy"] for r in db.fetchall("SELECT name, intimacy FROM persons")}
+    rows = {
+        r["name"]: r["intimacy"]
+        for r in db.fetchall("SELECT name, intimacy FROM persons")
+    }
     assert rows == {"Gabriel": 55.0, "visitante 1": 0.0}, rows
 
     # Só quando a coluna nasce: outra instância não semeia de novo.
     db.execute("UPDATE persons SET intimacy = 10 WHERE name = 'Gabriel'")
     PersonRepository(database=db).ensure_schema()
-    assert db.fetchone("SELECT intimacy FROM persons WHERE name = 'Gabriel'")["intimacy"] == 10
+    assert (
+        db.fetchone("SELECT intimacy FROM persons WHERE name = 'Gabriel'")["intimacy"]
+        == 10
+    )
 
     # Corrida: a lista de colunas lida antes de outra thread criar.
     class Stale(TestDB):
-
         def __init__(self, inner):
             self.inner = inner
 
@@ -465,9 +515,14 @@ def test_intimacy_seed_and_race():
             return self.inner.fetchall(query, params)
 
     PersonRepository(database=Stale(db)).ensure_schema()  # sem exceção
-    assert db.fetchone("SELECT intimacy FROM persons WHERE name = 'Gabriel'")["intimacy"] == 10
+    assert (
+        db.fetchone("SELECT intimacy FROM persons WHERE name = 'Gabriel'")["intimacy"]
+        == 10
+    )
 
-    print("intimidade inicial: nomeados 55 (configurável) só na migração, visitantes 0, corrida tolerada: ok")
+    print(
+        "intimidade inicial: nomeados 55 (configurável) só na migração, visitantes 0, corrida tolerada: ok"
+    )
 
 
 def test_prompt_offsets():
@@ -482,12 +537,12 @@ def test_prompt_offsets():
     close = builder.build_system_prompt(
         persona,
         offsets={"formality": -25, "humor": 15, "sarcasm": 15},
-        person_line="Com Gabriel você é bem à vontade (amigo próximo): brinca e provoca de leve."
+        person_line="Com Gabriel você é bem à vontade (amigo próximo): brinca e provoca de leve.",
     )
     shy = builder.build_system_prompt(
         persona,
         offsets={"formality": 25, "sarcasm": -25, "confidence": -15},
-        person_line="Você ainda não conhece Ana direito: fica mais tímido e educadinho."
+        person_line="Você ainda não conhece Ana direito: fica mais tímido e educadinho.",
     )
 
     assert "amigo próximo" in close and "amigo próximo" not in plain
@@ -497,25 +552,32 @@ def test_prompt_offsets():
     assert "educadinho" in style_shy or "sem ironia" in style_shy, style_shy
 
     # A personalidade global não mudou.
-    assert builder.build_system_prompt(persona).splitlines()[:-1] == plain.splitlines()[:-1]
+    assert (
+        builder.build_system_prompt(persona).splitlines()[:-1]
+        == plain.splitlines()[:-1]
+    )
 
-    print(f"prompt: jeito com o próximo [{style_close[:90]}] x desconhecido [{style_shy[:90]}]: ok")
+    print(
+        f"prompt: jeito com o próximo [{style_close[:90]}] x desconhecido [{style_shy[:90]}]: ok"
+    )
 
 
 # =========================
 # 3. CUMPRIMENTO PELO NOME
 # =========================
 
+
 def test_greeting_by_name():
 
     from cosmo.cognition.behavior.catalog import load_catalog
     from cosmo.tests.test_behavior_engine import make_engine, tick
 
-    catalog = [b for b in load_catalog() if b.id in ("cumprimentar_nome", "cumprimentar")]
+    catalog = [
+        b for b in load_catalog() if b.id in ("cumprimentar_nome", "cumprimentar")
+    ]
     assert len(catalog) == 2
 
     class People:
-
         def __init__(self, person):
             self.person = person
             self.greeted = []
@@ -581,7 +643,9 @@ def test_greeting_by_name():
     arrive(engine, clock)
     assert tick(engine) is None and engine.last_block == "quiet_hours"
 
-    print(f"cumprimento: pelo nome e pela intimidade {spoken}, cooldown por pessoa, genérico sem ninguém: ok")
+    print(
+        f"cumprimento: pelo nome e pela intimidade {spoken}, cooldown por pessoa, genérico sem ninguém: ok"
+    )
 
 
 def test_greet_candidate_real():
@@ -610,12 +674,18 @@ def test_greet_candidate_real():
             return dict(current)
 
     ident = Ident()
-    intro = Introductions(identity=ident, repo=repo, cfg={}, clock=clock,
-                          vision_running=lambda: True)
+    intro = Introductions(
+        identity=ident, repo=repo, cfg={}, clock=clock, vision_running=lambda: True
+    )
 
     assert intro.greet_candidate() is None
 
-    ident.current = {"person_id": pid, "name": "Gabriel", "provisional": False, "confidence": "acho"}
+    ident.current = {
+        "person_id": pid,
+        "name": "Gabriel",
+        "provisional": False,
+        "confidence": "acho",
+    }
     assert intro.greet_candidate() is None  # só com certeza
     assert intro.greet_candidate(anyone=True)["id"] == pid
 
@@ -631,26 +701,36 @@ def test_greet_candidate_real():
     clock.t += 3 * 3600 + 1
     assert intro.greet_candidate() is not None
 
-    ident.current = {"person_id": visitor, "name": "visitante 1", "provisional": True, "confidence": "certo"}
+    ident.current = {
+        "person_id": visitor,
+        "name": "visitante 1",
+        "provisional": True,
+        "confidence": "certo",
+    }
     assert intro.greet_candidate()["key"] == "visitante"
 
-    print("cumprimento: candidato com certeza, faixa da intimidade, cooldown de 3 h, visitante: ok")
+    print(
+        "cumprimento: candidato com certeza, faixa da intimidade, cooldown de 3 h, visitante: ok"
+    )
 
 
 # =========================
 # 4. CURIOSIDADE POR PESSOA
 # =========================
 
+
 def test_curiosity_per_person():
 
-    from cosmo.data.database.repositories.curiosity_repository import CuriosityRepository
+    from cosmo.data.database.repositories.curiosity_repository import (
+        CuriosityRepository,
+    )
     from cosmo.cognition.curiosity.curiosity_manager import CuriosityManager
 
     catalog = TMP / "cur.yaml"
     catalog.write_text(
-        'curiosities:\n'
+        "curiosities:\n"
         '  - {key: p_cor, kind: pessoa, question: "Qual é a sua cor favorita?"}\n',
-        encoding="utf-8"
+        encoding="utf-8",
     )
 
     class Memory:
@@ -665,15 +745,21 @@ def test_curiosity_per_person():
     who = {"id": None}
     memory = Memory()
     manager = CuriosityManager(
-        cfg={"enabled": True, "interval_minutes": [30, 60], "max_attempts": 3,
-             "answer_window_seconds": 180, "retry_days": {"ignored": 3, "declined": 14, "unclear": 2},
-             "decline_cooldown_minutes": 240, "ignored_cooldown_minutes": 90},
+        cfg={
+            "enabled": True,
+            "interval_minutes": [30, 60],
+            "max_attempts": 3,
+            "answer_window_seconds": 180,
+            "retry_days": {"ignored": 3, "declined": 14, "unclear": 2},
+            "decline_cooldown_minutes": 240,
+            "ignored_cooldown_minutes": 90,
+        },
         repository=CuriosityRepository(TestDB("cur.db")),
         clock=clock,
         rng=random.Random(1),
         catalog_path=catalog,
         memory=memory,
-        person_getter=lambda: who["id"]
+        person_getter=lambda: who["id"],
     )
 
     # Ninguém reconhecido: pergunta de pessoa não sai.
@@ -682,7 +768,12 @@ def test_curiosity_per_person():
     # Gabriel (3): pergunta, aprende, memória dele.
     who["id"] = 3
     item = manager.next_question()
-    assert item and item["key"] == "p_cor" and item["person_id"] == 3 and item["per_person"]
+    assert (
+        item
+        and item["key"] == "p_cor"
+        and item["person_id"] == 3
+        and item["per_person"]
+    )
     manager.mark_asked(item, item["question"])
     assert manager.on_learned("a cor favorita dele é verde")
     assert memory.saved == [("a cor favorita dele é verde", 3)]
@@ -701,7 +792,9 @@ def test_curiosity_per_person():
     assert manager.next_question() is None
 
     # Pergunta só para o Gabriel (gerada para ele).
-    assert manager.add_item("llm_x", "pessoa", "Como foi a prova de matemática?", person_id=3, source="llm")
+    assert manager.add_item(
+        "llm_x", "pessoa", "Como foi a prova de matemática?", person_id=3, source="llm"
+    )
     item = manager.next_question()
     assert item and item["key"] == "llm_x" and item["person_id"] == 3
     who["id"] = 4
@@ -714,7 +807,7 @@ def test_curiosity_per_person():
     for pid in (3, 4):
         manager.repo.db.execute(
             "INSERT OR IGNORE INTO persons(id, name, provisional) VALUES(?, ?, 0)",
-            (pid, f"p{pid}")
+            (pid, f"p{pid}"),
         )
     preg.merge_into(4, 3)
     rows = manager.repo.db.fetchall("SELECT * FROM curiosity_person")
@@ -725,7 +818,9 @@ def test_curiosity_per_person():
 
     # Gerador das 4h: pergunta para uma pessoa específica.
     from cosmo.cognition.curiosity.curiosity_generator import (
-        CuriosityGenerator, parse_questions, parse_questions_full,
+        CuriosityGenerator,
+        parse_questions,
+        parse_questions_full,
     )
 
     text = (
@@ -748,7 +843,7 @@ def test_curiosity_per_person():
         llm=llm,
         reflection_day=lambda: None,
         sources=lambda: (["(Gabriel) gosta de verde"], ["tenho prova"]),
-        persons=lambda: {3: "Gabriel"}
+        persons=lambda: {3: "Gabriel"},
     )
     added = asyncio.run(generator.generate())
     by_question = {item["question"]: item["person_id"] for item in added}
@@ -756,12 +851,16 @@ def test_curiosity_per_person():
     assert by_question["Qual seu doce preferido?"] is None  # id 99 não existe
     assert by_question["Quem rega as plantas?"] is None
 
-    print("curiosidade: por pessoa (mesma pergunta para outra, nunca de novo à mesma), gerada para alguém: ok")
+    print(
+        "curiosidade: por pessoa (mesma pergunta para outra, nunca de novo à mesma), gerada para alguém: ok"
+    )
 
 
 def test_curiosity_migration_seed():
 
-    from cosmo.data.database.repositories.curiosity_repository import CuriosityRepository
+    from cosmo.data.database.repositories.curiosity_repository import (
+        CuriosityRepository,
+    )
 
     db = TestDB("cur_mig.db")
     db.execute(
@@ -778,7 +877,9 @@ def test_curiosity_migration_seed():
     old.add("p_comida", "pessoa", "Qual é a sua comida favorita?")
     old.add("p_time", "pessoa", "Você torce pra algum time?")
     db.execute("UPDATE curiosities SET status='learned', memory_id=1 WHERE key='p_cor'")
-    db.execute("UPDATE curiosities SET status='learned', memory_id=2 WHERE key='p_comida'")
+    db.execute(
+        "UPDATE curiosities SET status='learned', memory_id=2 WHERE key='p_comida'"
+    )
 
     repo = CuriosityRepository(db)
     repo.ensure_table()
@@ -791,12 +892,15 @@ def test_curiosity_migration_seed():
         keys = [item["key"] for item in repo.askable(10**10, pid)]
         assert keys == ["p_time"], (pid, keys)
 
-    print("curiosidade: migração semeia as aprendidas com dono; sem dono não voltam: ok")
+    print(
+        "curiosidade: migração semeia as aprendidas com dono; sem dono não voltam: ok"
+    )
 
 
 # =========================
 # 5. AVISO DO CADASTRO
 # =========================
+
 
 def test_announcer_waits_for_presence():
 
@@ -811,7 +915,6 @@ def test_announcer_waits_for_presence():
     previous = behavior_engine.present
 
     try:
-
         behavior_engine.present = False
         assert announcer._can_speak() is False
 
@@ -819,7 +922,6 @@ def test_announcer_waits_for_presence():
         assert announcer._can_speak() is True
 
     finally:
-
         behavior_engine.present = previous
 
     print("aviso do cadastro: vale 10 min e espera a pessoa estar presente: ok")
@@ -828,6 +930,7 @@ def test_announcer_waits_for_presence():
 # =========================
 # 6. WEBUI
 # =========================
+
 
 def test_webui_memories():
 
@@ -838,10 +941,11 @@ def test_webui_memories():
 
     pid = person_repository.create("Gabriel")
     person_repository.set_intimacy(pid, 42.0, "x", 0, None)
-    memory_manager.save_memory("explicit", "Gabriel gosta de jogar xadrez", 4, person_id=pid)
+    memory_manager.save_memory(
+        "explicit", "Gabriel gosta de jogar xadrez", 4, person_id=pid
+    )
 
     try:
-
         people = {p["id"]: p for p in client.get("/api/persons").json()["pessoas"]}
         person = people[pid]
         # 42 + 1 da memória guardada.
@@ -859,7 +963,6 @@ def test_webui_memories():
         assert "persons.js?v=20261207-r2" in page and "persons-memories" in page
 
     finally:
-
         person_repository.delete(pid)
 
     print("WebUI: intimidade, faixa, nº e lista de memórias, apagar memória: ok")

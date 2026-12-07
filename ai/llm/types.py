@@ -7,9 +7,7 @@ from dataclasses import dataclass, field
 
 
 # Segredos que nunca podem ir para log/status.
-_SECRET_PATTERNS = re.compile(
-    r"(Bearer\s+\S+|sk-\S+|gsk_\S+|AIza\S+)"
-)
+_SECRET_PATTERNS = re.compile(r"(Bearer\s+\S+|sk-\S+|gsk_\S+|AIza\S+)")
 
 
 def mask_secrets(text) -> str:
@@ -25,7 +23,6 @@ LAYER_TEMPLATE = "template"
 
 @dataclass
 class LLMResult:
-
     text: str
     provider: str
     model: str | None
@@ -44,7 +41,6 @@ class LLMResult:
 
 @dataclass
 class ProviderResponse:
-
     text: str
     model: str
     prompt_tokens: int | None = None
@@ -53,21 +49,20 @@ class ProviderResponse:
 
 
 # Tipos de falha que o circuit breaker entende.
-ERR_RATE_LIMIT = "rate_limit"        # 429
-ERR_AUTH = "auth"                    # 401/403
-ERR_MODEL_GONE = "model_gone"        # 404 / modelo retirado
-ERR_PAYMENT = "payment"              # 402 (sem crédito)
-ERR_POLICY = "policy"                # 404 por política de privacidade da conta
-ERR_NETWORK = "network"              # DNS/conexão
+ERR_RATE_LIMIT = "rate_limit"  # 429
+ERR_AUTH = "auth"  # 401/403
+ERR_MODEL_GONE = "model_gone"  # 404 / modelo retirado
+ERR_PAYMENT = "payment"  # 402 (sem crédito)
+ERR_POLICY = "policy"  # 404 por política de privacidade da conta
+ERR_NETWORK = "network"  # DNS/conexão
 ERR_TIMEOUT = "timeout"
-ERR_SERVER = "server"                # 5xx
-ERR_BAD_REQUEST = "bad_request"      # outros 4xx
-ERR_BAD_RESPONSE = "bad_response"    # 200 sem texto / JSON inválido
-ERR_MODERATION = "moderation"        # pedido recusado por moderação (403)
+ERR_SERVER = "server"  # 5xx
+ERR_BAD_REQUEST = "bad_request"  # outros 4xx
+ERR_BAD_RESPONSE = "bad_response"  # 200 sem texto / JSON inválido
+ERR_MODERATION = "moderation"  # pedido recusado por moderação (403)
 
 
 class ProviderError(Exception):
-
     def __init__(
         self,
         kind: str,
@@ -75,7 +70,7 @@ class ProviderError(Exception):
         status: int | None = None,
         retry_after: float | None = None,
         rate_limit_scope: str | None = None,
-        reached_server: bool | None = None
+        reached_server: bool | None = None,
     ):
 
         super().__init__(mask_secrets(message))
@@ -83,9 +78,7 @@ class ProviderError(Exception):
         self.kind = kind
         # O pedido chegou ao servidor (conta no orçamento)?
         self.reached_server = (
-            status is not None
-            if reached_server is None
-            else reached_server
+            status is not None if reached_server is None else reached_server
         )
         self.status = status
         self.retry_after = retry_after

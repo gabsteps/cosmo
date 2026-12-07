@@ -21,7 +21,6 @@ DEFAULT_MAX_CHARS = 300
 
 
 def truncate_words(text: str, max_chars: int) -> str:
-
     """Corta em max_chars na última palavra inteira e põe "…"."""
 
     text = (text or "").strip()
@@ -44,24 +43,21 @@ def _setting(key: str, default):
         value = config.get("conversation", key, default=default)
         return type(default)(value)
 
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return default
 
 
 class ConversationManager:
-
     def __init__(
         self,
         max_messages: int | None = None,
         max_age_seconds: float | None = None,
         max_chars: int | None = None,
-        clock=time.time
+        clock=time.time,
     ):
 
         if max_messages is None:
-            max_messages = _setting(
-                "history_max_messages", DEFAULT_MAX_MESSAGES
-            )
+            max_messages = _setting("history_max_messages", DEFAULT_MAX_MESSAGES)
 
         if max_age_seconds is None:
             max_age_seconds = _setting(
@@ -69,65 +65,39 @@ class ConversationManager:
             )
 
         if max_chars is None:
-            max_chars = _setting(
-                "history_max_chars", DEFAULT_MAX_CHARS
-            )
+            max_chars = _setting("history_max_chars", DEFAULT_MAX_CHARS)
 
         self.max_messages = max(1, int(max_messages))
         self.max_age_seconds = float(max_age_seconds)
         self.max_chars = int(max_chars)
         self.clock = clock
 
-        self.history = deque(
-            maxlen=self.max_messages
-        )
+        self.history = deque(maxlen=self.max_messages)
 
-    def _append(
-        self,
-        role: str,
-        text: str,
-        spontaneous: bool = False
-    ) -> None:
+    def _append(self, role: str, text: str, spontaneous: bool = False) -> None:
 
         text = (text or "").strip()
 
         if not text:
             return
 
-        message = {
-            "role": role,
-            "content": text,
-            "at": self.clock()
-        }
+        message = {"role": role, "content": text, "at": self.clock()}
 
         if spontaneous:
             message["spontaneous"] = True
 
-        self.history.append(
-            message
-        )
+        self.history.append(message)
 
-    def add_user_message(
-        self,
-        text: str
-    ) -> None:
+    def add_user_message(self, text: str) -> None:
 
         self._append("user", text)
 
-    def add_assistant_message(
-        self,
-        text: str,
-        spontaneous: bool = False
-    ) -> None:
-
+    def add_assistant_message(self, text: str, spontaneous: bool = False) -> None:
         """spontaneous: fala por iniciativa própria (F2.1), sem pergunta."""
 
         self._append("assistant", text, spontaneous)
 
-    def get_history(
-        self
-    ) -> list[dict[str, str]]:
-
+    def get_history(self) -> list[dict[str, str]]:
         """Mensagens dentro da janela de tempo, truncadas."""
 
         now = self.clock()
@@ -135,8 +105,7 @@ class ConversationManager:
         recent = [
             message
             for message in self.history
-            if self.max_age_seconds <= 0
-            or now - message["at"] <= self.max_age_seconds
+            if self.max_age_seconds <= 0 or now - message["at"] <= self.max_age_seconds
         ]
 
         # Não começa com resposta solta (a fala que a motivou expirou).
@@ -151,18 +120,12 @@ class ConversationManager:
         return [
             {
                 "role": message["role"],
-                "content": truncate_words(
-                    message["content"],
-                    self.max_chars
-                )
+                "content": truncate_words(message["content"], self.max_chars),
             }
             for message in recent
         ]
 
-    def seconds_since_last(
-        self
-    ) -> float | None:
-
+    def seconds_since_last(self) -> float | None:
         """Segundos desde a última mensagem (None sem histórico)."""
 
         if not self.history:
@@ -170,19 +133,13 @@ class ConversationManager:
 
         return max(0.0, self.clock() - self.history[-1]["at"])
 
-    def clear(
-        self
-    ) -> None:
+    def clear(self) -> None:
 
         self.history.clear()
 
-    def size(
-        self
-    ) -> int:
+    def size(self) -> int:
 
-        return len(
-            self.history
-        )
+        return len(self.history)
 
 
 conversation_manager = ConversationManager()

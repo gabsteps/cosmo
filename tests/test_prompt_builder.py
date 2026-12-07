@@ -26,7 +26,9 @@ from cosmo.cognition.personality.personality_persistence import (
 )
 
 
-PROFILES = Path(__file__).resolve().parents[1] / "cognition" / "personality" / "profiles"
+PROFILES = (
+    Path(__file__).resolve().parents[1] / "cognition" / "personality" / "profiles"
+)
 
 # Termos que o Cosmo (e os textos que o guiam) nunca usam.
 FORBIDDEN = (
@@ -44,7 +46,7 @@ FORBIDDEN = (
 # F1.6: +20 (+80 caracteres: "Comece com [emoção]: ...").
 # F3.3 + F3.4: +35 (+140 caracteres: "Evite repetir" e o mundo no fim;
 # compacto: +10, só a presença).
-MAX_SYSTEM_TOKENS = 540          # perfil padrão (meta ~450)
+MAX_SYSTEM_TOKENS = 540  # perfil padrão (meta ~450)
 MAX_SYSTEM_TOKENS_EXTREME = 655  # todos os parâmetros nos extremos
 MAX_COMPACT_TOKENS = 170
 
@@ -61,7 +63,6 @@ RULE_SENTENCE = re.compile(re.escape(MACHINE_RULE_PREFIX) + r"[^.]*\.")
 
 
 def check_clean(label: str, text: str) -> None:
-
     """
     Nenhum termo proibido. Só a frase da regra ("Nunca diga que é
     robô, assistente...") pode nomeá-los; ela é retirada antes.
@@ -76,10 +77,7 @@ def check_clean(label: str, text: str) -> None:
 
 def load_persona():
 
-    return PersonaManager(
-        profiles_path=str(PROFILES),
-        active_profile="cosmo"
-    ).load()
+    return PersonaManager(profiles_path=str(PROFILES), active_profile="cosmo").load()
 
 
 def test_profile_fields(persona):
@@ -104,9 +102,7 @@ def test_sizes(persona, builder):
 
     personality_state.load_from_persona(persona.parameters)
 
-    system = builder.build_system_prompt(
-        persona, world=FULL_WORLD, avoid=FULL_AVOID
-    )
+    system = builder.build_system_prompt(persona, world=FULL_WORLD, avoid=FULL_AVOID)
     compact = builder.build_compact_prompt(
         persona, presence="Tem alguém na sua frente agora."
     )
@@ -129,14 +125,13 @@ def test_sizes(persona, builder):
     assert estimate_tokens(compact) <= MAX_COMPACT_TOKENS, estimate_tokens(compact)
 
     for value in (0, 100):
-        personality_state.load_from_persona(
-            {key: value for key in persona.parameters}
-        )
+        personality_state.load_from_persona({key: value for key in persona.parameters})
         extreme = builder.build_system_prompt(
             persona, world=FULL_WORLD, avoid=FULL_AVOID
         )
         assert estimate_tokens(extreme) <= MAX_SYSTEM_TOKENS_EXTREME, (
-            value, estimate_tokens(extreme)
+            value,
+            estimate_tokens(extreme),
         )
 
     personality_state.load_from_persona(persona.parameters)
@@ -207,12 +202,16 @@ def test_time_line(persona, builder):
     assert time_line(datetime(2026, 12, 5, 1, 42)) == (
         "Agora: sábado, 01:42, madrugada."
     )
-    assert time_line(datetime(2026, 12, 7, 9, 5)) == (
-        "Agora: segunda, 09:05, manhã."
-    )
+    assert time_line(datetime(2026, 12, 7, 9, 5)) == ("Agora: segunda, 09:05, manhã.")
     assert [day_period(h) for h in (0, 5, 6, 11, 12, 17, 18, 23)] == [
-        "madrugada", "madrugada", "manhã", "manhã",
-        "tarde", "tarde", "noite", "noite",
+        "madrugada",
+        "madrugada",
+        "manhã",
+        "manhã",
+        "tarde",
+        "tarde",
+        "noite",
+        "noite",
     ]
 
     assert gap_line(None) == "" and gap_line(3599) == ""
@@ -228,12 +227,8 @@ def test_time_line(persona, builder):
     assert system.splitlines()[-1] == "Agora: domingo, 23:10, noite."
     assert system.index("Seu jeito agora") < system.index("Agora: domingo")
 
-    gap = builder.build_system_prompt(
-        persona, now=night, since_last_seconds=4 * 3600
-    )
-    assert gap.endswith(
-        "Agora: domingo, 23:10, noite. A última conversa foi há 4 h."
-    )
+    gap = builder.build_system_prompt(persona, now=night, since_last_seconds=4 * 3600)
+    assert gap.endswith("Agora: domingo, 23:10, noite. A última conversa foi há 4 h.")
 
     compact = builder.build_compact_prompt(persona, now=night)
     assert compact.endswith("Agora: domingo, 23:10, noite.")
@@ -306,10 +301,14 @@ def test_no_machine_terms_anywhere(persona, builder):
         handler.format_status(
             {
                 "uptime_seconds": 60,
-                "system": {"temperature_celsius": 50, "cpu_percent": 5, "memory_percent": 40},
+                "system": {
+                    "temperature_celsius": 50,
+                    "cpu_percent": 5,
+                    "memory_percent": 40,
+                },
                 "llm": {"providers": {"groq": "ok"}},
             }
-        )
+        ),
     )
 
     print("[TEST] nenhum termo de máquina nos textos do personagem")
@@ -318,20 +317,17 @@ def test_no_machine_terms_anywhere(persona, builder):
 def test_state_merge_and_version(persona, builder):
 
     with tempfile.TemporaryDirectory() as tmp:
-
-        persistence = PersonalityPersistence(
-            state_file=Path(tmp) / "state.json"
-        )
+        persistence = PersonalityPersistence(state_file=Path(tmp) / "state.json")
 
         # Estado antigo de produção, sem versão.
         persistence.state_file.write_text(
             json.dumps(
                 {
                     "active_profile": "cosmo",
-                    "parameters": {"humor": 90, "honesty": 20, "sarcasm": 90}
+                    "parameters": {"humor": 90, "honesty": 20, "sarcasm": 90},
                 }
             ),
-            encoding="utf-8"
+            encoding="utf-8",
         )
 
         merged = persistence.load_merged("cosmo", persona.version, persona.parameters)

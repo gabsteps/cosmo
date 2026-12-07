@@ -31,14 +31,9 @@ from cosmo.ai.llm.types import (
 
 
 class OpenAICompatibleProvider(BaseProvider):
-
     type_name = "openai_compatible"
 
-    def __init__(
-        self,
-        cfg: dict,
-        defaults: dict | None = None
-    ):
+    def __init__(self, cfg: dict, defaults: dict | None = None):
 
         super().__init__(cfg, defaults)
 
@@ -53,12 +48,10 @@ class OpenAICompatibleProvider(BaseProvider):
         self.discovery_max_models = int(discovery.get("max_models", 8))
         self.discovery_free_only = bool(discovery.get("free_only", True))
         self.discovery_prefer = [
-            str(item).lower()
-            for item in (discovery.get("prefer") or [])
+            str(item).lower() for item in (discovery.get("prefer") or [])
         ]
         self.discovery_exclude = [
-            str(item).lower()
-            for item in (discovery.get("exclude") or [])
+            str(item).lower() for item in (discovery.get("exclude") or [])
         ]
         self.discovery_min_context = int(discovery.get("min_context", 0))
         # Ignora modelo grátis que expira em menos de N dias.
@@ -107,13 +100,10 @@ class OpenAICompatibleProvider(BaseProvider):
         result = []
 
         for model in configured:
-
             if model in self._discovered_set or not self.discovery_skip_missing:
-
                 result.append(model)
 
             elif model not in self._missing_logged:
-
                 self._missing_logged.add(model)
 
                 logger.info(
@@ -122,7 +112,6 @@ class OpenAICompatibleProvider(BaseProvider):
                 )
 
         for model in self._discovered:
-
             if model not in result:
                 result.append(model)
 
@@ -138,7 +127,6 @@ class OpenAICompatibleProvider(BaseProvider):
         task = self._discovery_task
 
         if task is not None and not task.done():
-
             task.cancel()
 
             try:
@@ -149,19 +137,14 @@ class OpenAICompatibleProvider(BaseProvider):
 
         await super().aclose()
 
-    def on_model_gone(
-        self,
-        model: str
-    ) -> None:
+    def on_model_gone(self, model: str) -> None:
 
         # 404/410 de um modelo: a lista em cache está velha.
         if self.discovery_enabled and self._discovered is not None:
-
             self._discovery_stale = True
             self._discovery_failed_at = 0.0
 
     async def fetch_quota(self) -> dict | None:
-
         """
         Lê a cota diária informada pelo provider, se quota_url
         estiver configurada. Formato esperado (OpenRouter):
@@ -175,7 +158,7 @@ class OpenAICompatibleProvider(BaseProvider):
             "GET",
             self.quota_url.replace("${base}", self.base_url),
             timeout=self.quota_timeout,
-            headers={"Authorization": f"Bearer {self.api_key()}"}
+            headers={"Authorization": f"Bearer {self.api_key()}"},
         )
 
         if response.status_code != 200:
@@ -216,7 +199,6 @@ class OpenAICompatibleProvider(BaseProvider):
         return True
 
     async def _refresh_discovery(self) -> None:
-
         """
         Descoberta como task única de fundo: quem chama só aguarda
         (shield). Se o pedido desistir de esperar, a task segue e
@@ -227,23 +209,18 @@ class OpenAICompatibleProvider(BaseProvider):
         loop = asyncio.get_running_loop()
 
         if task is None or task.done() or task.get_loop() is not loop:
-
             if not self._discovery_needed():
                 return
 
             task = loop.create_task(
-                self._run_discovery(),
-                name=f"LLMDiscovery:{self.name}"
+                self._run_discovery(), name=f"LLMDiscovery:{self.name}"
             )
 
             self._discovery_task = task
 
         await asyncio.shield(task)
 
-    def _discovery_failed(
-        self,
-        reason: str
-    ) -> None:
+    def _discovery_failed(self, reason: str) -> None:
 
         self._discovery_failed_at = time.monotonic()
         self._discovery_error = mask_secrets(reason)[:200]
@@ -256,23 +233,19 @@ class OpenAICompatibleProvider(BaseProvider):
     async def _run_discovery(self) -> None:
 
         try:
-
             all_free, models = await self._fetch_free_models()
 
         except asyncio.CancelledError:
-
             self._discovery_failed("cancelada")
 
             raise
 
         except Exception as error:
-
             self._discovery_failed(str(error))
 
             return
 
         if not all_free or not models:
-
             # Lista vazia/truncada não é cache válido.
             self._discovery_failed(
                 f"lista sem modelos grátis utilizáveis "
@@ -307,7 +280,7 @@ class OpenAICompatibleProvider(BaseProvider):
             "GET",
             url.replace("${base}", self.base_url),
             timeout=self.discovery_timeout,
-            headers=headers
+            headers=headers,
         )
 
         if response.status_code != 200:
@@ -319,7 +292,6 @@ class OpenAICompatibleProvider(BaseProvider):
         candidates = []
 
         for position, item in enumerate(data):
-
             model_id = str(item.get("id") or "")
 
             if not model_id:
@@ -349,7 +321,6 @@ class OpenAICompatibleProvider(BaseProvider):
             rank = len(self.discovery_prefer)
 
             for index, pattern in enumerate(self.discovery_prefer):
-
                 if pattern in lowered:
                     rank = index
                     break
@@ -359,14 +330,10 @@ class OpenAICompatibleProvider(BaseProvider):
         candidates.sort()
 
         return all_free, [
-            model_id
-            for _, _, model_id in candidates[:self.discovery_max_models]
+            model_id for _, _, model_id in candidates[: self.discovery_max_models]
         ]
 
-    def _expires_late_enough(
-        self,
-        item: dict
-    ) -> bool:
+    def _expires_late_enough(self, item: dict) -> bool:
 
         value = item.get("expiration_date")
 
@@ -374,7 +341,6 @@ class OpenAICompatibleProvider(BaseProvider):
             return True
 
         try:
-
             when = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
 
             if when.tzinfo is None:
@@ -396,14 +362,13 @@ class OpenAICompatibleProvider(BaseProvider):
         pricing = item.get("pricing") or {}
 
         try:
-
             return (
                 float(pricing.get("prompt", 1)) == 0
                 and float(pricing.get("completion", 1)) == 0
                 and float(pricing.get("request", 0) or 0) == 0
             )
 
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return False
 
     @staticmethod
@@ -427,7 +392,6 @@ class OpenAICompatibleProvider(BaseProvider):
         status = super().status()
 
         if self.discovery_enabled:
-
             status["discovery"] = {
                 "models": self._discovered,
                 "age_seconds": (
@@ -453,7 +417,7 @@ class OpenAICompatibleProvider(BaseProvider):
         messages: list[dict],
         max_tokens: int | None,
         purpose: str,
-        stream: bool
+        stream: bool,
     ) -> tuple[dict, bytes]:
 
         payload = {
@@ -490,9 +454,8 @@ class OpenAICompatibleProvider(BaseProvider):
         timeout: float,
         meta: dict,
         daily_reset_in: float | None = None,
-        purpose: str = "chat"
+        purpose: str = "chat",
     ):
-
         """
         Chat completions com stream: true (SSE). Só delta.content vira
         texto; raciocínio (delta.reasoning*) é contado e descartado.
@@ -515,14 +478,11 @@ class OpenAICompatibleProvider(BaseProvider):
                 timeout=timeout,
                 daily_reset_in=daily_reset_in,
                 headers=headers,
-                content=content
+                content=content,
             )
         ) as lines:
-
             async for line in lines:
-
                 if not line.strip().startswith("data:"):
-
                     if not sse and len(plain) < 2000:
                         plain.append(line)
 
@@ -539,30 +499,24 @@ class OpenAICompatibleProvider(BaseProvider):
                     chunk = json.loads(data)
 
                 except ValueError as error:
-
                     raise ProviderError(
-                        ERR_BAD_RESPONSE,
-                        "JSON inválido no stream",
-                        status=200
+                        ERR_BAD_RESPONSE, "JSON inválido no stream", status=200
                     ) from error
 
                 if not isinstance(chunk, dict):
                     continue
 
                 if chunk.get("error") and not chunk.get("choices"):
-
                     raise ProviderError(
                         ERR_BAD_RESPONSE,
                         f"erro no stream: {str(chunk['error'])[:200]}",
-                        status=200
+                        status=200,
                     )
 
                 if chunk.get("model"):
                     meta["model"] = str(chunk["model"])
 
-                usage = chunk.get("usage") or (
-                    chunk.get("x_groq") or {}
-                ).get("usage")
+                usage = chunk.get("usage") or (chunk.get("x_groq") or {}).get("usage")
 
                 if isinstance(usage, dict):
                     meta["prompt_tokens"] = usage.get("prompt_tokens")
@@ -570,7 +524,6 @@ class OpenAICompatibleProvider(BaseProvider):
                     meta["total_tokens"] = usage.get("total_tokens")
 
                 for choice in chunk.get("choices") or []:
-
                     delta = choice.get("delta") or {}
 
                     if delta.get("reasoning") or delta.get("reasoning_content"):
@@ -585,16 +538,14 @@ class OpenAICompatibleProvider(BaseProvider):
                         yield text
 
         if not sse and "".join(plain).strip():
-
             try:
                 data = json.loads("\n".join(plain))
 
             except ValueError as error:
-
                 raise ProviderError(
                     ERR_BAD_RESPONSE,
                     "resposta sem stream e sem JSON válido",
-                    status=200
+                    status=200,
                 ) from error
 
             response = self._parse_completion(data, model)
@@ -615,7 +566,7 @@ class OpenAICompatibleProvider(BaseProvider):
         max_tokens: int | None,
         timeout: float,
         daily_reset_in: float | None = None,
-        purpose: str = "chat"
+        purpose: str = "chat",
     ) -> ProviderResponse:
 
         headers, content = self._chat_request(
@@ -627,74 +578,56 @@ class OpenAICompatibleProvider(BaseProvider):
             f"{self.base_url}/chat/completions",
             timeout=timeout,
             headers=headers,
-            content=content
+            content=content,
         )
 
         if response.status_code != 200:
-            raise self.classify_http_error(
-                response,
-                daily_reset_in=daily_reset_in
-            )
+            raise self.classify_http_error(response, daily_reset_in=daily_reset_in)
 
         try:
-
             data = response.json()
 
         except ValueError as error:
-
             raise ProviderError(
-                ERR_BAD_RESPONSE,
-                "JSON inválido na resposta",
-                status=200
+                ERR_BAD_RESPONSE, "JSON inválido na resposta", status=200
             ) from error
 
         return self._parse_completion(data, model)
 
-    def _parse_completion(
-        self,
-        data,
-        model: str
-    ) -> ProviderResponse:
+    def _parse_completion(self, data, model: str) -> ProviderResponse:
 
         # Alguns gateways devolvem 200 com {"error": {...}}.
         if isinstance(data, dict) and data.get("error") and not data.get("choices"):
-
             error = data["error"]
             code = error.get("code") if isinstance(error, dict) else None
 
             raise ProviderError(
                 ERR_BAD_RESPONSE,
                 f"erro no corpo: {str(error)[:200]}",
-                status=code if isinstance(code, int) else 200
+                status=code if isinstance(code, int) else 200,
             )
 
         try:
-
             choice = data["choices"][0]
             message = choice["message"]
 
         except (KeyError, IndexError, TypeError) as error:
-
             raise ProviderError(
-                ERR_BAD_RESPONSE,
-                f"resposta sem choices: {str(data)[:200]}",
-                status=200
+                ERR_BAD_RESPONSE, f"resposta sem choices: {str(data)[:200]}", status=200
             ) from error
 
         text = clean_text(message.get("content"))
 
         if not text:
-
             reasoning = bool(
-                message.get("reasoning")
-                or message.get("reasoning_content")
+                message.get("reasoning") or message.get("reasoning_content")
             )
 
             raise ProviderError(
                 ERR_BAD_RESPONSE,
                 f"resposta vazia (sem content; finish_reason="
                 f"{choice.get('finish_reason')}, raciocínio={reasoning})",
-                status=200
+                status=200,
             )
 
         usage = data.get("usage") or {}

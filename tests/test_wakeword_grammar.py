@@ -14,21 +14,13 @@ import numpy as np
 
 from cosmo.audio.wakeword import wakeword_engine as engine_module
 
-from cosmo.audio.wakeword.wakeword_engine import (
-    wakeword_engine
-)
+from cosmo.audio.wakeword.wakeword_engine import wakeword_engine
 
-from cosmo.core.config.settings_manager import (
-    config
-)
+from cosmo.core.config.settings_manager import config
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.logger.logger_manager import logger
 
-from cosmo.tests.test_microphone_stream import (
-    LogCapture
-)
+from cosmo.tests.test_microphone_stream import LogCapture
 
 
 def main():
@@ -37,9 +29,7 @@ def main():
 
     engine.reset()
 
-    print(
-        f"[TEST] gramática={engine.grammar} min_conf={engine.min_confidence}"
-    )
+    print(f"[TEST] gramática={engine.grammar} min_conf={engine.min_confidence}")
 
     assert engine.grammar_enabled
     assert "cosmo" in engine.grammar and engine.grammar[-1] == "[unk]"
@@ -48,16 +38,12 @@ def main():
     assert engine._detect_word_from_text("[unk] cosmo") == "cosmo"
 
     for decoy in config.get("wakeword", "grammar_decoys", default=None) or ():
-
         assert decoy in engine.grammar, decoy
         assert engine._detect_word_from_text(decoy) is None, decoy
 
-    print(
-        "\n[TEST] Confiança mínima no resultado final"
-    )
+    print("\n[TEST] Confiança mínima no resultado final")
 
     class FakeFinal:
-
         def __init__(self, conf):
             self.conf = conf
 
@@ -65,17 +51,18 @@ def main():
             return True
 
         def Result(self):
-            return json.dumps({
-                "text": "cosmo",
-                "result": [{"word": "cosmo", "conf": self.conf}],
-            })
+            return json.dumps(
+                {
+                    "text": "cosmo",
+                    "result": [{"word": "cosmo", "conf": self.conf}],
+                }
+            )
 
     real_recognizer = engine.recognizer
 
     loud = (np.ones(2048) * 3000).astype("<i2").tobytes()
 
     try:
-
         engine.min_confidence = 0.7
 
         engine.recognizer = FakeFinal(0.55)
@@ -89,26 +76,20 @@ def main():
         high = engine.process_audio(loud, rms=3000.0, energy_threshold=400)
 
     finally:
-
         engine.recognizer = real_recognizer
 
         engine.min_confidence = float(
             config.get("wakeword", "min_confidence", default=0.0) or 0.0
         )
 
-    print(
-        f"[TEST] conf 0.55 -> {low} ({low_log}); conf 0.93 -> {high}"
-    )
+    print(f"[TEST] conf 0.55 -> {low} ({low_log}); conf 0.93 -> {high}")
 
     assert low is None and "confiança 0.55" in low_log[0], low_log
     assert high == "cosmo", high
 
-    print(
-        "\n[TEST] Parcial com a wake word fecha o final na hora"
-    )
+    print("\n[TEST] Parcial com a wake word fecha o final na hora")
 
     class FakePartial(FakeFinal):
-
         finals = 0
 
         def AcceptWaveform(self, data):
@@ -126,7 +107,6 @@ def main():
     logger.addHandler(handler)
 
     try:
-
         engine.min_confidence = 0.6
 
         engine.recognizer = FakePartial(0.4)
@@ -138,7 +118,6 @@ def main():
         accepted = engine.process_audio(loud, rms=3000.0, energy_threshold=400)
 
     finally:
-
         engine.recognizer = real_recognizer
 
         engine.min_confidence = float(
@@ -160,7 +139,9 @@ def main():
 
     assert rejected is None and accepted == "cosmo"
     assert FakePartial.finals == 2
-    assert rejections == ["Wake word rejeitada por confiança: cosmo 0.40 < 0.60"], rejections
+    assert rejections == ["Wake word rejeitada por confiança: cosmo 0.40 < 0.60"], (
+        rejections
+    )
 
     # Ruído branco alto (passa o gate de energia) por 3 s.
     rng = np.random.default_rng(1)
@@ -168,36 +149,24 @@ def main():
     detected = []
 
     for _ in range(24):
-
         chunk = rng.normal(0, 2000, 2048).clip(-32768, 32767).astype("<i2")
 
-        word = engine.process_audio(
-            chunk.tobytes(),
-            rms=2000.0,
-            energy_threshold=400
-        )
+        word = engine.process_audio(chunk.tobytes(), rms=2000.0, energy_threshold=400)
 
         if word:
             detected.append(word)
 
-    final = json.loads(
-        engine.recognizer.FinalResult()
-    ).get("text", "")
+    final = json.loads(engine.recognizer.FinalResult()).get("text", "")
 
-    print(
-        f"[TEST] ruído: detecções={detected}, final={final!r}"
-    )
+    print(f"[TEST] ruído: detecções={detected}, final={final!r}")
 
     assert not detected, detected
 
-    print(
-        "\n[TEST] Gramática recusada -> vocabulário completo"
-    )
+    print("\n[TEST] Gramática recusada -> vocabulário completo")
 
     original = engine_module.KaldiRecognizer
 
     class Picky:
-
         def __init__(self, model, sample_rate, *grammar):
 
             if grammar:
@@ -212,11 +181,9 @@ def main():
     engine_module.KaldiRecognizer = Picky
 
     try:
-
         engine.reset()
 
     finally:
-
         engine_module.KaldiRecognizer = original
 
         logger.removeHandler(handler)
@@ -237,11 +204,8 @@ def main():
 
     assert not isinstance(engine.recognizer, Picky)
 
-    print(
-        "\n[TEST] Gramática da wake word validada."
-    )
+    print("\n[TEST] Gramática da wake word validada.")
 
 
 if __name__ == "__main__":
-
     main()

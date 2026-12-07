@@ -32,17 +32,11 @@ from collections import deque
 from datetime import datetime
 from pathlib import Path
 
-from cosmo.core.config.settings_manager import (
-    config
-)
+from cosmo.core.config.settings_manager import config
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.logger.logger_manager import logger
 
-from cosmo.core.runtime.runtime_state import (
-    runtime_state
-)
+from cosmo.core.runtime.runtime_state import runtime_state
 
 from cosmo.cognition.behavior.catalog import (
     COST_LLM,
@@ -58,14 +52,10 @@ from cosmo.cognition.behavior.catalog import (
     in_hours,
     load_catalog,
     pick_template,
-    render
+    render,
 )
 
-from cosmo.cognition.behavior.drives import (
-    BOREDOM,
-    ENERGY,
-    Drives
-)
+from cosmo.cognition.behavior.drives import BOREDOM, ENERGY, Drives
 
 
 BASE_DIR = Path(__file__).resolve().parents[3]
@@ -122,10 +112,7 @@ def _state_dir() -> Path:
     return BASE_DIR / "cosmo" / "data" / "state"
 
 
-def _event_name(
-    name: str
-) -> str | None:
-
+def _event_name(name: str) -> str | None:
     """Constante de core/events/event_types.py (None se não existir)."""
 
     from cosmo.core.events import event_types
@@ -134,12 +121,19 @@ def _event_name(
 
 
 class Context:
-
     """O que o seletor sabe neste tick."""
 
     __slots__ = (
-        "now", "hour", "today", "present", "silence_s",
-        "drives", "absence_s", "cpu", "temp", "ran_today",
+        "now",
+        "hour",
+        "today",
+        "present",
+        "silence_s",
+        "drives",
+        "absence_s",
+        "cpu",
+        "temp",
+        "ran_today",
     )
 
     def __init__(self, **values):
@@ -149,7 +143,6 @@ class Context:
 
 
 class BehaviorEngine:
-
     def __init__(
         self,
         cfg: dict | None = None,
@@ -164,14 +157,12 @@ class BehaviorEngine:
         weights=None,
         perception=None,
         curiosity=None,
-        people=None
+        people=None,
     ):
 
         settings = dict(DEFAULTS)
         settings.update(
-            cfg
-            if cfg is not None
-            else (config.get("behavior", default={}) or {})
+            cfg if cfg is not None else (config.get("behavior", default={}) or {})
         )
 
         self.cfg = settings
@@ -181,9 +172,7 @@ class BehaviorEngine:
         self.pause_seconds = float(settings["pause_minutes"]) * 60.0
 
         self.clock = clock
-        self.now_fn = now_fn or (
-            lambda: datetime.fromtimestamp(self.clock())
-        )
+        self.now_fn = now_fn or (lambda: datetime.fromtimestamp(self.clock()))
         self.rng = rng or random.Random()
 
         self.catalog = (
@@ -195,14 +184,11 @@ class BehaviorEngine:
         drives_cfg = settings.get("drives") or {}
 
         self.drives = Drives(
-            rates=drives_cfg.get("rates"),
-            deltas=drives_cfg.get("deltas")
+            rates=drives_cfg.get("rates"), deltas=drives_cfg.get("deltas")
         )
 
         self.state_path = (
-            Path(state_path)
-            if state_path
-            else _state_dir() / STATE_FILE_NAME
+            Path(state_path) if state_path else _state_dir() / STATE_FILE_NAME
         )
 
         self._speaker = speaker or self._speak
@@ -271,16 +257,12 @@ class BehaviorEngine:
     # ---------------------------------------------------------
 
     async def run(self) -> None:
-
         """Loop do tick (task "BehaviorEngine")."""
 
         self.load()
 
         if not self.enabled:
-
-            logger.info(
-                "Comportamentos espontâneos desligados (behavior.enabled)"
-            )
+            logger.info("Comportamentos espontâneos desligados (behavior.enabled)")
 
             return
 
@@ -294,9 +276,7 @@ class BehaviorEngine:
         )
 
         try:
-
             while True:
-
                 await asyncio.sleep(self.tick_seconds)
 
                 try:
@@ -306,16 +286,12 @@ class BehaviorEngine:
                     raise
 
                 except Exception as error:
-                    logger.exception(
-                        f"BehaviorEngine: erro no tick: {error}"
-                    )
+                    logger.exception(f"BehaviorEngine: erro no tick: {error}")
 
         finally:
-
             self.save()
 
     def attach(self) -> None:
-
         """Liga a percepção (eventos) e a atividade (modo do runtime)."""
 
         if self._subscribed:
@@ -323,13 +299,9 @@ class BehaviorEngine:
 
         self._subscribed = True
 
-        runtime_state.add_mode_listener(
-            self.on_mode
-        )
+        runtime_state.add_mode_listener(self.on_mode)
 
-        from cosmo.core.events.async_event_bus import (
-            async_event_bus
-        )
+        from cosmo.core.events.async_event_bus import async_event_bus
 
         handlers = (
             ("PERSON_APPEARED", self.on_person_appeared),
@@ -346,20 +318,15 @@ class BehaviorEngine:
         missing = []
 
         for constant, handler in handlers:
-
             name = _event_name(constant)
 
             if name is None:
                 missing.append(constant)
                 continue
 
-            async_event_bus.subscribe(
-                name,
-                handler
-            )
+            async_event_bus.subscribe(name, handler)
 
         if missing:
-
             logger.info(
                 "BehaviorEngine: eventos ainda não definidos em "
                 f"event_types: {', '.join(missing)}"
@@ -377,16 +344,12 @@ class BehaviorEngine:
         self._loaded = True
 
         try:
-
-            data = json.loads(
-                self.state_path.read_text(encoding="utf-8")
-            )
+            data = json.loads(self.state_path.read_text(encoding="utf-8"))
 
         except FileNotFoundError:
             return
 
         except Exception as error:
-
             logger.warning(
                 f"BehaviorEngine: {self.state_path.name} ilegível "
                 f"({error}); começando do padrão"
@@ -399,7 +362,6 @@ class BehaviorEngine:
         engine = data.get("engine") or {}
 
         try:
-
             self.paused_until = float(engine.get("paused_until") or 0.0)
             self.last_behavior_id = engine.get("last_behavior")
             self.last_behavior_at = engine.get("last_behavior_at")
@@ -419,10 +381,7 @@ class BehaviorEngine:
             )
 
         except (TypeError, ValueError) as error:
-
-            logger.warning(
-                f"BehaviorEngine: estado do motor inválido ({error})"
-            )
+            logger.warning(f"BehaviorEngine: estado do motor inválido ({error})")
 
     def save(self) -> bool:
 
@@ -440,17 +399,12 @@ class BehaviorEngine:
         }
 
         try:
-
-            self.state_path.parent.mkdir(
-                parents=True,
-                exist_ok=True
-            )
+            self.state_path.parent.mkdir(parents=True, exist_ok=True)
 
             tmp = self.state_path.with_suffix(".json.tmp")
 
             tmp.write_text(
-                json.dumps(data, ensure_ascii=False, indent=1),
-                encoding="utf-8"
+                json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8"
             )
 
             os.replace(tmp, self.state_path)
@@ -460,10 +414,7 @@ class BehaviorEngine:
             return True
 
         except Exception as error:
-
-            logger.warning(
-                f"BehaviorEngine: não consegui gravar os drives: {error}"
-            )
+            logger.warning(f"BehaviorEngine: não consegui gravar os drives: {error}")
 
             return False
 
@@ -471,10 +422,7 @@ class BehaviorEngine:
     # Percepção e atividade
     # ---------------------------------------------------------
 
-    def on_mode(
-        self,
-        mode: str
-    ) -> None:
+    def on_mode(self, mode: str) -> None:
 
         if mode in RESTING_MODES:
             return
@@ -491,10 +439,7 @@ class BehaviorEngine:
         if mode == runtime_state.THINKING:
             self.drives.apply("interaction")
 
-    async def on_person_appeared(
-        self,
-        data=None
-    ) -> None:
+    async def on_person_appeared(self, data=None) -> None:
 
         now = self.clock()
 
@@ -504,26 +449,20 @@ class BehaviorEngine:
         if dark_at is not None and now - dark_at <= float(
             self.cfg["dark_presence_ttl_seconds"]
         ):
-
             # A luz voltou e a pessoa continuava ali: sem cumprimento.
             self.present = True
 
             return
 
         self.absence_s = (
-            now - self.last_left_at
-            if self.last_left_at is not None
-            else None
+            now - self.last_left_at if self.last_left_at is not None else None
         )
 
         self.present = True
         self.pending_events[TRIGGER_PERSON_APPEARED] = now
         self.drives.apply("person_appeared")
 
-    async def on_person_left(
-        self,
-        data=None
-    ) -> None:
+    async def on_person_left(self, data=None) -> None:
 
         now = self.clock()
 
@@ -533,10 +472,7 @@ class BehaviorEngine:
         self.pending_events[TRIGGER_PERSON_LEFT] = now
         self.pending_events.pop(TRIGGER_PERSON_APPEARED, None)
 
-    async def on_motion(
-        self,
-        data=None
-    ) -> None:
+    async def on_motion(self, data=None) -> None:
 
         # A visão só manda movimento fora de presença e com a câmera
         # enxergando: se o motor estava em "unknown", agora é ausente.
@@ -546,10 +482,7 @@ class BehaviorEngine:
         self.pending_events[TRIGGER_MOTION] = self.clock()
         self.drives.apply("motion")
 
-    async def on_presence_unknown(
-        self,
-        data=None
-    ) -> None:
+    async def on_presence_unknown(self, data=None) -> None:
 
         # Escuro: não dá para saber se tem alguém.
         if self.present is True or (data or {}).get("previous") in (
@@ -561,10 +494,7 @@ class BehaviorEngine:
         self.present = None
         self.pending_events.pop(TRIGGER_PERSON_APPEARED, None)
 
-    async def on_sound_loud(
-        self,
-        data=None
-    ) -> None:
+    async def on_sound_loud(self, data=None) -> None:
 
         now = self.clock()
 
@@ -572,17 +502,11 @@ class BehaviorEngine:
         self.pending_events[TRIGGER_SOUND_LOUD] = now
 
         # +10 de curiosidade no máximo 1 vez a cada 10 min.
-        if (
-            self._loud_curiosity_at is None
-            or now - self._loud_curiosity_at >= 600.0
-        ):
+        if self._loud_curiosity_at is None or now - self._loud_curiosity_at >= 600.0:
             self._loud_curiosity_at = now
             self.drives.apply({"curiosity": 10})
 
-    async def on_music(
-        self,
-        data=None
-    ) -> None:
+    async def on_music(self, data=None) -> None:
 
         self.room_silent = False
 
@@ -592,26 +516,17 @@ class BehaviorEngine:
         else:
             self.pending_events.pop(TRIGGER_MUSIC, None)
 
-    async def on_long_silence(
-        self,
-        data=None
-    ) -> None:
+    async def on_long_silence(self, data=None) -> None:
 
         self.room_silent = bool((data or {}).get("active", True))
 
-    async def on_presence_hint(
-        self,
-        data=None
-    ) -> None:
+    async def on_presence_hint(self, data=None) -> None:
 
         # Só uma pista: a presença continua como está. Vale no escuro.
         if self.present is None:
             self.pending_events[TRIGGER_PRESENCE_HINT] = self.clock()
 
-    async def on_presence_restored(
-        self,
-        data=None
-    ) -> None:
+    async def on_presence_restored(self, data=None) -> None:
 
         # A câmera voltou a enxergar (luz/boot). A visão recomeça de
         # "absent": não é uma saída (sem PERSON_LEFT nem last_left_at) e
@@ -628,40 +543,28 @@ class BehaviorEngine:
     # Convivência
     # ---------------------------------------------------------
 
-    def is_quiet_time(
-        self,
-        hour: int | None = None
-    ) -> bool:
+    def is_quiet_time(self, hour: int | None = None) -> bool:
 
         if hour is None:
             hour = self.now_fn().hour
 
-        return in_hours(
-            hour,
-            self.cfg["quiet_hours"]
-        )
+        return in_hours(hour, self.cfg["quiet_hours"])
 
     def is_paused(self) -> bool:
 
         return self.clock() < self.paused_until
 
-    def pause(
-        self,
-        seconds: float | None = None
-    ) -> None:
+    def pause(self, seconds: float | None = None) -> None:
 
         seconds = self.pause_seconds if seconds is None else seconds
 
         self.paused_until = self.clock() + float(seconds)
 
-        logger.info(
-            f"Proatividade pausada por {seconds / 60:.0f} min"
-        )
+        logger.info(f"Proatividade pausada por {seconds / 60:.0f} min")
 
         self.save()
 
     def resume(self) -> bool:
-
         """Retoma. False se não estava pausado."""
 
         if not self.is_paused():
@@ -669,18 +572,13 @@ class BehaviorEngine:
 
         self.paused_until = 0.0
 
-        logger.info(
-            "Proatividade retomada"
-        )
+        logger.info("Proatividade retomada")
 
         self.save()
 
         return True
 
-    def spoken_last_hour(
-        self,
-        now: float | None = None
-    ) -> int:
+    def spoken_last_hour(self, now: float | None = None) -> int:
 
         now = self.clock() if now is None else now
 
@@ -689,20 +587,14 @@ class BehaviorEngine:
 
         return len(self.spoken_at)
 
-    def block_reason(
-        self,
-        now: float,
-        hour: int
-    ) -> str | None:
-
+    def block_reason(self, now: float, hour: int) -> str | None:
         """Por que não pode falar agora (None = pode)."""
 
         if not self.enabled:
             return "disabled"
 
         if self._acting or (
-            self._speech_task is not None
-            and not self._speech_task.done()
+            self._speech_task is not None and not self._speech_task.done()
         ):
             return "speaking"
 
@@ -727,11 +619,9 @@ class BehaviorEngine:
         if self.spoken_last_hour(now) >= self.max_per_hour:
             return "hourly_limit"
 
-        if (
-            self.last_behavior_at is not None
-            and now - float(self.last_behavior_at)
-            < float(self.cfg["min_gap_seconds"])
-        ):
+        if self.last_behavior_at is not None and now - float(
+            self.last_behavior_at
+        ) < float(self.cfg["min_gap_seconds"]):
             return "min_gap"
 
         return None
@@ -739,9 +629,8 @@ class BehaviorEngine:
     def _session_active(self) -> bool:
 
         try:
-
             from cosmo.cognition.conversation.conversation_session import (
-                conversation_session
+                conversation_session,
             )
 
             return conversation_session.current is not None
@@ -753,10 +642,7 @@ class BehaviorEngine:
     # Tick e seleção
     # ---------------------------------------------------------
 
-    def context(
-        self,
-        now: float
-    ) -> Context:
+    def context(self, now: float) -> Context:
 
         moment = self.now_fn()
 
@@ -797,19 +683,18 @@ class BehaviorEngine:
                 [
                     int(self.cfg["evening_start_hour"]),
                     int(self.cfg["quiet_hours"][0]),
-                ]
+                ],
             ),
             present=self.present,
-            silence_seconds=now - self.last_activity_at
+            silence_seconds=now - self.last_activity_at,
         )
 
         if self.room_silent and not self.is_quiet_time(moment.hour):
-
             self.drives.apply(
                 {
-                    BOREDOM: float(
-                        self.cfg["room_silence_boredom_per_minute"]
-                    ) * dt / 60.0
+                    BOREDOM: float(self.cfg["room_silence_boredom_per_minute"])
+                    * dt
+                    / 60.0
                 }
             )
 
@@ -838,27 +723,18 @@ class BehaviorEngine:
 
         return behavior
 
-    def _expire_events(
-        self,
-        now: float
-    ) -> None:
+    def _expire_events(self, now: float) -> None:
 
         ttl = float(self.cfg["event_ttl_seconds"])
 
         for name, at in list(self.pending_events.items()):
-
             if now - at > ttl:
                 del self.pending_events[name]
 
-    def select(
-        self,
-        ctx: Context
-    ) -> Behavior | None:
+    def select(self, ctx: Context) -> Behavior | None:
 
         candidates = [
-            behavior
-            for behavior in self.catalog
-            if self._eligible(behavior, ctx)
+            behavior for behavior in self.catalog if self._eligible(behavior, ctx)
         ]
 
         if not candidates:
@@ -868,39 +744,26 @@ class BehaviorEngine:
         weights = self.behavior_weights()
 
         def score(behavior: Behavior) -> float:
-            return round(
-                behavior.priority * float(weights.get(behavior.id, 1.0)),
-                6
-            )
+            return round(behavior.priority * float(weights.get(behavior.id, 1.0)), 6)
 
         top = max(score(behavior) for behavior in candidates)
 
         return self.rng.choice(
-            [
-                behavior
-                for behavior in candidates
-                if score(behavior) == top
-            ]
+            [behavior for behavior in candidates if score(behavior) == top]
         )
 
     def behavior_weights(self) -> dict[str, float]:
 
         try:
-
             if self._weights_fn is not None:
                 return dict(self._weights_fn() or {})
 
-            from cosmo.cognition.personality.evolution import (
-                personality_evolution
-            )
+            from cosmo.cognition.personality.evolution import personality_evolution
 
             return personality_evolution.behavior_weights()
 
         except Exception as error:
-
-            logger.debug(
-                f"BehaviorEngine: pesos indisponíveis: {error}"
-            )
+            logger.debug(f"BehaviorEngine: pesos indisponíveis: {error}")
 
             return {}
 
@@ -909,9 +772,7 @@ class BehaviorEngine:
         if self._perception is not None:
             return self._perception
 
-        from cosmo.cognition.personality.evolution import (
-            personality_evolution
-        )
+        from cosmo.cognition.personality.evolution import personality_evolution
 
         return personality_evolution
 
@@ -920,25 +781,17 @@ class BehaviorEngine:
         if self._curiosity is not None:
             return self._curiosity
 
-        from cosmo.cognition.curiosity.curiosity_manager import (
-            curiosity_manager
-        )
+        from cosmo.cognition.curiosity.curiosity_manager import curiosity_manager
 
         return curiosity_manager
 
-    def _curiosity_question(
-        self,
-        now: float
-    ) -> dict | None:
+    def _curiosity_question(self, now: float) -> dict | None:
 
         try:
             return self._curiosity_source().next_question(now)
 
         except Exception as error:
-
-            logger.debug(
-                f"BehaviorEngine: curiosidade indisponível: {error}"
-            )
+            logger.debug(f"BehaviorEngine: curiosidade indisponível: {error}")
 
             return None
 
@@ -947,33 +800,21 @@ class BehaviorEngine:
         if self._people is not None:
             return self._people
 
-        from cosmo.cognition.people.introductions import (
-            introductions
-        )
+        from cosmo.cognition.people.introductions import introductions
 
         return introductions
 
-    def _unknown_person(
-        self,
-        now: float
-    ) -> dict | None:
+    def _unknown_person(self, now: float) -> dict | None:
 
         try:
             return self._people_source().ask_candidate(now)
 
         except Exception as error:
-
-            logger.debug(
-                f"BehaviorEngine: reconhecimento indisponível: {error}"
-            )
+            logger.debug(f"BehaviorEngine: reconhecimento indisponível: {error}")
 
             return None
 
-    def _eligible(
-        self,
-        behavior: Behavior,
-        ctx: Context
-    ) -> bool:
+    def _eligible(self, behavior: Behavior, ctx: Context) -> bool:
 
         # Nunca a mesma iniciativa duas vezes seguidas.
         if behavior.id == self.last_behavior_id:
@@ -990,17 +831,10 @@ class BehaviorEngine:
         if last is not None and ctx.now - last < behavior.cooldown_s:
             return False
 
-        return self._conditions_ok(
-            behavior.conditions,
-            behavior,
-            ctx
-        )
+        return self._conditions_ok(behavior.conditions, behavior, ctx)
 
     def _conditions_ok(
-        self,
-        conditions: dict,
-        behavior: Behavior,
-        ctx: Context
+        self, conditions: dict, behavior: Behavior, ctx: Context
     ) -> bool:
 
         hours = conditions.get("hours")
@@ -1009,7 +843,6 @@ class BehaviorEngine:
             return False
 
         if "present" in conditions:
-
             # Escuro/desconhecido (None) não vale nem como presente nem
             # como ausente.
             if ctx.present is None or ctx.present != bool(conditions["present"]):
@@ -1019,19 +852,14 @@ class BehaviorEngine:
             return False
 
         for key, value in (conditions.get("drives_min") or {}).items():
-
             if ctx.drives.get(key, 0.0) < float(value):
                 return False
 
         for key, value in (conditions.get("drives_max") or {}).items():
-
             if ctx.drives.get(key, 100.0) > float(value):
                 return False
 
-        if (
-            conditions.get("not_today")
-            and ctx.ran_today.get(behavior.id) == ctx.today
-        ):
+        if conditions.get("not_today") and ctx.ran_today.get(behavior.id) == ctx.today:
             return False
 
         if (
@@ -1052,30 +880,21 @@ class BehaviorEngine:
             return False
 
         if conditions.get("self_perception"):
-
             try:
                 key = self._perception_source().perception_key()
 
             except Exception as error:
-
-                logger.debug(
-                    f"BehaviorEngine: auto-percepção indisponível: {error}"
-                )
+                logger.debug(f"BehaviorEngine: auto-percepção indisponível: {error}")
 
                 key = None
 
-            if not key or (
-                behavior.variants and key not in behavior.variants
-            ):
+            if not key or (behavior.variants and key not in behavior.variants):
                 return False
 
-        if conditions.get("curiosity") and (
-            self._curiosity_question(ctx.now) is None
-        ):
+        if conditions.get("curiosity") and (self._curiosity_question(ctx.now) is None):
             return False
 
         if conditions.get("unknown_person"):
-
             person = self._unknown_person(ctx.now)
 
             if person is None:
@@ -1084,28 +903,23 @@ class BehaviorEngine:
             self._people_item = person
 
         if "min_event_age_s" in conditions and behavior.trigger != TRIGGER_TICK:
-
             at = self.pending_events.get(behavior.trigger)
 
             if at is None or ctx.now - at < float(conditions["min_event_age_s"]):
                 return False
 
         if "known_person" in conditions:
-
             try:
                 person = self._people_source().greet_candidate(
-                    ctx.now,
-                    anyone=not conditions["known_person"]
+                    ctx.now, anyone=not conditions["known_person"]
                 )
 
             except Exception as error:
-
                 logger.debug(f"BehaviorEngine: pessoa indisponível: {error}")
 
                 person = None
 
             if conditions["known_person"]:
-
                 if person is None:
                     return False
 
@@ -1122,30 +936,19 @@ class BehaviorEngine:
     # Ação
     # ---------------------------------------------------------
 
-    async def perform(
-        self,
-        behavior: Behavior,
-        ctx: Context
-    ) -> bool:
+    async def perform(self, behavior: Behavior, ctx: Context) -> bool:
 
         self._acting = True
 
         try:
-
-            text, emotion = await self._render(
-                behavior,
-                ctx
-            )
+            text, emotion = await self._render(behavior, ctx)
 
             if not text:
-
                 # LLM fora e sem fala de reserva: tenta de novo mais
                 # tarde (não no próximo tick).
                 retry = float(self.cfg["llm_retry_seconds"])
 
-                self.last_run[behavior.id] = (
-                    self.clock() - behavior.cooldown_s + retry
-                )
+                self.last_run[behavior.id] = self.clock() - behavior.cooldown_s + retry
 
                 logger.info(
                     f"Comportamento {behavior.id}: nada para falar; "
@@ -1163,26 +966,17 @@ class BehaviorEngine:
             reason = self.block_reason(now, self.now_fn().hour)
 
             if reason is not None:
-
                 logger.info(
-                    f"Comportamento {behavior.id} desistiu antes de "
-                    f"falar ({reason})"
+                    f"Comportamento {behavior.id} desistiu antes de falar ({reason})"
                 )
 
                 return False
 
             self._record(behavior, ctx, text, now)
 
-            logger.info(
-                f"Comportamento espontâneo: {behavior.id} "
-                f"[{emotion}] {text}"
-            )
+            logger.info(f"Comportamento espontâneo: {behavior.id} [{emotion}] {text}")
 
-            result = self._speaker(
-                behavior,
-                text,
-                emotion
-            )
+            result = self._speaker(behavior, text, emotion)
 
             if asyncio.iscoroutine(result):
                 await result
@@ -1190,16 +984,9 @@ class BehaviorEngine:
             return True
 
         finally:
-
             self._acting = False
 
-    def _record(
-        self,
-        behavior: Behavior,
-        ctx: Context,
-        text: str,
-        now: float
-    ) -> None:
+    def _record(self, behavior: Behavior, ctx: Context, text: str, now: float) -> None:
 
         self.last_behavior_id = behavior.id
         self.last_behavior_at = now
@@ -1214,33 +1001,21 @@ class BehaviorEngine:
             self.pending_events.pop(behavior.trigger, None)
 
         if behavior.conditions.get("curiosity") and self._curiosity_item:
-
             try:
-                self._curiosity_source().mark_asked(
-                    self._curiosity_item,
-                    text,
-                    now
-                )
+                self._curiosity_source().mark_asked(self._curiosity_item, text, now)
 
             except Exception as error:
-
                 logger.warning(
-                    f"BehaviorEngine: pergunta da curiosidade não "
-                    f"registrada: {error}"
+                    f"BehaviorEngine: pergunta da curiosidade não registrada: {error}"
                 )
 
             self._curiosity_item = None
 
         if behavior.conditions.get("unknown_person") and self._people_item:
-
             try:
-                self._people_source().mark_asked(
-                    self._people_item["id"],
-                    now
-                )
+                self._people_source().mark_asked(self._people_item["id"], now)
 
             except Exception as error:
-
                 logger.warning(
                     f"BehaviorEngine: pergunta do nome não registrada: {error}"
                 )
@@ -1248,30 +1023,19 @@ class BehaviorEngine:
             self._people_item = None
 
         if behavior.conditions.get("known_person") and self._greet_item:
-
             try:
-                self._people_source().mark_greeted(
-                    self._greet_item["id"],
-                    now
-                )
+                self._people_source().mark_greeted(self._greet_item["id"], now)
 
             except Exception as error:
-
-                logger.warning(
-                    f"BehaviorEngine: cumprimento não registrado: {error}"
-                )
+                logger.warning(f"BehaviorEngine: cumprimento não registrado: {error}")
 
             self._greet_item = None
 
         if behavior.variants and self._perception_key:
-
             try:
-                self._perception_source().mark_perceived(
-                    self._perception_key
-                )
+                self._perception_source().mark_perceived(self._perception_key)
 
             except Exception as error:
-
                 logger.warning(
                     f"BehaviorEngine: auto-percepção não registrada: {error}"
                 )
@@ -1285,14 +1049,9 @@ class BehaviorEngine:
 
         self.save()
 
-    async def _render(
-        self,
-        behavior: Behavior,
-        ctx: Context
-    ) -> tuple[str | None, str]:
+    async def _render(self, behavior: Behavior, ctx: Context) -> tuple[str | None, str]:
 
         if behavior.conditions.get("curiosity"):
-
             # F3.8: a pergunta da vez entra na instrução ({pergunta}) e
             # vira a fala de reserva.
             item = self._curiosity_question(ctx.now)
@@ -1305,27 +1064,22 @@ class BehaviorEngine:
             behavior = dataclasses.replace(
                 behavior,
                 instruction=behavior.instruction.replace(
-                    "{pergunta}",
-                    item["question"]
+                    "{pergunta}", item["question"]
                 ),
                 templates=[item["question"]],
-                variants={}
+                variants={},
             )
 
         if behavior.cost == COST_LLM:
-
             try:
-
                 reply = await asyncio.wait_for(
-                    self._llm(behavior),
-                    timeout=float(self.cfg["llm_timeout_seconds"])
+                    self._llm(behavior), timeout=float(self.cfg["llm_timeout_seconds"])
                 )
 
             except asyncio.CancelledError:
                 raise
 
             except Exception as error:
-
                 logger.warning(
                     f"Comportamento {behavior.id}: LLM falhou ({error}); "
                     f"usando fala de reserva"
@@ -1334,17 +1088,12 @@ class BehaviorEngine:
                 reply = None
 
             if reply:
-
-                return (
-                    str(reply),
-                    getattr(reply, "emotion", None) or behavior.emotion
-                )
+                return (str(reply), getattr(reply, "emotion", None) or behavior.emotion)
 
         source = behavior
         values = {}
 
         if behavior.conditions.get("known_person") and self._greet_item:
-
             # F4 R2: falas pela intimidade (variants por faixa) e o nome.
             item = self._greet_item
             values["nome"] = item.get("name") or ""
@@ -1352,13 +1101,11 @@ class BehaviorEngine:
             source = Behavior(
                 id=behavior.id,
                 templates=list(
-                    behavior.variants.get(item.get("key"))
-                    or behavior.templates
-                )
+                    behavior.variants.get(item.get("key")) or behavior.templates
+                ),
             )
 
         elif behavior.variants:
-
             # Auto-percepção (F3.10): falas da chave do momento.
             try:
                 key = self._perception_source().perception_key()
@@ -1369,15 +1116,10 @@ class BehaviorEngine:
             self._perception_key = key
 
             source = Behavior(
-                id=behavior.id,
-                templates=list(behavior.variants.get(key) or ())
+                id=behavior.id, templates=list(behavior.variants.get(key) or ())
             )
 
-        template = pick_template(
-            source,
-            self.last_template.get(behavior.id),
-            self.rng
-        )
+        template = pick_template(source, self.last_template.get(behavior.id), self.rng)
 
         if template is None:
             return None, behavior.emotion
@@ -1392,116 +1134,73 @@ class BehaviorEngine:
                 template,
                 {
                     "saudacao": greeting(ctx.hour),
-                    "temp": (
-                        f"{round(ctx.temp)}"
-                        if ctx.temp is not None
-                        else ""
-                    ),
-                    "cpu": (
-                        f"{round(ctx.cpu)}"
-                        if ctx.cpu is not None
-                        else ""
-                    ),
+                    "temp": (f"{round(ctx.temp)}" if ctx.temp is not None else ""),
+                    "cpu": (f"{round(ctx.cpu)}" if ctx.cpu is not None else ""),
                     **values,
-                }
+                },
             ),
-            behavior.emotion
+            behavior.emotion,
         )
 
-    async def _generate_llm(
-        self,
-        behavior: Behavior
-    ):
+    async def _generate_llm(self, behavior: Behavior):
 
-        from cosmo.cognition.response.response_generator import (
-            response_generator
-        )
+        from cosmo.cognition.response.response_generator import response_generator
 
         return await response_generator.generate_spontaneous(
             behavior.instruction,
             purpose=str(self.cfg["llm_purpose"]),
-            max_tokens=int(self.cfg["llm_max_tokens"])
+            max_tokens=int(self.cfg["llm_max_tokens"]),
         )
 
-    def _speak(
-        self,
-        behavior: Behavior,
-        text: str,
-        emotion: str
-    ) -> None:
-
+    def _speak(self, behavior: Behavior, text: str, emotion: str) -> None:
         """
         Fala pelo TTSPipeline, como uma resposta. Com follow_up, abre
         uma sessão de conversa ("behavior") para a janela de
         continuação deixar a pessoa responder sem a wake word.
         """
 
-        from cosmo.audio.tts.tts_pipeline import (
-            tts_pipeline
-        )
+        from cosmo.audio.tts.tts_pipeline import tts_pipeline
 
         from cosmo.cognition.conversation.conversation_manager import (
-            conversation_manager
+            conversation_manager,
         )
 
         from cosmo.cognition.conversation.conversation_session import (
-            conversation_session
+            conversation_session,
         )
 
-        from cosmo.cognition.conversation.follow_up import (
-            follow_up_manager
-        )
+        from cosmo.cognition.conversation.follow_up import follow_up_manager
 
-        from cosmo.core.runtime.async_runtime import (
-            async_runtime
-        )
+        from cosmo.core.runtime.async_runtime import async_runtime
 
-        follow = (
-            behavior.follow_up
-            and conversation_session.follow_up_enabled
-        )
+        follow = behavior.follow_up and conversation_session.follow_up_enabled
 
         if follow:
-
             session = conversation_session.start("behavior")
 
             # A personalidade evolutiva mede se responderam (F3.10).
             session.behavior_id = behavior.id
 
-            conversation_session.record_turn(
-                "",
-                text
-            )
+            conversation_session.record_turn("", text)
 
         # A resposta da pessoa chega ao LLM com o que ele disse antes.
-        conversation_manager.add_assistant_message(
-            text,
-            spontaneous=True
-        )
+        conversation_manager.add_assistant_message(text, spontaneous=True)
 
         # Já fecha a porta para a wake word (ela só escuta em idle).
         runtime_state.set_speaking(text)
 
         self._speech_task = async_runtime.spawn(
             tts_pipeline.speak_response(
-                text,
-                follow_up=follow_up_manager if follow else None,
-                emotion=emotion
+                text, follow_up=follow_up_manager if follow else None, emotion=emotion
             ),
-            name="BehaviorSpeech"
+            name="BehaviorSpeech",
         )
 
-        self._speech_task.add_done_callback(
-            self._speech_done
-        )
+        self._speech_task.add_done_callback(self._speech_done)
 
-    def _speech_done(
-        self,
-        task
-    ) -> None:
+    def _speech_done(self, task) -> None:
 
         if task.cancelled():
-
             # Cancelada antes de o TTSPipeline assumir o modo: não
             # deixa preso em speaking (a wake word só escuta em idle).
             if runtime_state.mode == runtime_state.SPEAKING:
@@ -1512,10 +1211,7 @@ class BehaviorEngine:
         error = task.exception()
 
         if error is not None:
-
-            logger.warning(
-                f"BehaviorEngine: fala espontânea falhou: {error}"
-            )
+            logger.warning(f"BehaviorEngine: fala espontânea falhou: {error}")
 
             if runtime_state.mode == runtime_state.SPEAKING:
                 runtime_state.set_idle()
@@ -1542,8 +1238,7 @@ class BehaviorEngine:
 
         if mood == self.mood and (
             self._mood_sent_at is not None
-            and now - self._mood_sent_at
-            < float(self.cfg["mood_resend_seconds"])
+            and now - self._mood_sent_at < float(self.cfg["mood_resend_seconds"])
         ):
             return
 
@@ -1551,30 +1246,18 @@ class BehaviorEngine:
         self._mood_sent_at = now
 
         try:
-
-            from cosmo.interfaces.face.face_controller import (
-                face_controller
-            )
+            from cosmo.interfaces.face.face_controller import face_controller
 
             face_controller.set_mood(mood)
 
         except Exception as error:
+            logger.debug(f"Rosto: humor não enviado: {error}")
 
-            logger.debug(
-                f"Rosto: humor não enviado: {error}"
-            )
+    def _sysinfo_cached(self, now: float) -> tuple:
 
-    def _sysinfo_cached(
-        self,
-        now: float
-    ) -> tuple:
-
-        if (
-            self._sysinfo_at is None
-            or now - self._sysinfo_at
-            >= float(self.cfg["sysinfo_interval_seconds"])
+        if self._sysinfo_at is None or now - self._sysinfo_at >= float(
+            self.cfg["sysinfo_interval_seconds"]
         ):
-
             self._sysinfo_at = now
 
             try:
@@ -1587,7 +1270,6 @@ class BehaviorEngine:
 
     @staticmethod
     def _read_sysinfo() -> tuple:
-
         """(carga de 1 min em % dos núcleos, temperatura °C)."""
 
         cpu = None
@@ -1601,10 +1283,7 @@ class BehaviorEngine:
         temp = None
 
         try:
-
-            from cosmo.core.system.system_monitor import (
-                system_monitor
-            )
+            from cosmo.core.system.system_monitor import system_monitor
 
             temp = system_monitor._get_temperature()
 

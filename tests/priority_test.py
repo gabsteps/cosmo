@@ -1,10 +1,7 @@
 import asyncio
 import random
 
-from cosmo.core.events.async_event_bus import (
-    async_event_bus,
-    AsyncEventBus
-)
+from cosmo.core.events.async_event_bus import async_event_bus, AsyncEventBus
 
 from cosmo.core.logger.logger_manager import logger
 
@@ -13,85 +10,58 @@ from cosmo.core.logger.logger_manager import logger
 # LISTENERS
 # =========================================================
 
+
 async def critical_listener(data):
 
-    logger.info(
-        f"[TEST] critical_listener -> {data}"
-    )
+    logger.info(f"[TEST] critical_listener -> {data}")
 
     await asyncio.sleep(0.2)
 
 
 async def audio_listener(data):
 
-    logger.info(
-        f"[TEST] audio_listener -> {data}"
-    )
+    logger.info(f"[TEST] audio_listener -> {data}")
 
     await asyncio.sleep(0.5)
 
 
 async def background_listener(data):
 
-    logger.info(
-        f"[TEST] background_listener -> {data}"
-    )
+    logger.info(f"[TEST] background_listener -> {data}")
 
     await asyncio.sleep(1)
 
 
 async def slow_listener(data):
 
-    logger.info(
-        f"[TEST] slow_listener -> {data}"
-    )
+    logger.info(f"[TEST] slow_listener -> {data}")
 
     await asyncio.sleep(6)
 
 
 async def flaky_listener(data):
 
-    logger.info(
-        f"[TEST] flaky_listener -> {data}"
-    )
+    logger.info(f"[TEST] flaky_listener -> {data}")
 
     await asyncio.sleep(0.2)
 
     if random.random() < 0.5:
-
-        raise RuntimeError(
-            "Erro aleatório"
-        )
+        raise RuntimeError("Erro aleatório")
 
 
 # =========================================================
 # REGISTER LISTENERS
 # =========================================================
 
-async_event_bus.subscribe(
-    "critical_event",
-    critical_listener
-)
+async_event_bus.subscribe("critical_event", critical_listener)
 
-async_event_bus.subscribe(
-    "audio_event",
-    audio_listener
-)
+async_event_bus.subscribe("audio_event", audio_listener)
 
-async_event_bus.subscribe(
-    "background_event",
-    background_listener
-)
+async_event_bus.subscribe("background_event", background_listener)
 
-async_event_bus.subscribe(
-    "slow_event",
-    slow_listener
-)
+async_event_bus.subscribe("slow_event", slow_listener)
 
-async_event_bus.subscribe(
-    "flaky_event",
-    flaky_listener
-)
+async_event_bus.subscribe("flaky_event", flaky_listener)
 
 
 # =========================================================
@@ -99,35 +69,28 @@ async_event_bus.subscribe(
 # PRIORITY ORDER
 # =========================================================
 
+
 async def test_priorities():
 
-    logger.info(
-        "[TEST] test_priorities started"
-    )
+    logger.info("[TEST] test_priorities started")
 
     await async_event_bus.emit(
         "background_event",
         data="BACKGROUND",
-        priority=AsyncEventBus.PRIORITY_BACKGROUND
+        priority=AsyncEventBus.PRIORITY_BACKGROUND,
     )
 
     await async_event_bus.emit(
-        "audio_event",
-        data="AUDIO",
-        priority=AsyncEventBus.PRIORITY_AUDIO
+        "audio_event", data="AUDIO", priority=AsyncEventBus.PRIORITY_AUDIO
     )
 
     await async_event_bus.emit(
-        "critical_event",
-        data="CRITICAL",
-        priority=AsyncEventBus.PRIORITY_CRITICAL
+        "critical_event", data="CRITICAL", priority=AsyncEventBus.PRIORITY_CRITICAL
     )
 
     await asyncio.sleep(3)
 
-    logger.info(
-        "[TEST] test_priorities finished"
-    )
+    logger.info("[TEST] test_priorities finished")
 
 
 # =========================================================
@@ -135,25 +98,19 @@ async def test_priorities():
 # FIFO SAME PRIORITY
 # =========================================================
 
+
 async def test_fifo():
 
-    logger.info(
-        "[TEST] test_fifo started"
-    )
+    logger.info("[TEST] test_fifo started")
 
     for i in range(5):
-
         await async_event_bus.emit(
-            "audio_event",
-            data=f"FIFO_{i}",
-            priority=AsyncEventBus.PRIORITY_AUDIO
+            "audio_event", data=f"FIFO_{i}", priority=AsyncEventBus.PRIORITY_AUDIO
         )
 
     await asyncio.sleep(5)
 
-    logger.info(
-        "[TEST] test_fifo finished"
-    )
+    logger.info("[TEST] test_fifo finished")
 
 
 # =========================================================
@@ -161,25 +118,19 @@ async def test_fifo():
 # STARVATION
 # =========================================================
 
+
 async def test_starvation():
 
-    logger.info(
-        "[TEST] test_starvation started"
-    )
+    logger.info("[TEST] test_starvation started")
 
     for i in range(30):
-
         await async_event_bus.emit(
-            "slow_event",
-            data=f"SLOW_{i}",
-            priority=AsyncEventBus.PRIORITY_BACKGROUND
+            "slow_event", data=f"SLOW_{i}", priority=AsyncEventBus.PRIORITY_BACKGROUND
         )
 
     await asyncio.sleep(15)
 
-    logger.info(
-        "[TEST] test_starvation finished"
-    )
+    logger.info("[TEST] test_starvation finished")
 
 
 # =========================================================
@@ -187,25 +138,21 @@ async def test_starvation():
 # QUEUE OVERFLOW
 # =========================================================
 
+
 async def test_queue_overflow():
 
-    logger.info(
-        "[TEST] test_queue_overflow started"
-    )
+    logger.info("[TEST] test_queue_overflow started")
 
     for i in range(500):
-
         await async_event_bus.emit(
             "background_event",
             data=f"OVERFLOW_{i}",
-            priority=AsyncEventBus.PRIORITY_BACKGROUND
+            priority=AsyncEventBus.PRIORITY_BACKGROUND,
         )
 
     await asyncio.sleep(10)
 
-    logger.info(
-        "[TEST] test_queue_overflow finished"
-    )
+    logger.info("[TEST] test_queue_overflow finished")
 
 
 # =========================================================
@@ -213,25 +160,21 @@ async def test_queue_overflow():
 # PARTIAL FAILURES
 # =========================================================
 
+
 async def test_partial_failures():
 
-    logger.info(
-        "[TEST] test_partial_failures started"
-    )
+    logger.info("[TEST] test_partial_failures started")
 
     for i in range(20):
-
         await async_event_bus.emit(
             "flaky_event",
             data=f"FLAKY_{i}",
-            priority=AsyncEventBus.PRIORITY_CONVERSATION
+            priority=AsyncEventBus.PRIORITY_CONVERSATION,
         )
 
     await asyncio.sleep(5)
 
-    logger.info(
-        "[TEST] test_partial_failures finished"
-    )
+    logger.info("[TEST] test_partial_failures finished")
 
 
 # =========================================================
@@ -239,95 +182,61 @@ async def test_partial_failures():
 # UNHANDLED EVENT
 # =========================================================
 
+
 async def test_unhandled():
 
-    logger.info(
-        "[TEST] test_unhandled started"
-    )
+    logger.info("[TEST] test_unhandled started")
 
     await async_event_bus.emit(
-        "unknown_event",
-        data="NO_LISTENER",
-        priority=AsyncEventBus.PRIORITY_BACKGROUND
+        "unknown_event", data="NO_LISTENER", priority=AsyncEventBus.PRIORITY_BACKGROUND
     )
 
     await asyncio.sleep(2)
 
-    logger.info(
-        "[TEST] test_unhandled finished"
-    )
+    logger.info("[TEST] test_unhandled finished")
 
 
 # =========================================================
 # METRICS VALIDATION
 # =========================================================
 
+
 async def validate_metrics():
 
-    metrics = (
-        async_event_bus.get_metrics()
+    metrics = async_event_bus.get_metrics()
+
+    logger.info(f"[TEST] FINAL METRICS -> {metrics}")
+
+    logger.info("[TEST] validating semantic counters")
+
+    received_ok = metrics["events_received"] == (
+        metrics["events_emitted"] + metrics["events_dropped"]
     )
 
-    logger.info(
-        f"[TEST] FINAL METRICS -> {metrics}"
+    logger.info(f"[TEST] received_consistency -> {received_ok}")
+
+    dispatched_ok = metrics["events_dispatched"] == (
+        metrics["events_completed"]
+        + metrics["events_failed"]
+        + metrics["events_partial_failures"]
+        + metrics["events_unhandled"]
     )
 
-    logger.info(
-        "[TEST] validating semantic counters"
-    )
+    logger.info(f"[TEST] dispatch_consistency -> {dispatched_ok}")
 
-    received_ok = (
-        metrics["events_received"]
-        ==
-        (
-            metrics["events_emitted"]
-            +
-            metrics["events_dropped"]
-        )
-    )
-
-    logger.info(
-        f"[TEST] received_consistency -> "
-        f"{received_ok}"
-    )
-
-    dispatched_ok = (
-        metrics["events_dispatched"]
-        ==
-        (
-            metrics["events_completed"]
-            +
-            metrics["events_failed"]
-            +
-            metrics["events_partial_failures"]
-            +
-            metrics["events_unhandled"]
-        )
-    )
-
-    logger.info(
-        f"[TEST] dispatch_consistency -> "
-        f"{dispatched_ok}"
-    )
-
-    logger.info(
-        "[TEST] metrics validation finished"
-    )
+    logger.info("[TEST] metrics validation finished")
 
 
 # =========================================================
 # MAIN
 # =========================================================
 
+
 async def main():
 
-    logger.info(
-        "[TEST] priority_test started"
-    )
+    logger.info("[TEST] priority_test started")
 
-    bus_task = asyncio.create_task(
-        async_event_bus.start()
-    )
+    bus_task = asyncio.create_task(async_event_bus.start())
 
     await asyncio.sleep(1)
 
@@ -349,11 +258,8 @@ async def main():
 
     bus_task.cancel()
 
-    logger.info(
-        "[TEST] priority_test finished"
-    )
+    logger.info("[TEST] priority_test finished")
 
 
 if __name__ == "__main__":
-
     asyncio.run(main())

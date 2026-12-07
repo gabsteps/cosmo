@@ -24,9 +24,7 @@ import re
 from datetime import datetime
 
 from cosmo.cognition.personality.persona import Persona
-from cosmo.cognition.personality.personality_state import (
-    personality_state
-)
+from cosmo.cognition.personality.personality_state import personality_state
 
 
 LOW_THRESHOLD = 30
@@ -130,9 +128,7 @@ PARAMETER_RULES: dict[str, tuple[str, str, str | None]] = {
 
 
 # Data e hora (F1.7), em PT-BR sem depender do locale do sistema.
-WEEKDAYS = (
-    "segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"
-)
+WEEKDAYS = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
 
 # Só mostra a distância da última conversa a partir deste tempo.
 GAP_LINE_MIN_SECONDS = 3600
@@ -153,19 +149,14 @@ def day_period(hour: int) -> str:
 
 
 def time_line(now: datetime | None = None) -> str:
-
     """Ex.: "Agora: sábado, 01:42, madrugada." (fuso local)."""
 
     now = now or datetime.now()
 
-    return (
-        f"Agora: {WEEKDAYS[now.weekday()]}, {now:%H:%M}, "
-        f"{day_period(now.hour)}."
-    )
+    return f"Agora: {WEEKDAYS[now.weekday()]}, {now:%H:%M}, {day_period(now.hour)}."
 
 
 def gap_line(seconds: float | None) -> str:
-
     """Ex.: "A última conversa foi há 3 h." (só a partir de 1 h)."""
 
     if seconds is None or seconds < GAP_LINE_MIN_SECONDS:
@@ -180,14 +171,11 @@ def gap_line(seconds: float | None) -> str:
 
 
 def context_line(
-    now: datetime | None = None,
-    since_last_seconds: float | None = None
+    now: datetime | None = None, since_last_seconds: float | None = None
 ) -> str:
 
     return " ".join(
-        part
-        for part in (time_line(now), gap_line(since_last_seconds))
-        if part
+        part for part in (time_line(now), gap_line(since_last_seconds)) if part
     )
 
 
@@ -197,7 +185,6 @@ EXTRAS_MAX_CHARS = 140
 
 
 def avoid_budget(world: str = "") -> int:
-
     """Caracteres que sobram para a linha "Evite repetir" (com a quebra)."""
 
     used = len(world) + 1 if world else 0
@@ -205,11 +192,7 @@ def avoid_budget(world: str = "") -> int:
     return max(0, EXTRAS_MAX_CHARS - used - 1)
 
 
-def fit_extras(
-    world: str = "",
-    avoid: str = ""
-) -> tuple[str, str]:
-
+def fit_extras(world: str = "", avoid: str = "") -> tuple[str, str]:
     """Corta o que passar do teto: primeiro o "Evite repetir", depois o mundo."""
 
     world = (world or "").strip()
@@ -229,9 +212,7 @@ def fit_extras(
 # do perfil já mostram [surpreso], [feliz] e [curioso]; a regra lista
 # as outras (cabe nos +80 caracteres do teto do prompt). Só no prompt
 # da conversa: o modelo local pequeno quebra com ela.
-EMOTION_RULE = (
-    "Abra com [emoção]; ou neutro, triste, sem_graca, bravo, sonolento."
-)
+EMOTION_RULE = "Abra com [emoção]; ou neutro, triste, sem_graca, bravo, sonolento."
 
 # Frase do limite que nomeia o que ele nunca diz ser (os testes de
 # termos proibidos ignoram só esta frase).
@@ -239,7 +220,6 @@ MACHINE_RULE_PREFIX = "Nunca diga que é"
 
 
 def estimate_tokens(text: str) -> int:
-
     """Estimativa grosseira (~4 caracteres por token)."""
 
     return math.ceil(len(text or "") / 4)
@@ -247,11 +227,7 @@ def estimate_tokens(text: str) -> int:
 
 def _split_sentences(text: str) -> list[str]:
 
-    return [
-        part
-        for part in re.split(r"(?<=[.!?])\s+", (text or "").strip())
-        if part
-    ]
+    return [part for part in re.split(r"(?<=[.!?])\s+", (text or "").strip()) if part]
 
 
 def _sentences(text: str, count: int) -> str:
@@ -270,7 +246,6 @@ def _first_and_last_sentence(text: str) -> str:
 
 
 class PromptBuilder:
-
     # ---------------------------------------------------------
     # Prompts
     # ---------------------------------------------------------
@@ -283,9 +258,8 @@ class PromptBuilder:
         world: str = "",
         avoid: str = "",
         offsets: dict | None = None,
-        person_line: str = ""
+        person_line: str = "",
     ) -> str:
-
         """
         offsets/person_line (F4 R2): o jeito com quem está na frente,
         pela intimidade. Os offsets mexem nos traços só neste prompt (a
@@ -297,7 +271,6 @@ class PromptBuilder:
         parameters = self._parameters(persona)
 
         if offsets:
-
             parameters = {
                 name: max(0, min(100, int(value) + int(offsets.get(name, 0))))
                 for name, value in parameters.items()
@@ -309,8 +282,7 @@ class PromptBuilder:
                 part
                 for part in (
                     self._current_style_line(
-                        parameters,
-                        header="Seu jeito agora (vale mais que o resto)"
+                        parameters, header="Seu jeito agora (vale mais que o resto)"
                     ),
                     (person_line or "").strip(),
                 )
@@ -318,11 +290,7 @@ class PromptBuilder:
             ),
         ]
 
-        prompt = "\n\n".join(
-            section
-            for section in sections
-            if section
-        ).strip()
+        prompt = "\n\n".join(section for section in sections if section).strip()
 
         if avoid:
             prompt = f"{prompt}\n{avoid}"
@@ -330,23 +298,16 @@ class PromptBuilder:
         # Hora (e o mundo) no FIM: o prefixo continua igual entre
         # turnos (cache).
         last_line = " ".join(
-            part
-            for part in (context_line(now, since_last_seconds), world)
-            if part
+            part for part in (context_line(now, since_last_seconds), world) if part
         )
 
         return f"{prompt}\n{last_line}"
 
-    def static_prefix(
-        self,
-        persona: Persona
-    ) -> str:
-
+    def static_prefix(self, persona: Persona) -> str:
         """Parte do prompt que não muda entre turnos (cache)."""
 
         examples = self._examples(
-            persona,
-            int(persona.metadata.get("prompt_examples", 3))
+            persona, int(persona.metadata.get("prompt_examples", 3))
         )
 
         sections = [
@@ -357,11 +318,7 @@ class PromptBuilder:
             EMOTION_RULE,
         ]
 
-        return "\n\n".join(
-            section
-            for section in sections
-            if section
-        )
+        return "\n\n".join(section for section in sections if section)
 
     def build_compact_prompt(
         self,
@@ -369,21 +326,16 @@ class PromptBuilder:
         parameters: dict[str, int] | None = None,
         now: datetime | None = None,
         since_last_seconds: float | None = None,
-        presence: str = ""
+        presence: str = "",
     ) -> str:
-
         """Prompt curto para o modelo local (poucos tokens)."""
 
         if parameters is None:
             parameters = self._parameters(persona)
 
-        boundaries_count = int(
-            persona.metadata.get("compact_boundaries", 2)
-        )
+        boundaries_count = int(persona.metadata.get("compact_boundaries", 2))
 
-        rules_count = int(
-            persona.metadata.get("compact_rules", 3)
-        )
+        rules_count = int(persona.metadata.get("compact_rules", 3))
 
         parts = [
             self._intro(persona),
@@ -394,9 +346,7 @@ class PromptBuilder:
                 for boundary in persona.boundaries[:boundaries_count]
             ),
             self._current_style_line(
-                parameters,
-                header="Seu jeito agora",
-                limit=rules_count
+                parameters, header="Seu jeito agora", limit=rules_count
             ),
             # Sem a regra da [emoção]: o modelo local pequeno quebra
             # (responde só "[feliz]"); sem tag = neutro.
@@ -404,22 +354,15 @@ class PromptBuilder:
             presence,
         ]
 
-        return " ".join(
-            part.strip()
-            for part in parts
-            if part and part.strip()
-        )
+        return " ".join(part.strip() for part in parts if part and part.strip())
 
     # ---------------------------------------------------------
     # Regras dos parâmetros
     # ---------------------------------------------------------
 
     def parameter_rules(
-        self,
-        parameters: dict[str, int],
-        limit: int | None = None
+        self, parameters: dict[str, int], limit: int | None = None
     ) -> list[str]:
-
         """
         Regras curtas só para os parâmetros longe do neutro. Com
         limit, ficam as mais extremas (maior distância de 50).
@@ -428,7 +371,6 @@ class PromptBuilder:
         selected = []
 
         for name, (low, high, very_high) in PARAMETER_RULES.items():
-
             if name not in parameters:
                 continue
 
@@ -447,18 +389,12 @@ class PromptBuilder:
 
         if limit is not None:
             # sorted é estável: empate mantém a ordem da tabela.
-            selected = sorted(
-                selected,
-                key=lambda item: -item[0]
-            )[:max(0, limit)]
+            selected = sorted(selected, key=lambda item: -item[0])[: max(0, limit)]
 
         return [text for _, text in selected]
 
     # Compatibilidade com o nome antigo.
-    def _build_parameter_guidance(
-        self,
-        parameters: dict[str, int]
-    ) -> list[str]:
+    def _build_parameter_guidance(self, parameters: dict[str, int]) -> list[str]:
 
         return self.parameter_rules(parameters)
 
@@ -466,17 +402,11 @@ class PromptBuilder:
     # Internos
     # ---------------------------------------------------------
 
-    def _parameters(
-        self,
-        persona: Persona
-    ) -> dict[str, int]:
+    def _parameters(self, persona: Persona) -> dict[str, int]:
 
         return personality_state.all() or dict(persona.parameters)
 
-    def _intro(
-        self,
-        persona: Persona
-    ) -> str:
+    def _intro(self, persona: Persona) -> str:
 
         name = persona.char_name or persona.name
 
@@ -486,10 +416,7 @@ class PromptBuilder:
         return f"Você é o {name}."
 
     def _current_style_line(
-        self,
-        parameters: dict[str, int],
-        header: str,
-        limit: int | None = None
+        self, parameters: dict[str, int], header: str, limit: int | None = None
     ) -> str:
 
         rules = self.parameter_rules(parameters, limit=limit)
@@ -504,11 +431,7 @@ class PromptBuilder:
 
         return f"{header}: {text}."
 
-    def _labeled(
-        self,
-        title: str,
-        content: str
-    ) -> str:
+    def _labeled(self, title: str, content: str) -> str:
 
         content = (content or "").strip()
 
@@ -517,19 +440,12 @@ class PromptBuilder:
 
         return f"{title}: {content}"
 
-    def _examples(
-        self,
-        persona: Persona,
-        count: int
-    ) -> str:
+    def _examples(self, persona: Persona, count: int) -> str:
 
         blocks = [
             block.strip()
-            for block in re.split(
-                r"\n\s*\n",
-                persona.example_dialogue or ""
-            )
+            for block in re.split(r"\n\s*\n", persona.example_dialogue or "")
             if block.strip()
         ]
 
-        return "\n".join(blocks[:max(0, count)])
+        return "\n".join(blocks[: max(0, count)])

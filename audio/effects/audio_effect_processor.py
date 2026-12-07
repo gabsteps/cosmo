@@ -3,30 +3,20 @@
 import asyncio
 from pathlib import Path
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.logger.logger_manager import logger
 
 
 class AudioEffectProcessor:
-
-    async def apply_robot_voice(
-        self,
-        input_file: Path,
-        output_file: Path
-    ) -> Path:
+    async def apply_robot_voice(self, input_file: Path, output_file: Path) -> Path:
 
         if not input_file.exists():
-            raise FileNotFoundError(
-                f"Arquivo de entrada não encontrado: {input_file}"
-            )
+            raise FileNotFoundError(f"Arquivo de entrada não encontrado: {input_file}")
 
         command = [
             "ffmpeg",
             "-y",
             "-i",
             str(input_file),
-
             # Cadeia de efeitos:
             # asetrate/aresample: abaixa pitch levemente
             # equalizer: enfatiza médios/agudos de rádio
@@ -47,40 +37,24 @@ class AudioEffectProcessor:
                 "tremolo=f=18:d=0.12,"
                 "volume=1.35"
             ),
-
-            str(output_file)
+            str(output_file),
         ]
 
-        logger.info(
-            f"Aplicando efeito de voz robótica: {input_file} -> {output_file}"
-        )
+        logger.info(f"Aplicando efeito de voz robótica: {input_file} -> {output_file}")
 
         process = await asyncio.create_subprocess_exec(
-            *command,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE
+            *command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
         )
 
         _, stderr = await process.communicate()
 
         if process.returncode != 0:
+            error_text = stderr.decode("utf-8", errors="ignore").strip()
 
-            error_text = stderr.decode(
-                "utf-8",
-                errors="ignore"
-            ).strip()
+            raise RuntimeError(f"FFmpeg falhou ao processar voz robótica: {error_text}")
 
-            raise RuntimeError(
-                f"FFmpeg falhou ao processar voz robótica: {error_text}"
-            )
-
-        if (
-            not output_file.exists()
-            or output_file.stat().st_size < 1000
-        ):
-            raise RuntimeError(
-                f"Arquivo de voz processada inválido: {output_file}"
-            )
+        if not output_file.exists() or output_file.stat().st_size < 1000:
+            raise RuntimeError(f"Arquivo de voz processada inválido: {output_file}")
 
         return output_file
 

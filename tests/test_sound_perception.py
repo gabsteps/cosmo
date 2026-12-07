@@ -19,11 +19,7 @@ import time
 
 import numpy as np
 
-from cosmo.audio.input.highpass_filter import (
-    HighpassFilter,
-    rms,
-    to_int16_bytes
-)
+from cosmo.audio.input.highpass_filter import HighpassFilter, rms, to_int16_bytes
 
 from cosmo.audio.perception.sound_monitor import (
     EVENT_HINT,
@@ -31,29 +27,18 @@ from cosmo.audio.perception.sound_monitor import (
     EVENT_MUSIC,
     EVENT_SILENCE,
     SoundAnalyzer,
-    SoundMonitor
+    SoundMonitor,
 )
 
-from cosmo.cognition.behavior.catalog import (
-    load_catalog
-)
+from cosmo.cognition.behavior.catalog import load_catalog
 
-from cosmo.cognition.behavior.drives import (
-    BOREDOM
-)
+from cosmo.cognition.behavior.drives import BOREDOM
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.logger.logger_manager import logger
 
-from cosmo.tests.test_behavior_engine import (
-    make_engine,
-    tick
-)
+from cosmo.tests.test_behavior_engine import make_engine, tick
 
-from cosmo.tests.test_microphone_stream import (
-    LogCapture
-)
+from cosmo.tests.test_microphone_stream import LogCapture
 
 
 SR = 16000
@@ -83,7 +68,7 @@ def vowel(seconds, level, f0=300.0):
 
     x *= np.minimum(1, np.minimum(t, seconds - t) / 0.03)
 
-    return x / np.sqrt(np.mean(x ** 2)) * level
+    return x / np.sqrt(np.mean(x**2)) * level
 
 
 def music(seconds, level=1500.0):
@@ -95,19 +80,18 @@ def music(seconds, level=1500.0):
     r = np.random.default_rng(3)
 
     for k in range(int(seconds / step)):
-
         s = int(k * step * SR)
         e = min(len(t), s + int(2 * step * SR))
         tt = t[s:e] - t[s]
         f = notes[r.integers(len(notes))]
-        x[s:e] += sum(
-            np.sin(2 * np.pi * f * h * tt) / h for h in range(1, 6)
-        ) * np.exp(-tt * 3)
+        x[s:e] += sum(np.sin(2 * np.pi * f * h * tt) / h for h in range(1, 6)) * np.exp(
+            -tt * 3
+        )
 
     for f in (131, 165, 196):
         x += 0.4 * np.sin(2 * np.pi * f * t)
 
-    return x / np.sqrt(np.mean(x ** 2)) * level
+    return x / np.sqrt(np.mean(x**2)) * level
 
 
 def speechlike(seconds, level=1500.0):
@@ -119,14 +103,13 @@ def speechlike(seconds, level=1500.0):
     total = 0
 
     while total < seconds * SR:
-
         n = int(r.uniform(0.1, 0.25) * SR)
         t = np.arange(n) / SR
         f0 = r.uniform(110, 260)
         formant = r.uniform(400, 2500)
         x = sum(
             np.sin(2 * np.pi * f0 * h * t)
-            * np.exp(-((f0 * h - formant) / 600.0) ** 2)
+            * np.exp(-(((f0 * h - formant) / 600.0) ** 2))
             for h in range(1, 25)
         )
         x *= np.hanning(n)
@@ -137,11 +120,10 @@ def speechlike(seconds, level=1500.0):
     x = np.concatenate(out)[: int(seconds * SR)]
     active = x[np.abs(x) > 1e-3]
 
-    return x / np.sqrt(np.mean(active ** 2)) * level
+    return x / np.sqrt(np.mean(active**2)) * level
 
 
 class FakeVAD:
-
     def __init__(self, ratio=1.0):
         self.ratio = ratio
 
@@ -150,7 +132,6 @@ class FakeVAD:
 
 
 def feed(analyzer, x, start=0.0, noise=110.0):
-
     """Passa x (float) pelo passa-alta em chunks; devolve [(t, ev, data)]."""
 
     x = x + rng.normal(0, noise, len(x))
@@ -158,8 +139,7 @@ def feed(analyzer, x, start=0.0, noise=110.0):
     events = []
 
     for i in range(0, len(x) - CH + 1, CH):
-
-        f = hp.process(x[i:i + CH])
+        f = hp.process(x[i : i + CH])
         now = start + i / SR
 
         for name, data in analyzer.process(to_int16_bytes(f), rms(f), now, FLOOR):
@@ -169,7 +149,6 @@ def feed(analyzer, x, start=0.0, noise=110.0):
 
 
 def feed_mic(analyzer, x, start=0.0, noise=110.0, mic=None):
-
     """
     Como feed, mas com o ruído de fundo do microfone de verdade
     (MicrophoneStream: p20 do RMS filtrado dos últimos ~10 s, ~1x/s),
@@ -178,14 +157,17 @@ def feed_mic(analyzer, x, start=0.0, noise=110.0, mic=None):
 
     import collections
 
-    mic = mic if mic is not None else {"window": collections.deque(maxlen=78), "floor": None, "n": 0}
+    mic = (
+        mic
+        if mic is not None
+        else {"window": collections.deque(maxlen=78), "floor": None, "n": 0}
+    )
     x = x + rng.normal(0, noise, len(x))
     hp = HighpassFilter(120, SR, CH, 4)
     events = []
 
     for i in range(0, len(x) - CH + 1, CH):
-
-        f = hp.process(x[i:i + CH])
+        f = hp.process(x[i : i + CH])
         level = rms(f)
         mic["window"].append(level)
         mic["n"] += 1
@@ -213,7 +195,9 @@ def test_loud():
 
     events = feed(a, np.concatenate([silence(2), bang(), silence(2)]))
 
-    print(f"[TEST] porta: {[(t, n, d.get('peak_rms'), d.get('crest'), d.get('flatness')) for t, n, d in events]}")
+    print(
+        f"[TEST] porta: {[(t, n, d.get('peak_rms'), d.get('crest'), d.get('flatness')) for t, n, d in events]}"
+    )
 
     assert names(events) == [EVENT_LOUD], events
 
@@ -232,7 +216,11 @@ def test_loud():
     b.presence_unknown = False
 
     events = feed(b, np.concatenate([silence(2), vowel(0.35, 8000), silence(2)]))
-    events += feed(b, np.concatenate([silence(2), rng.normal(0, 4000, 2 * SR), silence(2)]), start=100)
+    events += feed(
+        b,
+        np.concatenate([silence(2), rng.normal(0, 4000, 2 * SR), silence(2)]),
+        start=100,
+    )
 
     print(f"[TEST] grito e barulho longo: {names(events)} contagens={dict(b.counts)}")
 
@@ -246,7 +234,9 @@ def test_music_and_speech():
 
     events = feed(a, np.concatenate([silence(2), music(35), silence(20)]))
 
-    print(f"[TEST] música: {[(t, n, d.get('playing')) for t, n, d in events]} {a.last_music_features}")
+    print(
+        f"[TEST] música: {[(t, n, d.get('playing')) for t, n, d in events]} {a.last_music_features}"
+    )
 
     music_events = [(t, d["playing"]) for t, n, d in events if n == EVENT_MUSIC]
 
@@ -357,7 +347,6 @@ def test_presence_hint():
 
 
 class FakeRuntime:
-
     IDLE = "idle"
 
     def __init__(self):
@@ -365,7 +354,6 @@ class FakeRuntime:
 
 
 class FakeChunk:
-
     def __init__(self, filtered, level):
 
         self.filtered = filtered
@@ -375,7 +363,6 @@ class FakeChunk:
 
 
 class FakeSubscription:
-
     def __init__(self, mic):
 
         self.mic = mic
@@ -398,7 +385,6 @@ class FakeSubscription:
 
 
 class FakeMic:
-
     noise_floor = FLOOR
 
     def __init__(self, clock):
@@ -416,7 +402,6 @@ class FakeMic:
 
 
 class FakeBus:
-
     def __init__(self):
         self.emitted = []
 
@@ -428,7 +413,6 @@ class FakeBus:
 
 
 class Clock:
-
     def __init__(self):
         self.t = 1000.0
 
@@ -443,8 +427,7 @@ def chunks_of(x):
     out = []
 
     for i in range(0, len(x) - CH + 1, CH):
-
-        f = hp.process(x[i:i + CH])
+        f = hp.process(x[i : i + CH])
         out.append(FakeChunk(to_int16_bytes(f), rms(f)))
 
     return out
@@ -462,7 +445,7 @@ async def test_monitor_gating():
         microphone=mic,
         runtime=runtime,
         bus=bus,
-        clock=clock
+        clock=clock,
     )
 
     monitor.analyzer = SoundAnalyzer(monitor.cfg, SR, CH)
@@ -504,13 +487,11 @@ async def test_monitor_gating():
     logger.addHandler(handler)
 
     try:
-
         clock.t += 61
 
         await monitor.step()
 
     finally:
-
         logger.removeHandler(handler)
 
     summaries = [m for _, m in handler.records if m.startswith("Som (último min)")]
@@ -523,8 +504,7 @@ async def test_monitor_gating():
 def test_behaviors():
 
     catalog = [
-        b for b in load_catalog()
-        if b.id in ("barulho", "musica", "alguem_no_escuro")
+        b for b in load_catalog() if b.id in ("barulho", "musica", "alguem_no_escuro")
     ]
 
     assert len(catalog) == 3, [b.id for b in catalog]
@@ -599,7 +579,9 @@ def test_behaviors():
 
     assert tick(engine4) is None
 
-    print("[TEST] comportamentos: barulho, música, escuro; silêncio e pausa respeitados")
+    print(
+        "[TEST] comportamentos: barulho, música, escuro; silêncio e pausa respeitados"
+    )
 
 
 def test_room_silence_boredom():
@@ -616,7 +598,6 @@ def test_room_silence_boredom():
     tick(normal)
 
     for _ in range(20):
-
         qclock.advance(60)
         nclock.advance(60)
         tick(quiet)
@@ -640,11 +621,11 @@ def test_cpu():
     a.presence_unknown = False
 
     x = music(30) + rng.normal(0, 110, 30 * SR)
-    chunks = [
-        to_int16_bytes(x[i:i + CH])
+    chunks = [to_int16_bytes(x[i : i + CH]) for i in range(0, len(x) - CH + 1, CH)]
+    levels = [
+        float(np.sqrt(np.mean(x[i : i + CH] ** 2)))
         for i in range(0, len(x) - CH + 1, CH)
     ]
-    levels = [float(np.sqrt(np.mean(x[i:i + CH] ** 2))) for i in range(0, len(x) - CH + 1, CH)]
 
     started = time.process_time()
 
@@ -677,5 +658,4 @@ def main():
 
 
 if __name__ == "__main__":
-
     main()

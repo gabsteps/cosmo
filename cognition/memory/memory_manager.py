@@ -20,29 +20,19 @@ Memória do Cosmo (F3.5/F3.6/F3.8).
 import re
 import unicodedata
 
-from cosmo.core.config.settings_manager import (
-    config
-)
+from cosmo.core.config.settings_manager import config
 
-from cosmo.core.logger.logger_manager import (
-    logger
-)
+from cosmo.core.logger.logger_manager import logger
 
-from cosmo.data.database.repositories.user_repository import (
-    user_repository
-)
+from cosmo.data.database.repositories.user_repository import user_repository
 
-from cosmo.data.database.repositories.memory_repository import (
-    memory_repository
-)
+from cosmo.data.database.repositories.memory_repository import memory_repository
 
 from cosmo.data.database.repositories.conversation_repository import (
-    conversation_repository
+    conversation_repository,
 )
 
-from cosmo.cognition.memory.memory_filter import (
-    memory_filter
-)
+from cosmo.cognition.memory.memory_filter import memory_filter
 
 
 CATEGORY_LEARNED = "learned"
@@ -85,7 +75,6 @@ EXTRACTION_RULE = (
 
 
 def _plain(text: str) -> str:
-
     """
     Minúsculas sem acento; o que não é letra/número vira espaço. Mesmo
     tamanho do texto: índices valem no original.
@@ -94,7 +83,6 @@ def _plain(text: str) -> str:
     out = []
 
     for char in (text or "").lower():
-
         base = unicodedata.normalize("NFD", char)[0]
 
         out.append(base if base.isalnum() else " ")
@@ -108,10 +96,7 @@ def _settings() -> dict:
 
 
 class MemoryManager:
-
-    def __init__(
-        self
-    ):
+    def __init__(self):
 
         self.default_user_name = "Gabriel"
 
@@ -119,14 +104,10 @@ class MemoryManager:
             memory_repository.ensure_schema()
 
         except Exception as error:
-
-            logger.warning(
-                f"Memórias: migração do banco falhou ({error})"
-            )
+            logger.warning(f"Memórias: migração do banco falhou ({error})")
 
         self.default_user = user_repository.get_or_create_user(
-            name=self.default_user_name,
-            trust_level=10
+            name=self.default_user_name, trust_level=10
         )
 
         self.default_user_id = self.default_user["id"]
@@ -161,9 +142,8 @@ class MemoryManager:
         save_conversation: bool = True,
         tags=None,
         person_id: int | None = None,
-        **_ignored
+        **_ignored,
     ) -> None:
-
         """
         Guarda o turno e trata as marcações da resposta (F3.5/F3.8).
         Aceita extract_memories=... por compatibilidade (não há mais
@@ -177,43 +157,28 @@ class MemoryManager:
             return
 
         if save_conversation:
-            self.save_conversation(
-                user_text=user_text,
-                assistant_text=assistant_text
-            )
+            self.save_conversation(user_text=user_text, assistant_text=assistant_text)
 
         if tags:
             self.handle_tags(
                 tags,
                 person_id=person_id,
-                skip_remember=bool(_ignored.get("skip_remember"))
+                skip_remember=bool(_ignored.get("skip_remember")),
             )
 
-    def save_conversation(
-        self,
-        user_text: str,
-        assistant_text: str
-    ) -> None:
+    def save_conversation(self, user_text: str, assistant_text: str) -> None:
 
         conversation_repository.add_message(
-            user_id=self.default_user_id,
-            role="user",
-            message=user_text
+            user_id=self.default_user_id, role="user", message=user_text
         )
 
         conversation_repository.add_message(
-            user_id=self.default_user_id,
-            role="assistant",
-            message=assistant_text
+            user_id=self.default_user_id, role="assistant", message=assistant_text
         )
 
     def handle_tags(
-        self,
-        tags,
-        person_id: int | None = None,
-        skip_remember: bool = False
+        self, tags, person_id: int | None = None, skip_remember: bool = False
     ) -> None:
-
         """
         Marcações da resposta: [aprendi]/[recusou] vão para a
         curiosidade (só valem com uma pergunta pendente); [lembrar] vira
@@ -221,13 +186,10 @@ class MemoryManager:
         """
 
         for name, value in tags or ():
-
             try:
-
                 if name in (TAG_LEARNED, TAG_DECLINED):
-
                     from cosmo.cognition.curiosity.curiosity_manager import (
-                        curiosity_manager
+                        curiosity_manager,
                     )
 
                     if name == TAG_LEARNED:
@@ -241,19 +203,12 @@ class MemoryManager:
                     and self.extraction_enabled
                     and not skip_remember
                 ):
-
                     self.save_memory(
-                        CATEGORY_EXPLICIT,
-                        value,
-                        importance=4,
-                        person_id=person_id
+                        CATEGORY_EXPLICIT, value, importance=4, person_id=person_id
                     )
 
             except Exception as error:
-
-                logger.warning(
-                    f"Memórias: marcação [{name}] não tratada: {error}"
-                )
+                logger.warning(f"Memórias: marcação [{name}] não tratada: {error}")
 
     def save_memory(
         self,
@@ -261,9 +216,8 @@ class MemoryManager:
         content: str,
         importance: int = 3,
         person_id: int | None = None,
-        min_length: int | None = None
+        min_length: int | None = None,
     ) -> int | None:
-
         """id da memória gravada (None: filtrada, vazia ou repetida)."""
 
         content = " ".join(str(content or "").split())[:MAX_MEMORY_CHARS]
@@ -272,11 +226,7 @@ class MemoryManager:
         if content:
             content = content[0].upper() + content[1:] + "."
 
-        if not memory_filter.is_valid(
-            {"content": content},
-            min_length=min_length
-        ):
-
+        if not memory_filter.is_valid({"content": content}, min_length=min_length):
             logger.info(
                 f"Memória descartada pelo filtro ({category}, "
                 f"{len(content)} caracteres)"
@@ -289,11 +239,10 @@ class MemoryManager:
             category=category,
             content=content,
             importance=importance,
-            person_id=person_id
+            person_id=person_id,
         )
 
         if memory_id is not None:
-
             logger.info(
                 f"Memória salva ({category}"
                 f"{f', pessoa {person_id}' if person_id is not None else ''}"
@@ -301,24 +250,18 @@ class MemoryManager:
             )
 
             try:
-
                 from cosmo.cognition.people.intimacy import intimacy
 
                 intimacy.on_memory(person_id, category)
 
             except Exception as error:
-
                 logger.debug(f"Intimidade não atualizada: {error}")
 
         return memory_id
 
     def remember_request(
-        self,
-        user_text: str,
-        person_id: int | None = None,
-        name: str | None = None
+        self, user_text: str, person_id: int | None = None, name: str | None = None
     ) -> int | None:
-
         """
         "Lembra que eu gosto de pizza" -> memória explícita da pessoa,
         gravada aqui (o LLM só responde). id ou None se não era pedido.
@@ -328,18 +271,13 @@ class MemoryManager:
             return None
 
         # Frases com o pontuador que as fechou ("?" = pergunta).
-        for sentence, end in re.findall(
-            r"([^.!?;]+)([.!?;]*)",
-            user_text or ""
-        ):
-
+        for sentence, end in re.findall(r"([^.!?;]+)([.!?;]*)", user_text or ""):
             question = "?" in end
 
             plain = _plain(sentence)
             found = REMEMBER_PATTERN.match(plain)
 
             if not found:
-
                 found = REMEMBER_WEAK_PATTERN.match(plain)
 
                 if (
@@ -350,16 +288,13 @@ class MemoryManager:
                     continue
 
             # Mesmo tamanho: o trecho sai do original, com acentos.
-            what = sentence[found.start("what"):].strip(" ,:;")
+            what = sentence[found.start("what") :].strip(" ,:;")
 
             if name:
                 what = f"{name} pediu para lembrar: {what}"
 
             return self.save_memory(
-                CATEGORY_EXPLICIT,
-                what,
-                importance=5,
-                person_id=person_id
+                CATEGORY_EXPLICIT, what, importance=5, person_id=person_id
             )
 
         return None
@@ -369,12 +304,8 @@ class MemoryManager:
     # ---------------------------------------------------------
 
     def build_memory_context(
-        self,
-        user_text: str,
-        limit: int | None = None,
-        person_id: int | None = None
+        self, user_text: str, limit: int | None = None, person_id: int | None = None
     ) -> str:
-
         """
         Memórias gerais relevantes (FTS5). Vazio com
         memory.retrieval_enabled: false (F3.5 adiada).
@@ -389,17 +320,15 @@ class MemoryManager:
             user_text,
             limit=limit,
             exclude_categories=(CATEGORY_LEARNED,),
-            person_id=person_id
+            person_id=person_id,
         )
 
         # Pedidos explícitos da pessoa ("lembra que...") valem sempre,
         # mesmo sem palavra em comum com a fala.
         if person_id is not None:
-
             seen = {memory["id"] for memory in memories}
 
             for memory in memory_repository.scoped_memories(person_id, limit):
-
                 if (
                     memory["category"] == CATEGORY_EXPLICIT
                     and memory["id"] not in seen
@@ -407,18 +336,11 @@ class MemoryManager:
                 ):
                     memories = [*memories, memory]
 
-        return "\n".join(
-            f"- {memory['content']}"
-            for memory in memories
-        )
+        return "\n".join(f"- {memory['content']}" for memory in memories)
 
     def learned_context(
-        self,
-        user_text: str,
-        limit: int | None = None,
-        person_id: int | None = None
+        self, user_text: str, limit: int | None = None, person_id: int | None = None
     ) -> str:
-
         """Até ~3 aprendizados relevantes à fala (F3.8, via FTS5)."""
 
         if not self.learned_enabled:
@@ -427,16 +349,10 @@ class MemoryManager:
         limit = int(limit or _settings().get("learned_limit", 3))
 
         memories = memory_repository.search(
-            user_text,
-            limit=limit,
-            categories=(CATEGORY_LEARNED,),
-            person_id=person_id
+            user_text, limit=limit, categories=(CATEGORY_LEARNED,), person_id=person_id
         )
 
-        return "\n".join(
-            f"- {memory['content']}"
-            for memory in memories
-        )
+        return "\n".join(f"- {memory['content']}" for memory in memories)
 
     def extraction_rule(self) -> str:
 
@@ -447,25 +363,16 @@ class MemoryManager:
     # ---------------------------------------------------------
 
     def get_recent_memories(
-        self,
-        limit: int = 10,
-        person_id: int | None = None
+        self, limit: int = 10, person_id: int | None = None
     ) -> list:
-
         """
         "O que você lembra sobre mim": as de quem está na frente; sem
         ninguém reconhecido, as globais.
         """
 
-        return memory_repository.scoped_memories(
-            person_id,
-            limit=limit
-        )
+        return memory_repository.scoped_memories(person_id, limit=limit)
 
-    def clear_user_memory(
-        self
-    ) -> None:
-
+    def clear_user_memory(self) -> None:
         """
         Manutenção/testes: apaga as memórias GLOBAIS. Nenhum comando de
         voz chega aqui (o "esquece tudo sobre mim" usa clear_all_memories
@@ -474,32 +381,18 @@ class MemoryManager:
 
         memory_repository.delete_scoped(None)
 
-    def list_memory_context(
-        self,
-        limit: int = 10,
-        person_id: int | None = None
-    ) -> str:
+    def list_memory_context(self, limit: int = 10, person_id: int | None = None) -> str:
 
-        memories = self.get_recent_memories(
-            limit=limit,
-            person_id=person_id
-        )
+        memories = self.get_recent_memories(limit=limit, person_id=person_id)
 
         if not memories:
-            return (
-                "Não tenho memórias persistentes registradas sobre você."
-            )
+            return "Não tenho memórias persistentes registradas sobre você."
 
         return "\n".join(
-            f"- [{memory['category']}] {memory['content']}"
-            for memory in memories
+            f"- [{memory['category']}] {memory['content']}" for memory in memories
         )
 
-    def clear_all_memories(
-        self,
-        person_id: int | None = None
-    ) -> int:
-
+    def clear_all_memories(self, person_id: int | None = None) -> int:
         """
         "Esquece tudo sobre mim": só as memórias da pessoa confirmada.
         Sem pessoa (None) não apaga nada: nunca as globais nem as de

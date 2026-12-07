@@ -1,12 +1,8 @@
 # cosmo/tests/test_fallback_manager.py
 
-from cosmo.core.fallback.fallback_manager import (
-    fallback_manager
-)
+from cosmo.core.fallback.fallback_manager import fallback_manager
 
-from cosmo.core.runtime.runtime_state import (
-    runtime_state
-)
+from cosmo.core.runtime.runtime_state import runtime_state
 
 
 def main():
@@ -20,26 +16,18 @@ def main():
 
     runtime_state.set_idle()
 
-    runtime_state.set_thinking(
-        "teste"
-    )
+    runtime_state.set_thinking("teste")
     assert fallback_manager.busy_message()
 
-    runtime_state.set_speaking(
-        "resposta"
-    )
+    runtime_state.set_speaking("resposta")
     assert fallback_manager.busy_message()
 
-    runtime_state.set_cooldown(
-        seconds=1.0
-    )
+    runtime_state.set_cooldown(seconds=1.0)
     assert fallback_manager.busy_message()
 
     runtime_state.set_idle()
 
-    print(
-        "[TEST] FallbackManager validado com sucesso."
-    )
+    print("[TEST] FallbackManager validado com sucesso.")
 
 
 if __name__ == "__main__":

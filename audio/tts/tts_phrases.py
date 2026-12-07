@@ -1,12 +1,6 @@
-from cosmo.core.fallback.fallback_messages import (
-    FallbackMessages
-)
+from cosmo.core.fallback.fallback_messages import FallbackMessages
 
-from cosmo.ai.llm.offline_responses import (
-    INTENT_FAREWELL,
-    INTENT_THANKS,
-    TEMPLATES
-)
+from cosmo.ai.llm.offline_responses import INTENT_FAREWELL, INTENT_THANKS, TEMPLATES
 
 
 # Resposta falada logo após a wake word, antes de começar a ouvir
