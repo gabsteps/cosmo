@@ -365,9 +365,9 @@ tts:
 world:
   weather:
     enabled: true
-    city: "Cidade Teste"
-    lat: 10.5
-    lon: 20.25
+    # O lugar vem do .env: COSMO_WEATHER_CITY, COSMO_WEATHER_LAT e
+    # COSMO_WEATHER_LON (sem lat/lon válidos, o clima fica desligado).
+    # city/lat/lon aqui ainda valem, mas o .env tem prioridade.
     refresh_minutes: 45
 
 vision:

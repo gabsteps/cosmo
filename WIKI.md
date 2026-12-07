@@ -1269,6 +1269,7 @@ webui:
 **Environment Variables:**
 
 - `OPENROUTER_API_KEY`: Required for OpenRouter LLM provider (no default)
+- `COSMO_WEATHER_CITY`, `COSMO_WEATHER_LAT`, `COSMO_WEATHER_LON`: weather location (e.g. `"Cidade Exemplo, UF"`, `-12.3456`, `-45.6789`); without valid lat/lon the weather stays off
 - `.env` file support: `load_dotenv()` called at bootstrap import time
 
 **Configuration Access in Code:**

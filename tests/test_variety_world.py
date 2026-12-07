@@ -410,6 +410,7 @@ async def test_weather_cache_and_failures():
         {"enabled": True, "lat": 10.5, "lon": 20.25, "refresh_minutes": 30},
         fetch=ok_fetch,
         clock=clock,
+        env={},
     )
 
     started = time.monotonic()
@@ -422,7 +423,7 @@ async def test_weather_cache_and_failures():
     svc.line()
     await svc._task
     check(len(calls) == 1, f"uma busca só, mesmo chamando duas vezes ({len(calls)})")
-    check(calls[0] == (10.5, 20.25), "lat/lon de Cidade Teste")
+    check(calls[0] == (10.5, 20.25), "lat/lon do settings")
     check(svc.line() == "Lá fora: 27 graus, chuva fraca.", "depois: do cache")
 
     clock.now += 20 * 60
@@ -480,6 +481,7 @@ async def test_weather_cache_and_failures():
         },
         fetch=slow_fetch,
         clock=Clock(),
+        env={},
     )
 
     started = time.monotonic()
@@ -495,6 +497,7 @@ async def test_weather_cache_and_failures():
         {"enabled": True, "lat": 1, "lon": 2, "refresh_minutes": 30},
         fetch=ok_fetch,
         clock=Clock(),
+        env={},
     )
     n = len(calls)
     boot_task = asyncio.create_task(boot.warmup())
@@ -521,6 +524,76 @@ async def test_weather_cache_and_failures():
         WeatherService(fetch=ok_fetch).enabled in (True, False),
         "lê world.weather do settings",
     )
+
+
+async def test_weather_location_from_env():
+
+    print("\n[TEST] clima: lugar do .env (prioridade), ausente e inválido")
+
+    calls = []
+
+    async def ok_fetch(lat, lon):
+        calls.append((lat, lon))
+        return {"current": {"temperature_2m": 22.0, "weather_code": 0}}
+
+    env = {
+        "COSMO_WEATHER_CITY": "Cidade Teste",
+        "COSMO_WEATHER_LAT": "10.5",
+        "COSMO_WEATHER_LON": "20.25",
+    }
+    svc = WeatherService(
+        {"enabled": True, "city": "Outra", "lat": 1, "lon": 2, "refresh_minutes": 30},
+        fetch=ok_fetch,
+        clock=Clock(),
+        env=env,
+    )
+    check(
+        svc.location() == ("Cidade Teste", 10.5, 20.25),
+        "env vale mais que o settings",
+    )
+    check(await svc.refresh() == "Lá fora: 22 graus, céu limpo.", "busca com o env")
+    check(calls[-1] == (10.5, 20.25), "lat/lon do env na busca")
+
+    # Lido na hora do uso (o load_dotenv roda depois do import).
+    late = {}
+    later = WeatherService({"enabled": True}, fetch=ok_fetch, clock=Clock(), env=late)
+    check(later.location() is None, "sem nada: sem lugar")
+    late.update(env)
+    check(later.location() == ("Cidade Teste", 10.5, 20.25), "env lido na hora")
+
+    # Sem lat/lon: desligado, sem exceção nem busca.
+    n = len(calls)
+    none = WeatherService({"enabled": True}, fetch=ok_fetch, clock=Clock(), env={})
+    check(none.line() == "" and none._task is None, "sem lat/lon: line() vazio")
+    check(await none.warmup() == "", "sem lat/lon: nada no boot")
+    check(await none.refresh() == "" and len(calls) == n, "sem lat/lon: nem busca")
+
+    # Só a cidade no env: lat/lon do settings ainda valem (compatibilidade).
+    mixed = WeatherService(
+        {"enabled": True, "lat": 1, "lon": 2},
+        clock=Clock(),
+        env={"COSMO_WEATHER_CITY": "Cidade Teste"},
+    )
+    check(mixed.location() == ("Cidade Teste", 1.0, 2.0), "settings como reserva")
+
+    # Inválidos: desligado (não cai no settings).
+    for bad_env in (
+        {"COSMO_WEATHER_LAT": "abc", "COSMO_WEATHER_LON": "20.25"},
+        {"COSMO_WEATHER_LAT": "95", "COSMO_WEATHER_LON": "20.25"},
+        {"COSMO_WEATHER_LAT": "10.5", "COSMO_WEATHER_LON": "nan"},
+    ):
+        bad = WeatherService(
+            {"enabled": True, "lat": 1, "lon": 2},
+            fetch=ok_fetch,
+            clock=Clock(),
+            env=bad_env,
+        )
+        check(
+            bad.location() is None and bad.line() == "",
+            f"inválido {bad_env}: clima desligado",
+        )
+
+    check(len(calls) == n, "inválido: nenhuma busca")
 
 
 class FakeOpenMeteo(BaseHTTPRequestHandler):
@@ -569,7 +642,12 @@ async def test_weather_fake_http():
 
     try:
         svc = WeatherService(
-            {"enabled": True, "lat": 10.5, "lon": 20.25, "refresh_minutes": 45}
+            {"enabled": True, "refresh_minutes": 45},
+            env={
+                "COSMO_WEATHER_CITY": "Cidade Teste",
+                "COSMO_WEATHER_LAT": "10.5",
+                "COSMO_WEATHER_LON": "20.25",
+            },
         )
 
         text = await svc.refresh()
@@ -589,7 +667,7 @@ async def test_weather_fake_http():
 
         FakeOpenMeteo.mode = "500"
         bad = WeatherService(
-            {"enabled": True, "lat": 0, "lon": 0, "refresh_minutes": 45}
+            {"enabled": True, "lat": 0, "lon": 0, "refresh_minutes": 45}, env={}
         )
         check(await bad.refresh() == "" and bad.line() == "", "HTTP 500: sem clima")
 
@@ -610,6 +688,7 @@ async def main():
         test_generator_prompt()
         test_format_weather()
         await test_weather_cache_and_failures()
+        await test_weather_location_from_env()
         await test_weather_fake_http()
 
     finally:

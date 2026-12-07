@@ -67,6 +67,15 @@ chave obrigatória ausente, tipo ou valor fora do intervalo impedem a subida,
 com a lista no journal e código de saída 78; chave desconhecida só gera um
 WARNING no log. Ao criar uma chave nova, declare-a também em `validation.py`.
 
+O lugar do clima (Open-Meteo) fica no `.env`, fora do git. Sem lat/lon
+válidos, o clima só fica desligado:
+
+```bash
+COSMO_WEATHER_CITY="Cidade Exemplo, UF"
+COSMO_WEATHER_LAT=-12.3456
+COSMO_WEATHER_LON=-45.6789
+```
+
 ## Testes e lint
 
 ```bash
