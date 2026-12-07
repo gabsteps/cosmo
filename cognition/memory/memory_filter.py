@@ -1,5 +1,12 @@
 # cosmo/cognition/memory/memory_filter.py
 
+"""
+Filtro de memória: validação estrutural do que vai ser guardado (texto
+vazio, curto demais ou ruído do STT). Não há filtro de dados sensíveis
+(decisão do Gabriel, 2026-12-06): a tabela memory_blocked_terms continua
+no banco, mas não é mais usada.
+"""
+
 import unicodedata
 
 from cosmo.core.logger.logger_manager import (
@@ -12,22 +19,6 @@ from cosmo.data.database.repositories.memory_filter_repository import (
 
 
 class MemoryFilter:
-
-    FALLBACK_BLOCKED_TERMS = (
-        "senha",
-        "password",
-        "cartao",
-        "cpf",
-        "rg",
-        "documento",
-        "endereco",
-        "rua",
-        "numero da casa",
-        "diagnostico medico",
-        "doenca",
-        "religiao",
-        "partido politico",
-    )
 
     FALLBACK_NOISE_MARKERS = (
         "ha",
@@ -44,15 +35,22 @@ class MemoryFilter:
 
     def is_valid(
         self,
-        memory: dict
+        memory: dict,
+        min_length: int | None = None
     ) -> bool:
+
+        """min_length: troca o mínimo do banco (aprendizado curto vale)."""
 
         content = memory.get(
             "content",
             ""
         ).strip()
 
-        min_content_length = self._get_min_content_length()
+        min_content_length = (
+            self._get_min_content_length()
+            if min_length is None
+            else int(min_length)
+        )
 
         if len(content) < min_content_length:
             return False
@@ -60,12 +58,6 @@ class MemoryFilter:
         normalized = self._normalize(
             content
         )
-
-        if any(
-            blocked in normalized
-            for blocked in self._get_blocked_terms()
-        ):
-            return False
 
         if self._looks_like_stt_noise(
             normalized
@@ -79,29 +71,7 @@ class MemoryFilter:
         text: str
     ) -> bool:
 
-        return text in self._get_noise_markers()
-
-    def _get_blocked_terms(
-        self
-    ) -> tuple[str, ...]:
-
-        try:
-            rows = memory_filter_repository.get_blocked_terms()
-
-            terms = tuple(
-                self._normalize(row["term"])
-                for row in rows
-            )
-
-            if terms:
-                return terms
-
-        except Exception as error:
-            logger.exception(
-                f"Falha ao carregar termos bloqueados de memória: {error}"
-            )
-
-        return self.FALLBACK_BLOCKED_TERMS
+        return text.strip(" .,!?…") in self._get_noise_markers()
 
     def _get_noise_markers(
         self

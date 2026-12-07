@@ -10,6 +10,11 @@ No streaming, SpeechStream recebe o texto aos pedaços (do LLMRouter),
 separa a tag do início, corta frases completas e entrega cada uma à fala
 (fila lida pelo TTSPipeline), para a 1ª frase tocar enquanto o resto
 ainda chega.
+
+Saída estruturada (F3.5/F3.8): no fim da resposta o modelo pode marcar
+dados entre colchetes, como "[aprendi: o cachorro se chama Thor]",
+"[lembrar: ...]" ou "[recusou]". DataTagReader tira essas marcações do
+texto (nunca são faladas nem vão ao histórico) e as guarda em .tags.
 """
 
 import asyncio
@@ -240,6 +245,148 @@ class TagReader:
         return text
 
 
+# Marcações de dados aceitas (nome sem acento).
+DATA_TAGS = (
+    "aprendi",
+    "lembrar",
+    "recusou",
+)
+
+# Marcação sem fecho: depois disto, decide com o que tem.
+MAX_DATA_TAG_CHARS = 300
+
+class DataTagReader:
+
+    """
+    Separa as marcações de dados de um texto que chega aos pedaços.
+    Só vale "[nome:" ou "[nome]" com um nome conhecido; um "[" segura o
+    texto até dar para saber. Não sendo marcação, o texto segue igual.
+    Marcação sem fecho (stream cortado, max_tokens) é descartada: nem
+    falada nem guardada.
+    """
+
+    def __init__(self):
+
+        self.tags: list[tuple[str, str]] = []
+        self._hold = ""
+
+    def feed(
+        self,
+        chunk: str
+    ) -> str:
+
+        out = []
+
+        for char in chunk or "":
+
+            if not self._hold:
+
+                if char == "[":
+                    self._hold = char
+
+                else:
+                    out.append(char)
+
+                continue
+
+            self._hold += char
+
+            state = self._state(final=False)
+
+            if state == "release":
+
+                hold, self._hold = self._hold, ""
+
+                out.append(hold[0])
+                out.append(self.feed(hold[1:]))
+
+            elif state in ("done", "drop"):
+                self._hold = ""
+
+        return "".join(out)
+
+    def flush(self) -> str:
+
+        if not self._hold:
+            return ""
+
+        state = self._state(final=True)
+
+        hold, self._hold = self._hold, ""
+
+        if state in ("done", "drop"):
+            return ""
+
+        return hold[0] + self.feed(hold[1:]) + self.flush()
+
+    def _state(
+        self,
+        final: bool
+    ) -> str:
+
+        """wait | release | done (guardada em self.tags) | drop."""
+
+        body = self._hold[1:]
+        stripped = body.lstrip()
+        name = ""
+
+        for char in stripped:
+
+            letter = _normalize(char)
+
+            if not letter.isalpha():
+                break
+
+            name += letter
+
+        rest = stripped[len(name):]
+        prefix = any(key.startswith(name) for key in DATA_TAGS)
+
+        if not rest:
+
+            if not final:
+                return "wait" if prefix else "release"
+
+            # "[apren" no fim de um stream cortado: descarta.
+            return "drop" if name and prefix else "release"
+
+        if name not in DATA_TAGS:
+            return "release"
+
+        after = rest.lstrip()
+
+        if not after:
+            return "drop" if final else "wait"
+
+        # Logo depois do nome: ":" ou "]" ("[aprendi que..." é fala).
+        if after[0] not in ":]":
+            return "release"
+
+        if body.endswith("]"):
+
+            value = after[1:-1].strip() if after[0] == ":" else ""
+
+            self.tags.append((name, value))
+
+            return "done"
+
+        if final or len(self._hold) >= MAX_DATA_TAG_CHARS:
+            return "drop"
+
+        return "wait"
+
+
+def parse_data_tags(text: str) -> tuple[str, list[tuple[str, str]]]:
+
+    """"Legal! [aprendi: x]" -> ("Legal!", [("aprendi", "x")])."""
+
+    reader = DataTagReader()
+
+    clean = reader.feed(text or "") + reader.flush()
+
+    return clean.strip(), reader.tags
+
+
 class SentenceSplitter:
 
     """
@@ -339,7 +486,13 @@ class SpeechStream:
     def _new_parsers(self) -> None:
 
         self._tag = TagReader()
+        self._data = DataTagReader()
         self._splitter = SentenceSplitter(self.min_chars)
+
+    @property
+    def data_tags(self) -> list[tuple[str, str]]:
+
+        return list(self._data.tags)
 
     @property
     def committed(self) -> bool:
@@ -369,7 +522,7 @@ class SpeechStream:
         if self.finished or not chunk:
             return
 
-        text = self._tag.feed(chunk)
+        text = self._data.feed(self._tag.feed(chunk))
 
         if not text:
             return
@@ -392,7 +545,8 @@ class SpeechStream:
         if self.finished:
             return
 
-        text = self._tag.flush()
+        text = self._data.feed(self._tag.flush())
+        text += self._data.flush()
 
         for sentence in self._splitter.feed(text):
             await self._emit(sentence)

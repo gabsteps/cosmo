@@ -61,24 +61,31 @@ async def main():
     assert response == "Resposta mock do LLM."
     assert llm_provider.calls == 1
 
+    # Sem regex na fala (F3.5): nada vira memória sem a marcação do LLM.
     memories = memory_repository.get_recent_memories(
         user_id=user_id,
         limit=10
     )
 
-    assert len(memories) == 1
-    assert memories[0]["category"] == "preference"
-    assert "respostas curtas" in memories[0]["content"].lower()
+    assert memories == []
+
+    memory_repository.add_memory_if_new(
+        user_id=user_id,
+        category="preference",
+        content="O Gabriel prefere respostas curtas.",
+        importance=3
+    )
 
     llm_provider_2 = MockLLMProvider()
 
     await response_generator.generate(
-        user_text="qual é o próximo passo?",
+        user_text="qual é o próximo passo? respostas curtas, tá?",
         llm_provider=llm_provider_2
     )
 
     messages = llm_provider_2.last_messages
 
+    # Injeção geral de memórias desligada por config (memory.retrieval_enabled).
     memory_system_messages = [
         message
         for message in messages
@@ -88,8 +95,7 @@ async def main():
         )
     ]
 
-    assert len(memory_system_messages) == 1
-    assert "respostas curtas" in memory_system_messages[0]["content"].lower()
+    assert memory_system_messages == []
 
     # Persona nova: prompt enxuto em PT-BR, com a parte fixa primeiro.
     persona_prompt = messages[0]["content"]
@@ -101,7 +107,12 @@ async def main():
     # F3.3 + F3.4: +140 ("Evite repetir" e o mundo no fim).
     assert len(persona_prompt) <= 2180, len(persona_prompt)
     assert persona_prompt.splitlines()[-1].startswith("Agora: ")
-    assert messages[-1] == {"role": "user", "content": "qual é o próximo passo?"}
+    assert messages[-1] == {
+        "role": "user",
+        "content": "qual é o próximo passo? respostas curtas, tá?"
+    }
+
+    memory_manager.clear_user_memory()
 
     print(
         "[TEST] Integração de memória no ResponseGenerator validada com sucesso."

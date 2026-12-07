@@ -36,6 +36,11 @@
 #     self_perception true: um traço da personalidade mudou >= 5 pontos
 #                    nos últimos dias e ele ainda não comentou (F3.10;
 #                    no máximo 1 vez por semana por traço)
+#     curiosity      true: há uma pergunta da lista de curiosidades
+#                    (F3.8, cognition/curiosity/) para fazer agora; ela
+#                    entra no lugar de {pergunta} na instruction e vira
+#                    a fala de reserva. Intervalo, recusa e "agora não"
+#                    ficam no settings.yaml (curiosity:)
 #   variants         falas por chave em vez de templates (F3.10:
 #                    <traço>_up / <traço>_down)
 #
@@ -115,6 +120,24 @@ behaviors:
     templates:
       - "Ei... você sabia que o polvo tem três corações? Eu fico pensando como seria isso."
       - "Fiquei pensando aqui... por que o céu é azul e não verde?"
+
+  # F3.8: uma pergunta da lista "coisas que quero saber" por vez. A
+  # resposta vira aprendizado ("aprendi que...") usado nas conversas.
+  - id: curiosidade
+    trigger: tick
+    cost: llm
+    priority: 45
+    cooldown_minutes: 30
+    emotion: curioso
+    effects: {curiosity: -25}
+    conditions:
+      present: true
+      min_silence_s: 600
+      curiosity: true
+    instruction: >-
+      Faça para a pessoa que está aí, do seu jeito de menino curioso, esta
+      pergunta que você quer muito saber: "{pergunta}". Uma frase curta,
+      só a pergunta, sem explicar por quê.
 
   - id: pergunta_do_dia
     trigger: tick

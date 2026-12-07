@@ -53,6 +53,8 @@ CONDITIONS = (
     "temp_min",
     # F3.10: algum traço mudou o bastante e ele ainda não comentou.
     "self_perception",
+    # F3.8: tem pergunta da lista de curiosidades para fazer agora.
+    "curiosity",
 )
 
 

@@ -479,6 +479,49 @@ face_recognition:
 
 memory:
   max_conversation_history: 20
+  # F3.5 (adiada): memórias gerais relevantes à fala (SQLite FTS5) no
+  # prompt. Desligado até a memória por pessoa (F3.6/F4.1).
+  retrieval_enabled: false
+  retrieval_limit: 5
+  # F3.5: pede ao LLM a marcação "[lembrar: ...]" no fim da resposta
+  # (saída estruturada, sem regex). Desligado por enquanto.
+  extraction_enabled: false
+  # F3.8: aprendizados da curiosidade relevantes à fala (FTS5) entram
+  # no prompt, até learned_limit.
+  learned_enabled: true
+  learned_limit: 3
+
+# Curiosidade (F3.8/F3.9): lista "coisas que quero saber" em
+# cosmo/cognition/curiosity/curiosities.yaml (+ tabela curiosities). O
+# comportamento "curiosidade" (behaviors.yaml) faz uma pergunta por vez;
+# a resposta vira aprendizado ("[aprendi: ...]" -> memória learned).
+curiosity:
+  enabled: true
+  # Intervalo entre perguntas, sorteado entre os dois (minutos).
+  interval_minutes: [30, 60]
+  # "Agora não, Cosmo", "fica quieto" ou recusa: curiosidade em pausa.
+  decline_cooldown_minutes: 240
+  # Pergunta ignorada (ninguém respondeu na janela).
+  ignored_cooldown_minutes: 90
+  # Quando a MESMA pergunta pode voltar (dias), por desfecho.
+  retry_days: {ignored: 3, declined: 14, unclear: 2}
+  # Depois disto, desiste da pergunta.
+  max_attempts: 3
+  # Pendente sem resposta por este tempo = ignorada.
+  answer_window_seconds: 180
+  # Lista dinâmica: 1 chamada de LLM por dia, depois da reflexão das 4h,
+  # propõe até max_new perguntas a partir do que ele aprendeu e do que
+  # ouviu (source "llm"; as do YAML são "seed"). Sem LLM remoto ou cota,
+  # não faz nada (nunca o modelo local).
+  generate:
+    enabled: true
+    hour: 4
+    max_new: 3
+    # Teto de perguntas abertas (as mais tentadas/velhas saem).
+    max_active: 40
+    llm_purpose: curiosity
+    llm_max_tokens: 300
+    llm_timeout_seconds: 20
 
 database:
   path: data/database/cosmo.db

@@ -9,6 +9,10 @@ revelar que é uma máquina.
 
 import re
 
+from cosmo.core.logger.logger_manager import (
+    logger
+)
+
 from cosmo.data.diagnostics.diagnostics_manager import (
     diagnostics_manager
 )
@@ -345,6 +349,19 @@ class LocalCommandHandler:
         )
 
         behavior_engine.pause()
+
+        # A curiosidade também esfria (F3.9).
+        try:
+
+            from cosmo.cognition.curiosity.curiosity_manager import (
+                curiosity_manager
+            )
+
+            curiosity_manager.snooze("pause")
+
+        except Exception as error:
+
+            logger.warning(f"Falha ao pausar a curiosidade: {error}")
 
         return "Tá bom, fico quietinho."
 

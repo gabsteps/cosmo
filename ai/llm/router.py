@@ -183,7 +183,8 @@ class LLMRouter:
         purpose: str = PURPOSE_CHAT,
         max_tokens: int | None = None,
         timeout: float | None = None,
-        sink=None
+        sink=None,
+        allow_local: bool = True
     ) -> LLMResult:
 
         """
@@ -213,9 +214,11 @@ class LLMRouter:
             if provider.enabled and not provider.local
         ]
 
+        # allow_local=False: só remotos (+ templates no fim), para
+        # tarefas que não valem o modelo local (ex.: curiosidade, F3.8).
         local = [
             provider for provider in self.providers
-            if provider.enabled and provider.local
+            if provider.enabled and provider.local and allow_local
         ]
 
         reserve = 0.0

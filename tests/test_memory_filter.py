@@ -11,17 +11,13 @@ def main():
         }
     ) is True
 
+    # Sem filtro de dados sensíveis (decisão de 2026-12-06): só a
+    # validação estrutural (tamanho mínimo e ruído do STT).
     assert memory_filter.is_valid(
         {
             "content": "Minha senha é 123456"
         }
-    ) is False
-
-    assert memory_filter.is_valid(
-        {
-            "content": "Meu CPF é 00000000000"
-        }
-    ) is False
+    ) is True
 
     assert memory_filter.is_valid(
         {
@@ -34,6 +30,13 @@ def main():
             "content": "não sei"
         }
     ) is False
+
+    assert memory_filter.is_valid({"content": ""}) is False
+
+    # Aprendizado curto ("Azul") vale com min_length menor.
+    assert memory_filter.is_valid({"content": "Azul"}) is False
+    assert memory_filter.is_valid({"content": "Azul"}, min_length=3) is True
+    assert memory_filter.is_valid({"content": "sei lá."}, min_length=3) is False
 
     print(
         "[TEST] MemoryFilter com banco validado com sucesso."

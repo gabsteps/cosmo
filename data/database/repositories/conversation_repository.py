@@ -58,4 +58,28 @@ class ConversationRepository:
             )
         )
 
+    def get_user_messages_since(
+        self,
+        hours=24,
+        limit=30
+    ):
+
+        """Falas da pessoa nas últimas `hours` horas (mais novas primeiro)."""
+
+        return db.fetchall(
+            """
+            SELECT message, timestamp
+            FROM conversations
+            WHERE role = 'user'
+            AND timestamp >= datetime('now', ?)
+            ORDER BY timestamp DESC
+            LIMIT ?
+            """,
+            (
+                f"-{int(hours)} hours",
+                limit
+            )
+        )
+
+
 conversation_repository = ConversationRepository()

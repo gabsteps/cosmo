@@ -107,6 +107,17 @@ CFG = {
 _counter = 0
 
 
+class NoCuriosity:
+
+    """Curiosidade (F3.8) sem perguntas: os casos daqui não dependem dela."""
+
+    def next_question(self, now=None, person_id=None):
+        return None
+
+    def mark_asked(self, item, spoken, now=None):
+        pass
+
+
 def make_engine(
     hour=14,
     catalog=None,
@@ -134,7 +145,8 @@ def make_engine(
         speaker=speaker or Speaker(),
         llm=llm,
         sysinfo=sysinfo or (lambda: (10.0, 50.0)),
-        rng=random.Random(1)
+        rng=random.Random(1),
+        curiosity=NoCuriosity()
     )
 
     # Silêncio "antigo": a espera depois de atividade já passou.

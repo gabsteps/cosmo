@@ -99,6 +99,10 @@ class ConversationPipeline:
                     plan.text
                 )
 
+                # "Agora não, Cosmo" encerra a pergunta da curiosidade
+                # e ela esfria (F3.9).
+                self._snooze_curiosity()
+
                 follow_up_manager.close_with(
                     plan
                 )
@@ -289,6 +293,22 @@ class ConversationPipeline:
 
             logger.warning(
                 f"Falha ao pausar a proatividade: {error}"
+            )
+
+    def _snooze_curiosity(self) -> None:
+
+        try:
+
+            from cosmo.cognition.curiosity.curiosity_manager import (
+                curiosity_manager
+            )
+
+            curiosity_manager.snooze("quiet")
+
+        except Exception as error:
+
+            logger.warning(
+                f"Falha ao pausar a curiosidade: {error}"
             )
 
     def _new_speech(

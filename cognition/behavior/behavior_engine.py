@@ -22,6 +22,7 @@ enxergar) da visão. Drives e o estado do motor ficam em data/state/drives.json
 """
 
 import asyncio
+import dataclasses
 import json
 import os
 import random
@@ -155,7 +156,8 @@ class BehaviorEngine:
         sysinfo=None,
         rng: random.Random | None = None,
         weights=None,
-        perception=None
+        perception=None,
+        curiosity=None
     ):
 
         settings = dict(DEFAULTS)
@@ -205,6 +207,10 @@ class BehaviorEngine:
         self._weights_fn = weights
         self._perception = perception
         self._perception_key: str | None = None
+
+        # F3.8: lista de curiosidades (next_question / mark_asked).
+        self._curiosity = curiosity
+        self._curiosity_item: dict | None = None
 
         now = self.clock()
 
@@ -826,6 +832,33 @@ class BehaviorEngine:
 
         return personality_evolution
 
+    def _curiosity_source(self):
+
+        if self._curiosity is not None:
+            return self._curiosity
+
+        from cosmo.cognition.curiosity.curiosity_manager import (
+            curiosity_manager
+        )
+
+        return curiosity_manager
+
+    def _curiosity_question(
+        self,
+        now: float
+    ) -> dict | None:
+
+        try:
+            return self._curiosity_source().next_question(now)
+
+        except Exception as error:
+
+            logger.debug(
+                f"BehaviorEngine: curiosidade indisponível: {error}"
+            )
+
+            return None
+
     def _eligible(
         self,
         behavior: Behavior,
@@ -926,6 +959,11 @@ class BehaviorEngine:
             ):
                 return False
 
+        if conditions.get("curiosity") and (
+            self._curiosity_question(ctx.now) is None
+        ):
+            return False
+
         return True
 
     # ---------------------------------------------------------
@@ -1023,6 +1061,24 @@ class BehaviorEngine:
         if behavior.trigger != TRIGGER_TICK:
             self.pending_events.pop(behavior.trigger, None)
 
+        if behavior.conditions.get("curiosity") and self._curiosity_item:
+
+            try:
+                self._curiosity_source().mark_asked(
+                    self._curiosity_item,
+                    text,
+                    now
+                )
+
+            except Exception as error:
+
+                logger.warning(
+                    f"BehaviorEngine: pergunta da curiosidade não "
+                    f"registrada: {error}"
+                )
+
+            self._curiosity_item = None
+
         if behavior.variants and self._perception_key:
 
             try:
@@ -1050,6 +1106,27 @@ class BehaviorEngine:
         behavior: Behavior,
         ctx: Context
     ) -> tuple[str | None, str]:
+
+        if behavior.conditions.get("curiosity"):
+
+            # F3.8: a pergunta da vez entra na instrução ({pergunta}) e
+            # vira a fala de reserva.
+            item = self._curiosity_question(ctx.now)
+
+            self._curiosity_item = item
+
+            if item is None:
+                return None, behavior.emotion
+
+            behavior = dataclasses.replace(
+                behavior,
+                instruction=behavior.instruction.replace(
+                    "{pergunta}",
+                    item["question"]
+                ),
+                templates=[item["question"]],
+                variants={}
+            )
 
         if behavior.cost == COST_LLM:
 
@@ -1107,6 +1184,9 @@ class BehaviorEngine:
             return None, behavior.emotion
 
         self.last_template[behavior.id] = template
+
+        if behavior.conditions.get("curiosity"):
+            return template, behavior.emotion
 
         return (
             render(

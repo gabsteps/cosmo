@@ -48,6 +48,7 @@ from cosmo.ai.llm.prompt_sources import (
 
 from cosmo.cognition.response.speech_stream import (
     NEUTRAL,
+    parse_data_tags,
     parse_emotion
 )
 
@@ -268,18 +269,24 @@ def interjection_settings() -> tuple[bool, float]:
 
 class Reply(str):
 
-    """Texto da resposta (sem a tag) com a emoção (F1.6)."""
+    """
+    Texto da resposta (sem a tag) com a emoção (F1.6) e as marcações de
+    dados do fim ([aprendi: ...], [recusou]...; F3.5/F3.8).
+    """
 
     emotion = NEUTRAL
+    tags: tuple = ()
 
     def __new__(
         cls,
         text: str,
-        emotion: str = NEUTRAL
+        emotion: str = NEUTRAL,
+        tags=()
     ):
 
         reply = super().__new__(cls, text)
         reply.emotion = emotion or NEUTRAL
+        reply.tags = tuple(tags or ())
 
         return reply
 
@@ -322,14 +329,16 @@ async def call_llm(
             f"LLM devolveu tipo inesperado: {type(result).__name__}"
         )
 
-    # A tag de emoção do início nunca é falada nem vai ao histórico.
+    # A tag de emoção do início e as marcações de dados do fim nunca
+    # são faladas nem vão ao histórico.
     emotion, text = parse_emotion(text)
+    text, tags = parse_data_tags(text)
     text = speech_filter(text)
 
     if not text:
         raise ValueError("LLM devolveu só a tag de emoção")
 
-    return Reply(text, emotion)
+    return Reply(text, emotion, tags)
 
 
 async def stream_llm(
@@ -358,7 +367,11 @@ async def stream_llm(
     if not speech.text:
         raise ValueError("stream sem nada para falar")
 
-    return Reply(speech.text, speech.emotion)
+    return Reply(
+        speech.text,
+        speech.emotion,
+        getattr(speech, "data_tags", ())
+    )
 
 
 def can_stream(
@@ -573,6 +586,76 @@ class ResponseGenerator:
 
         return previous_value, final_value
 
+    def memory_messages(
+        self,
+        user_text: str
+    ) -> list[dict[str, str]]:
+
+        """
+        Mensagens de sistema da memória (F3.5/F3.8), depois do prompt:
+        memórias gerais (desligadas por padrão), aprendizados relevantes
+        (FTS5, até ~3), a pergunta da curiosidade pendente e a regra do
+        "[lembrar: ...]" (se a extração estiver ligada). Falha = nada.
+        """
+
+        messages = []
+
+        def system(content: str) -> None:
+            messages.append({"role": "system", "content": content})
+
+        try:
+
+            memory_context = memory_manager.build_memory_context(
+                user_text=user_text
+            )
+
+            if memory_context:
+                system(
+                    "MEMÓRIAS RELEVANTES:\n"
+                    f"{memory_context}\n\n"
+                    "Use essas memórias apenas quando forem úteis para responder. "
+                    "Não mencione que está usando memória."
+                )
+
+        except Exception as error:
+            logger.warning(f"Memórias fora do prompt: {error}")
+
+        try:
+
+            learned = memory_manager.learned_context(user_text)
+
+            if learned:
+                system(
+                    "O QUE VOCÊ JÁ APRENDEU COM O PESSOAL DA CASA:\n"
+                    f"{learned}\n"
+                    "Use só se combinar com a conversa, do seu jeito, sem "
+                    "recitar a lista."
+                )
+
+        except Exception as error:
+            logger.warning(f"Aprendizados fora do prompt: {error}")
+
+        try:
+
+            from cosmo.cognition.curiosity.curiosity_manager import (
+                curiosity_manager
+            )
+
+            pending = curiosity_manager.pending_prompt()
+
+            if pending:
+                system(pending)
+
+        except Exception as error:
+            logger.warning(f"Pergunta da curiosidade fora do prompt: {error}")
+
+        rule = memory_manager.extraction_rule()
+
+        if rule:
+            system(rule)
+
+        return messages
+
     def build_messages(
         self,
         user_text: str
@@ -587,23 +670,9 @@ class ResponseGenerator:
             }
         ]
 
-        memory_context = memory_manager.build_memory_context(
-            user_text=user_text
+        messages.extend(
+            self.memory_messages(user_text)
         )
-
-        if memory_context:
-
-            messages.append(
-                {
-                    "role": "system",
-                    "content": (
-                        "MEMÓRIAS RELEVANTES:\n"
-                        f"{memory_context}\n\n"
-                        "Use essas memórias apenas quando forem úteis para responder. "
-                        "Não mencione que está usando memória."
-                    )
-                }
-            )
 
         messages.extend(
             conversation_manager.get_history()
@@ -708,6 +777,7 @@ class ResponseGenerator:
             return None
 
         emotion, text = parse_emotion(text)
+        text, _tags = parse_data_tags(text)
         text = speech_filter(text)
 
         if not text:
@@ -877,7 +947,7 @@ class ResponseGenerator:
             memory_manager.process_interaction(
                 user_text=user_text,
                 assistant_text=response_text,
-                extract_memories=True
+                tags=getattr(response_text, "tags", ())
             )
 
             return response_text

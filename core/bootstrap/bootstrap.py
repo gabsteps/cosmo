@@ -299,6 +299,37 @@ class Bootstrap:
             )
 
         # =========================
+        # CURIOSIDADE (F3.8)
+        # =========================
+        # A pergunta da vez se resolve no fim da conversa que ela abriu.
+
+        try:
+
+            from cosmo.cognition.curiosity.curiosity_manager import (
+                curiosity_manager
+            )
+
+            curiosity_manager.attach()
+
+            from cosmo.cognition.curiosity.curiosity_generator import (
+                curiosity_generator
+            )
+
+            # Perguntas novas 1x/dia, depois da reflexão das 4h.
+            if curiosity_manager.enabled and curiosity_generator.enabled:
+
+                async_runtime.create_task(
+                    curiosity_generator.run(),
+                    name="CuriosityGenerator"
+                )
+
+        except Exception as error:
+
+            logger.warning(
+                f"Curiosidade desligada: {error}"
+            )
+
+        # =========================
         # PERSONALIDADE EVOLUTIVA (F3.10)
         # =========================
         # Sinais no fim de cada conversa e a reflexão diária.

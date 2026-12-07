@@ -1,0 +1,44 @@
+# Coisas que o Cosmo quer saber (F3.8).
+#
+# Cada item vira uma linha da tabela curiosities (pela key; mudar o
+# texto aqui não muda um item que já existe no banco). O BehaviorEngine
+# faz UMA pergunta por vez (comportamento "curiosidade" no
+# behaviors.yaml), com alguém presente, fora do horário silencioso e
+# com cooldown generoso (curiosity: no settings.yaml). A resposta vira
+# um aprendizado ("aprendi que...") usado em conversas futuras.
+#
+# Editar o texto de um item ainda não perguntado atualiza o banco no
+# próximo início; item nunca perguntado que sair daqui é desativado.
+#
+# Campos: key (única), kind (pessoa | casa | palavra | visto), question.
+
+curiosities:
+
+  # Sobre as pessoas.
+  - {key: pessoa_comida_favorita, kind: pessoa, question: "Qual é a sua comida favorita?"}
+  - {key: pessoa_cor_favorita, kind: pessoa, question: "Qual é a sua cor favorita?"}
+  - {key: pessoa_bicho, kind: pessoa, question: "Se você pudesse virar um bicho por um dia, qual ia ser?"}
+  - {key: pessoa_musica, kind: pessoa, question: "Que música você mais gosta de ouvir?"}
+  - {key: pessoa_brincadeira, kind: pessoa, question: "Do que você mais gostava de brincar quando era pequeno?"}
+  - {key: pessoa_filme, kind: pessoa, question: "Qual é o filme que você mais gosta?"}
+  - {key: pessoa_fim_de_semana, kind: pessoa, question: "O que você mais gosta de fazer no fim de semana?"}
+  - {key: pessoa_superpoder, kind: pessoa, question: "Se você tivesse um superpoder, qual ia ser?"}
+  - {key: pessoa_time, kind: pessoa, question: "Você torce pra algum time?"}
+
+  # Sobre a casa.
+  - {key: casa_bicho, kind: casa, question: "Tem algum bicho de estimação aqui em casa? Como ele chama?"}
+  - {key: casa_lugar_favorito, kind: casa, question: "Qual é o lugar daqui de casa que você mais gosta?"}
+  - {key: casa_planta, kind: casa, question: "Tem planta aqui em casa? Alguém cuida dela?"}
+  - {key: casa_cafe_da_manha, kind: casa, question: "O que vocês costumam comer no café da manhã aqui?"}
+  - {key: casa_quem_fica, kind: casa, question: "Quem mais costuma ficar aqui em casa com você?"}
+
+  # Palavras.
+  - {key: palavra_cafune, kind: palavra, question: "O que é cafuné? Ouvi essa palavra e fiquei curioso."}
+  - {key: palavra_saudade, kind: palavra, question: "Como é sentir saudade? Eu não sei explicar direito."}
+  - {key: palavra_giria, kind: palavra, question: "Qual é a gíria que você mais fala?"}
+  - {key: palavra_cosmo, kind: palavra, question: "Por que será que me chamaram de Cosmo?"}
+
+  # O que ele vê.
+  - {key: visto_janela, kind: visto, question: "O que dá pra ver lá da janela?"}
+  - {key: visto_manha, kind: visto, question: "Quem é que costuma aparecer aqui primeiro de manhã?"}
+  - {key: visto_escuro, kind: visto, question: "Por que às vezes fica tudo escuro aqui de repente?"}
