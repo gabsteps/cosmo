@@ -180,6 +180,22 @@ async def test_silence_and_hallucination():
 
     assert text == "", text
 
+    # Alucinações clássicas só como fala inteira: "Aplausos." some;
+    # dentro de uma frase real, fica.
+    for heard, expected in (
+        (" Aplausos.", ""),
+        ("Legendas pela comunidade.", ""),
+        (" Obrigado por assistir!", ""),
+        ("Os aplausos foram altos na escola.", "Os aplausos foram altos na escola."),
+        ("Obrigado por assistir o filme comigo, Cosmo.", "Obrigado por assistir o filme comigo, Cosmo."),
+    ):
+
+        stt, _ = make_stt(ok_handler([], {"text": heard}))
+
+        text = await stt.transcribe(b"x", 1.0)
+
+        assert text == expected, (heard, text)
+
     # Eco do prompt ("Cosmo.") no silêncio vira vazio; frase com o
     # nome continua.
     for heard, expected in (

@@ -57,13 +57,19 @@ DEFAULTS = {
     "failure_max_cooldown_seconds": 300,
     "no_speech_prob": 0.6,
     "min_avg_logprob": -1.0,
+    # Trechos que, em qualquer lugar do texto, denunciam a alucinação.
     "hallucinations": [
         "amara org",
-        "legendas pela comunidade",
         "legendado por",
+        "inscreva se no canal",
+    ],
+    # Alucinações clássicas do Whisper no ruído, descartadas só quando
+    # são a fala inteira ("Aplausos."): dentro de uma frase real valem.
+    "hallucinations_exact": [
+        "aplausos",
+        "legendas pela comunidade",
         "obrigado por assistir",
         "obrigada por assistir",
-        "inscreva se no canal",
     ],
 }
 
@@ -133,6 +139,12 @@ class GroqSTT:
         self._hallucinations = tuple(
             _normalize(item)
             for item in self.cfg.get("hallucinations") or ()
+            if _normalize(item)
+        )
+
+        self._hallucinations_exact = frozenset(
+            _normalize(item)
+            for item in self.cfg.get("hallucinations_exact") or ()
             if _normalize(item)
         )
 
@@ -517,6 +529,14 @@ class GroqSTT:
 
             logger.info(
                 f"STT Groq: eco do prompt descartado: {text!r}"
+            )
+
+            return ""
+
+        if normalized in self._hallucinations_exact:
+
+            logger.info(
+                f"STT Groq: alucinação descartada: {text!r}"
             )
 
             return ""

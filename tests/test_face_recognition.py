@@ -649,6 +649,19 @@ def test_parse_phrases():
     for text, expected in answers.items():
         assert parse(text, expecting_answer=True) == expected, (text, parse(text, True))
 
+    from cosmo.cognition.people.introductions import parse_utterance
+
+    assert parse_utterance("Meu nome é Gabriel. E você, qual o seu nome?") == (
+        "intro", "Gabriel", False
+    )
+    assert parse_utterance("Eu estou bem também. Meu nome é Gabriel.") == (
+        "intro", "Gabriel", False
+    )
+    assert parse_utterance("Meu nome é Gabriel.") == ("intro", "Gabriel", True)
+    assert parse_utterance("Oi, Cosmo. Meu nome é Gabriel!") == ("intro", "Gabriel", True)
+    assert parse_utterance("Tô bem. Meu nome é difícil de falar.") is None
+    assert parse_utterance("Aplausos.") is None
+
     print("frases: apresentação, correção e resposta (só com pergunta pendente): ok")
 
 
@@ -733,6 +746,35 @@ def test_introductions_flow():
                           vision_running=lambda: True)
     assert intro.handle_text("meu nome é Ana") is None
 
+    # Fala do Whisper com várias frases (transcrições reais): visitante 1
+    # (provisório) na frente; o cadastro começa (renomeia e amostras) e
+    # a fala inteira segue para o LLM (None).
+    for text in (
+        "Meu nome é Gabriel. E você, qual o seu nome?",
+        "Eu estou bem também. Meu nome é Gabriel.",
+    ):
+        ident = FakeIdentity({"person_id": 1, "name": "visitante 1",
+                              "provisional": True, "confidence": "certo"})
+        intro = Introductions(identity=ident, repo=repo, cfg=CFG, clock=clock,
+                              vision_running=lambda: True)
+        assert intro.handle_text(text) is None, text
+        assert ident.named == [(1, "Gabriel")], (text, ident.named)
+        assert ident.enrollments == [("Gabriel", 1)], (text, ident.enrollments)
+
+    # Só a apresentação (com vocativo em outra frase): resposta local.
+    ident = FakeIdentity()
+    intro = Introductions(identity=ident, repo=repo, cfg=CFG, clock=clock,
+                          vision_running=lambda: True)
+    reply = intro.handle_text("Oi, Cosmo. Meu nome é Gabriel!")
+    assert reply and "Gabriel" in reply and ident.enrollments == [("Gabriel", None)]
+
+    # Frases comuns em fala longa continuam não sendo nome.
+    ident = FakeIdentity()
+    intro = Introductions(identity=ident, repo=repo, cfg=CFG, clock=clock,
+                          vision_running=lambda: True)
+    assert intro.handle_text("Não sei se sou capaz. Meu nome é bonito, né?") is None
+    assert ident.enrollments == [] and ident.named == []
+
     # Câmera contínua parada: "meu nome é" vai para o LLM.
     ident = FakeIdentity()
     intro = Introductions(identity=ident, repo=repo, cfg=CFG, clock=clock,
@@ -740,6 +782,41 @@ def test_introductions_flow():
     assert intro.handle_text("meu nome é Ana") is None and ident.enrollments == []
 
     print("apresentação: nova, promove provisória, 'eu sei', correção sem renomear: ok")
+
+
+def test_whisper_intro_end_to_end():
+
+    """
+    Caso real (2026-12-07): visitante 1 reconhecido com certeza diz
+    "Meu nome é Gabriel. E você, qual o seu nome?". A fala vai ao LLM, o
+    visitante vira Gabriel (mesmo id) e o cadastro junta amostras nele.
+    """
+
+    identity, repo, clock, _ = make()
+    face = random_unit()
+    feed(identity, clock, near(face, 0.9), times=6)
+    visitor = identity.current_person()
+    assert visitor["provisional"] and visitor["name"] == "visitante 1"
+    before = repo.count_embeddings(visitor["person_id"])
+
+    intro = Introductions(identity=identity, repo=repo, cfg=CFG, clock=clock,
+                          vision_running=lambda: True)
+
+    assert intro.handle_text("Meu nome é Gabriel. E você, qual o seu nome?") is None
+    assert identity.enrollment is not None
+    assert repo.get(visitor["person_id"])["name"] == "Gabriel"
+
+    events = []
+    for _ in range(8):
+        events += feed(identity, clock, near(face, 0.8), dt=0.5)
+
+    done = finished(events)
+    assert done and done[0]["status"] == "ok", done
+    assert done[0]["person_id"] == visitor["person_id"] and done[0]["name"] == "Gabriel"
+    assert repo.count_embeddings(visitor["person_id"]) == before + 8
+    assert len(repo.list()) == 1
+
+    print("fala do Whisper com apresentação no meio: LLM responde, visitante 1 vira Gabriel com +8 amostras: ok")
 
 
 def test_ask_name_and_answer():
@@ -1252,6 +1329,7 @@ def main():
     test_two_gabriels_never_mix()
     test_parse_phrases()
     test_introductions_flow()
+    test_whisper_intro_end_to_end()
     test_ask_name_and_answer()
     test_behavior_quem_e_voce()
     test_enrollment_announcer()

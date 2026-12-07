@@ -314,6 +314,59 @@ def parse(
     return None
 
 
+# Frases de uma fala (o Whisper pontua): . ! ? ; e vírgula seguida de "e".
+_SENTENCE_SPLIT = re.compile(r"[.!?;…]+|,\s*(?=e\b)", re.IGNORECASE)
+
+
+def sentences(text: str) -> list[str]:
+
+    return [
+        part.strip()
+        for part in _SENTENCE_SPLIT.split(text or "")
+        if part and part.strip()
+    ]
+
+
+def parse_utterance(
+    text: str,
+    expecting_answer: bool = False
+) -> tuple[str, str, bool] | None:
+
+    """
+    (tipo, nome, só_apresentação) procurando a apresentação em cada frase
+    da fala. só_apresentação=False: há mais conteúdo (vai para o LLM).
+    As proteções do parse() valem por frase.
+    """
+
+    parts = sentences(text)
+
+    for index, part in enumerate(parts):
+
+        parsed = parse(part, expecting_answer=expecting_answer)
+
+        if parsed is None:
+            continue
+
+        rest = [
+            other
+            for position, other in enumerate(parts)
+            if position != index
+        ]
+
+        def has_content(other: str) -> bool:
+
+            start, end = _trim(_words(other)[0])
+
+            return end > start
+
+        # Outras frases só com vocativo/cortesia ("Oi, Cosmo.") não contam.
+        only = not any(has_content(other) for other in rest)
+
+        return parsed[0], parsed[1], only
+
+    return None
+
+
 def _settings(cfg: dict | None) -> dict:
 
     settings = dict(DEFAULTS)
@@ -471,7 +524,7 @@ class Introductions:
         try:
 
             # A frase primeiro (barato); a visão só se for apresentação.
-            parsed = parse(
+            parsed = parse_utterance(
                 text,
                 expecting_answer=self.expecting_answer(now)
             )
@@ -483,9 +536,23 @@ class Introductions:
             ):
                 return None
 
-            kind, name = parsed
+            kind, name, only = parsed
 
-            return self._act(kind, name, now)
+            reply = self._act(kind, name, now)
+
+            if only:
+                return reply
+
+            # Apresentação no meio de outra conversa ("Meu nome é
+            # Gabriel. E você?"): o cadastro segue em background e a fala
+            # vai inteira para o LLM; o "Pronto, agora te conheço" sai
+            # depois, pelo announcer.
+            logger.info(
+                f"Pessoas: apresentação de {name} no meio da fala; "
+                f"cadastro em background, conversa segue"
+            )
+
+            return None
 
         except Exception as error:
 
