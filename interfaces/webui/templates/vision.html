@@ -1,16 +1,16 @@
 {% extends "base.html" %}
 
-{% block page_title %}Vision{% endblock %}
-{% block page_subtitle %}Camera status, latest snapshot and image calibration{% endblock %}
+{% block page_title %}Visão{% endblock %}
+{% block page_subtitle %}Status da câmera, última imagem e calibração da imagem{% endblock %}
 
 {% block content %}
 <section class="vision-page-grid">
     <div class="card vision-main-card">
         <div class="page-card-header">
             <div>
-                <h2>Latest Snapshot</h2>
+                <h2>Última imagem</h2>
                 <p class="section-subtitle">
-                    Last camera frame exposed by the vision pipeline.
+                    Último quadro da câmera exposto pelo pipeline de visão.
                 </p>
             </div>
 
@@ -18,7 +18,7 @@
                 id="vision-preview-status"
                 class="inline-status"
             >
-                Waiting for frame
+                Aguardando quadro
             </div>
         </div>
 
@@ -26,7 +26,7 @@
             <img
                 id="vision-large-preview"
                 class="vision-large-preview"
-                alt="Latest camera snapshot"
+                alt="Última imagem da câmera"
             >
 
             <div
@@ -44,99 +44,99 @@
                 id="vision-large-empty"
                 class="vision-preview-empty"
             >
-                No snapshot available.
+                Nenhuma imagem disponível.
             </div>
         </div>
     </div>
 
     <div class="vision-side-grid">
         <div class="card vision-camera-card">
-            <h2>Camera Status</h2>
+            <h2>Status da câmera</h2>
 
             <div class="stats-list">
                 <div class="stat-row">
-                    <div class="stat-label">Enabled</div>
-                    <div id="vision-enabled" class="stat-value">false</div>
+                    <div class="stat-label">Ativada</div>
+                    <div id="vision-enabled" class="stat-value">não</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Camera active</div>
-                    <div id="vision-camera-active" class="stat-value">false</div>
+                    <div class="stat-label">Câmera ativa</div>
+                    <div id="vision-camera-active" class="stat-value">não</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Camera available</div>
-                    <div id="vision-camera-available" class="stat-value">false</div>
+                    <div class="stat-label">Câmera disponível</div>
+                    <div id="vision-camera-available" class="stat-value">não</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Camera index</div>
+                    <div class="stat-label">Índice da câmera</div>
                     <div id="vision-camera-index" class="stat-value">-</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Resolution</div>
+                    <div class="stat-label">Resolução</div>
                     <div id="vision-resolution" class="stat-value">-</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Grayscale</div>
-                    <div id="vision-grayscale" class="stat-value">false</div>
+                    <div class="stat-label">Tons de cinza</div>
+                    <div id="vision-grayscale" class="stat-value">não</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Started at</div>
+                    <div class="stat-label">Iniciada em</div>
                     <div id="vision-started-at" class="stat-value">-</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Auto capture</div>
-                    <div id="vision-auto-capture" class="stat-value">false</div>
+                    <div class="stat-label">Captura automática</div>
+                    <div id="vision-auto-capture" class="stat-value">não</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Capture interval</div>
+                    <div class="stat-label">Intervalo de captura</div>
                     <div id="vision-capture-interval" class="stat-value">-</div>
                 </div>
             </div>
         </div>
 
         <div class="card vision-frame-card">
-            <h2>Frame Status</h2>
+            <h2>Status do quadro</h2>
 
             <div class="stats-list">
                 <div class="stat-row">
-                    <div class="stat-label">Has frame</div>
-                    <div id="vision-has-frame" class="stat-value">false</div>
+                    <div class="stat-label">Tem quadro</div>
+                    <div id="vision-has-frame" class="stat-value">não</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Last frame</div>
+                    <div class="stat-label">Último quadro</div>
                     <div id="vision-last-frame" class="stat-value">-</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Snapshot shown</div>
+                    <div class="stat-label">Imagem exibida</div>
                     <div id="vision-snapshot-at" class="stat-value">-</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Snapshot path</div>
+                    <div class="stat-label">Caminho da imagem</div>
                     <div id="vision-snapshot-path" class="stat-value stat-path">-</div>
                 </div>
             </div>
 
             <div id="vision-error" class="compact-status">
-                No vision errors.
+                Sem erros na visão.
             </div>
         </div>
 
         <div class="card vision-quality-card">
             <div class="page-card-header">
                 <div>
-                    <h2>Image Quality</h2>
+                    <h2>Qualidade da imagem</h2>
                     <p class="section-subtitle">
-                        Current frame analysis for future face detection.
+                        Análise do quadro atual para a futura detecção de rosto.
                     </p>
                 </div>
 
@@ -144,13 +144,13 @@
                     id="vision-face-ready-pill"
                     class="vision-face-ready-pill"
                 >
-                    Face not ready
+                    Rosto não pronto
                 </div>
             </div>
 
             <div class="vision-quality-summary">
                 <div>
-                    <div class="mini-label">Quality</div>
+                    <div class="mini-label">Qualidade</div>
                     <div
                         id="vision-quality"
                         class="vision-quality-badge vision-quality-unknown"
@@ -160,44 +160,44 @@
                 </div>
 
                 <div>
-                    <div class="mini-label">Face ready</div>
-                    <div id="vision-face-ready" class="mini-value">false</div>
+                    <div class="mini-label">Rosto pronto</div>
+                    <div id="vision-face-ready" class="mini-value">não</div>
                 </div>
             </div>
 
             <div class="stats-list vision-metrics-list">
                 <div class="stat-row">
-                    <div class="stat-label">Brightness</div>
+                    <div class="stat-label">Brilho</div>
                     <div id="vision-brightness" class="stat-value">-</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Contrast</div>
+                    <div class="stat-label">Contraste</div>
                     <div id="vision-contrast" class="stat-value">-</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Dark ratio</div>
+                    <div class="stat-label">Proporção escura</div>
                     <div id="vision-dark-ratio" class="stat-value">-</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Bright ratio</div>
+                    <div class="stat-label">Proporção clara</div>
                     <div id="vision-bright-ratio" class="stat-value">-</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Overexposed ratio</div>
+                    <div class="stat-label">Proporção superexposta</div>
                     <div id="vision-overexposed-ratio" class="stat-value">-</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Blur score</div>
+                    <div class="stat-label">Índice de desfoque</div>
                     <div id="vision-blur-score" class="stat-value">-</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Backlit score</div>
+                    <div class="stat-label">Índice de contraluz</div>
                     <div id="vision-backlit-score" class="stat-value">-</div>
                 </div>
             </div>
@@ -206,9 +206,9 @@
         <div class="card vision-face-card">
             <div class="page-card-header">
                 <div>
-                    <h2>Face Detection</h2>
+                    <h2>Detecção de rosto</h2>
                     <p class="section-subtitle">
-                        Basic face detection status for the current frame.
+                        Status básico da detecção de rosto no quadro atual.
                     </p>
                 </div>
 
@@ -216,72 +216,72 @@
                     id="vision-face-detected-pill"
                     class="vision-face-detected-pill"
                 >
-                    No face
+                    Nenhum rosto
                 </div>
             </div>
 
             <div class="stats-list">
                 <div class="stat-row">
-                    <div class="stat-label">Enabled</div>
-                    <div id="vision-face-detection-enabled" class="stat-value">false</div>
+                    <div class="stat-label">Ativada</div>
+                    <div id="vision-face-detection-enabled" class="stat-value">não</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Detection ready</div>
-                    <div id="vision-face-detection-ready" class="stat-value">false</div>
+                    <div class="stat-label">Detecção pronta</div>
+                    <div id="vision-face-detection-ready" class="stat-value">não</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Skipped</div>
-                    <div id="vision-face-detection-skipped" class="stat-value">true</div>
+                    <div class="stat-label">Ignorada</div>
+                    <div id="vision-face-detection-skipped" class="stat-value">sim</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Skip reason</div>
+                    <div class="stat-label">Motivo para ignorar</div>
                     <div id="vision-face-detection-skip-reason" class="stat-value">-</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Face detected</div>
-                    <div id="vision-face-detected" class="stat-value">false</div>
+                    <div class="stat-label">Rosto detectado</div>
+                    <div id="vision-face-detected" class="stat-value">não</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Face count</div>
+                    <div class="stat-label">Qtd. de rostos</div>
                     <div id="vision-face-count" class="stat-value">0</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Raw detections</div>
+                    <div class="stat-label">Detecções brutas</div>
                     <div id="vision-raw-face-count" class="stat-value">0</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Filtered out</div>
+                    <div class="stat-label">Descartados</div>
                     <div id="vision-filtered-out-count" class="stat-value">0</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Reject reason</div>
+                    <div class="stat-label">Motivo da rejeição</div>
                     <div id="vision-reject-reason" class="stat-value">-</div>
                 </div>
 
                 <div class="stat-row">
-                    <div class="stat-label">Largest face</div>
+                    <div class="stat-label">Maior rosto</div>
                     <div id="vision-largest-face" class="stat-value">-</div>
                 </div>
             </div>
 
             <div id="vision-face-detection-error" class="compact-status">
-                No face detection errors.
+                Sem erros na detecção de rosto.
             </div>
         </div>
 
         <div class="card vision-guidance-card">
-            <h2>Calibration Guidance</h2>
+            <h2>Orientação de calibração</h2>
 
             <div id="vision-guidance" class="vision-guidance">
-                Waiting for vision metrics.
+                Aguardando métricas da visão.
             </div>
         </div>
     </div>
@@ -289,5 +289,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/vision.js?v=20261206-camera"></script>
+<script src="/static/js/vision.js?v=20261207f59"></script>
 {% endblock %}

@@ -135,6 +135,20 @@ class GroqSTT:
             if _normalize(item)
         )
 
+    def snapshot(self) -> dict:
+        """Estado para a WebUI (F5.9). Só leitura: não registra o orçamento."""
+
+        remaining = max(0.0, self._cooldown_until - self.clock())
+
+        return {
+            "enabled": self.enabled,
+            "model": self.model,
+            "has_key": bool(self.api_key()),
+            "cooldown_seconds": round(remaining),
+            "cooldown_reason": self._cooldown_reason if remaining else "",
+            "consecutive_failures": self._consecutive_failures,
+        }
+
     # ---------------------------------------------------------
 
     @property

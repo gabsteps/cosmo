@@ -428,6 +428,23 @@ class CuriosityRepository:
             )
         }
 
+    def last_asked(self) -> dict | None:
+        """Última pergunta feita (WebUI, F5.9)."""
+
+        self.ensure_table()
+
+        row = self.db.fetchone(
+            """
+            SELECT key, question, asked_at, last_outcome, status, attempts
+            FROM curiosities
+            WHERE asked_at IS NOT NULL
+            ORDER BY asked_at DESC
+            LIMIT 1
+            """
+        )
+
+        return dict(row) if row is not None else None
+
     def get_state(self, key: str, default=None):
 
         self.ensure_table()

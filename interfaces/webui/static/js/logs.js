@@ -102,7 +102,7 @@ async function loadLogs() {
 
     setText(
         "logs-status",
-        "Loading..."
+        "Carregando..."
     );
 
     try {
@@ -134,13 +134,13 @@ async function loadLogs() {
 
         setText(
             "logs-status",
-            `${rows.length} record(s)`
+            `${rows.length} registro(s)`
         );
 
     } catch (error) {
         setText(
             "logs-status",
-            "Failed"
+            "Falhou"
         );
 
         const output = document.getElementById("logs-output");
@@ -148,7 +148,7 @@ async function loadLogs() {
         if (output) {
             output.innerHTML = `
                 <div class="empty-state error-state">
-                    Failed to load logs: ${escapeHtml(error.message)}
+                    Falha ao carregar logs: ${escapeHtml(error.message)}
                 </div>
             `;
         }

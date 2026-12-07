@@ -4,8 +4,35 @@ document.addEventListener(
     "DOMContentLoaded",
     () => {
         connectStatusStream();
+        pollObservability();
     }
 );
+
+// Cards de LLM, STT e curiosidade (F5.9): mais pesados, a cada 5 s.
+const OBSERVABILITY_INTERVAL_MS = 5000;
+
+async function pollObservability() {
+    // Aba escondida: não pede nada (volta sozinho no próximo ciclo).
+    if (document.hidden) {
+        setTimeout(pollObservability, OBSERVABILITY_INTERVAL_MS);
+        return;
+    }
+
+    try {
+        const response = await fetch("/api/observability", { cache: "no-store" });
+
+        if (response.ok) {
+            const data = await response.json();
+
+            updateLlm(data.llm ?? {});
+            updateCuriosity(data.curiosity ?? {});
+        }
+    } catch (error) {
+        // Sem conexão: o indicador do topo já mostra "Desconectado".
+    }
+
+    setTimeout(pollObservability, OBSERVABILITY_INTERVAL_MS);
+}
 
 function connectStatusStream() {
     const source = new EventSource("/api/status/stream");
@@ -37,6 +64,7 @@ function updateDashboard(status) {
     updateDatabase(status);
     updateBehavior(status);
     updatePersonality(status);
+    updateLatency(status);
     updateAlerts(status);
 }
 
@@ -311,6 +339,298 @@ function updateBehavior(status) {
     setText("behavior-state", state);
     setText("behavior-mood", behavior.mood ?? "-");
     setText("behavior-last", behavior.last_behavior ?? "-");
+
+    updateRecentBehaviors(behavior.recent_behaviors ?? []);
+}
+
+let lastRecentJson = null;
+
+function updateRecentBehaviors(items) {
+    const json = JSON.stringify(items);
+
+    if (json === lastRecentJson) {
+        return;
+    }
+
+    lastRecentJson = json;
+
+    const list = document.getElementById("behavior-recent");
+
+    if (!list) {
+        return;
+    }
+
+    list.innerHTML = items.length
+        ? items.map(item => `
+            <div class="change-item">
+                <div class="change-top">
+                    <span class="change-what">${escapeHtml(item.id)}</span>
+                    <span class="change-date">${escapeHtml(formatEpoch(item.at))}</span>
+                </div>
+                ${item.text ? `<div class="change-reason">${escapeHtml(item.text)}</div>` : ""}
+            </div>
+        `).join("")
+        : `<div class="empty-note">Nenhuma ainda.</div>`;
+}
+
+// Epoch (s) -> "07/12 14:03"; "-" sem valor.
+function formatEpoch(seconds) {
+    const value = Number(seconds);
+
+    if (!seconds || !Number.isFinite(value)) {
+        return "-";
+    }
+
+    return new Date(value * 1000).toLocaleString("pt-BR", {
+        day: "2-digit",
+        month: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+    });
+}
+
+function formatMs(value) {
+    if (value === null || value === undefined) {
+        return "-";
+    }
+
+    const number = Number(value);
+
+    return number >= 1000 ? `${(number / 1000).toFixed(1)} s` : `${Math.round(number)} ms`;
+}
+
+// ---------- Tempos por etapa (F5.9) ----------
+
+// Dica (title) de cada etapa: o que a medida inclui.
+const LATENCY_HINTS = {
+    stt: "Da gravação pronta até o texto reconhecido (Groq ou Vosk).",
+    llm_first_token: "Do início da resposta (inclui montar o prompt) até o 1º trecho do LLM.",
+    llm_total: "Do início da resposta (inclui montar o prompt) até o LLM terminar.",
+    tts_first_audio: "Do início da fala até o 1º áudio tocar.",
+};
+
+let lastLatencyJson = null;
+
+function updateLatency(status) {
+    const latency = status.latency ?? {};
+    const json = JSON.stringify(latency);
+
+    if (json === lastLatencyJson) {
+        return;
+    }
+
+    lastLatencyJson = json;
+
+    setText("latency-window", latency.window ?? "-");
+
+    const container = document.getElementById("latency-tiles");
+    const stages = latency.stages ?? {};
+
+    if (!container) {
+        return;
+    }
+
+    const keys = Object.keys(stages);
+
+    container.innerHTML = keys.length
+        ? keys.map(key => {
+            const stage = stages[key] ?? {};
+
+            return `
+                <div class="tile">
+                    <div class="tile-label" title="${escapeHtml(LATENCY_HINTS[key] ?? key)}">${escapeHtml(stage.label ?? key)}</div>
+                    <div class="tile-value">${escapeHtml(formatMs(stage.last_ms))}</div>
+                    <div class="tile-sub">
+                        média ${escapeHtml(formatMs(stage.avg_ms))} · ${escapeHtml(stage.count ?? 0)} medida(s)
+                    </div>
+                </div>
+            `;
+        }).join("")
+        : `<div class="empty-note">Sem medidas ainda.</div>`;
+}
+
+// ---------- LLM (F5.9) ----------
+
+const LLM_STATE_LABELS = {
+    ok: "ok",
+    cooling: "esfriando",
+    no_quota: "sem cota",
+    no_key: "sem chave",
+    disabled: "desligado",
+};
+
+const LAYER_LABELS = {
+    remote: "nuvem",
+    local: "local",
+    template: "fala pronta",
+};
+
+function quotaText(budget) {
+    if (!budget) {
+        return "sem uso hoje";
+    }
+
+    const limits = budget.limits ?? {};
+    const requests = budget.requests ?? 0;
+    const reqLimit = limits.daily_requests;
+    let text = reqLimit ? `${requests} / ${reqLimit} pedidos` : `${requests} pedidos`;
+
+    if (budget.tokens) {
+        text += limits.daily_tokens
+            ? ` · ${budget.tokens} / ${limits.daily_tokens} tokens`
+            : ` · ${budget.tokens} tokens`;
+    }
+
+    if (budget.exhausted) {
+        text += " · esgotado";
+    }
+
+    return text;
+}
+
+let lastLlmJson = null;
+
+function updateLlm(llm) {
+    const json = JSON.stringify(llm);
+
+    if (json === lastLlmJson) {
+        return;
+    }
+
+    lastLlmJson = json;
+
+    const last = llm.last_result ?? null;
+
+    setText(
+        "llm-last",
+        last ? `${last.provider ?? "-"}${last.model ? ` / ${last.model}` : ""}` : "nenhuma ainda"
+    );
+    setText("llm-last-layer", last ? (LAYER_LABELS[last.layer] ?? last.layer ?? "-") : "-");
+    setText("llm-last-attempts", last ? (last.attempts ?? "-") : "-");
+
+    const layers = Object.entries(llm.layer_counts ?? {});
+
+    setText(
+        "llm-layers",
+        layers.length
+            ? layers.map(([layer, count]) => `${LAYER_LABELS[layer] ?? layer}: ${count}`).join(" · ")
+            : "nenhuma ainda"
+    );
+
+    const providers = document.getElementById("llm-providers");
+
+    if (providers) {
+        const items = llm.providers ?? [];
+
+        providers.innerHTML = items.length
+            ? items.map(item => {
+                const state = item.state ?? "?";
+                const muted = state === "no_key" || state === "disabled";
+
+                return `
+                    <div class="change-item${muted ? " is-muted" : ""}">
+                        <div class="change-top">
+                            <span class="change-what">${escapeHtml(item.name)}${item.local ? " (local)" : ""}</span>
+                            <span class="state-pill state-${escapeHtml(state)}">${escapeHtml(LLM_STATE_LABELS[state] ?? state)}</span>
+                        </div>
+                        <div class="change-reason">${escapeHtml(quotaText(item.budget))}</div>
+                    </div>
+                `;
+            }).join("")
+            : `<div class="empty-note">${escapeHtml(llm.error ?? "-")}</div>`;
+    }
+
+    const stt = llm.stt ?? {};
+    const sttBox = document.getElementById("llm-stt");
+
+    if (sttBox) {
+        let state = stt.enabled === false ? "desligado (só Vosk)" : (stt.has_key ? "ok" : "sem chave");
+
+        if (stt.cooldown_seconds) {
+            state = `pausa ${stt.cooldown_seconds} s (${stt.cooldown_reason || "?"})`;
+        }
+
+        sttBox.innerHTML = stt.error
+            ? `<div class="empty-note">${escapeHtml(stt.error)}</div>`
+            : `
+                <div class="change-item">
+                    <div class="change-top">
+                        <span class="change-what">groq_stt${stt.model ? ` · ${escapeHtml(stt.model)}` : ""}</span>
+                        <span class="change-date">${escapeHtml(state)}</span>
+                    </div>
+                    <div class="change-reason">
+                        ${escapeHtml(quotaText(stt.budget))} · última fonte: ${escapeHtml(stt.last_source ?? "-")}
+                    </div>
+                </div>
+            `;
+    }
+}
+
+// ---------- Curiosidade (F5.9) ----------
+
+const OUTCOME_LABELS = {
+    asked: "perguntada",
+    answered: "respondida",
+    learned: "aprendeu",
+    declined: "recusou",
+    ignored: "ninguém respondeu",
+    unclear: "resposta confusa",
+};
+
+let lastCuriosityJson = null;
+
+function updateCuriosity(curiosity) {
+    const json = JSON.stringify(curiosity);
+
+    if (json === lastCuriosityJson) {
+        return;
+    }
+
+    lastCuriosityJson = json;
+
+    const items = curiosity.items ?? {};
+    const badge = document.getElementById("curiosity-state");
+    const next = Number(curiosity.next_in_minutes ?? 0);
+
+    let state = "pronta";
+
+    if (curiosity.enabled === false) {
+        state = "desligada";
+    } else if (curiosity.pending) {
+        state = "perguntou";
+    } else if (next > 0) {
+        state = curiosity.last_outcome === "declined" ? "em pausa" : "esperando";
+    }
+
+    if (badge) {
+        badge.textContent = state;
+        badge.classList.toggle("has-alerts", state === "em pausa");
+    }
+
+    setText("curiosity-open", items.open ?? 0);
+    setText("curiosity-learned", items.learned ?? 0);
+    setText("curiosity-next", next > 0 ? `em ${next} min` : "quando houver brecha");
+    setText("curiosity-pending", curiosity.pending_question ?? "nenhuma");
+
+    const lastBox = document.getElementById("curiosity-last");
+    const last = curiosity.last_question;
+
+    if (lastBox) {
+        lastBox.innerHTML = last
+            ? `
+                <div class="change-item">
+                    <div class="change-top">
+                        <span class="change-what">${escapeHtml(last.question)}</span>
+                        <span class="change-date">${escapeHtml(formatEpoch(last.asked_at))}</span>
+                    </div>
+                    <div class="change-reason">
+                        ${escapeHtml(OUTCOME_LABELS[last.last_outcome] ?? last.last_outcome ?? "-")}
+                        · ${escapeHtml(last.attempts ?? 0)} tentativa(s)
+                    </div>
+                </div>
+            `
+            : `<div class="empty-note">Nenhuma ainda.</div>`;
+    }
 }
 
 let lastPersonalityJson = null;

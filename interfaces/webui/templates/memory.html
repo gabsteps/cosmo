@@ -1,20 +1,20 @@
 {% extends "base.html" %}
 
-{% block page_title %}Memory{% endblock %}
-{% block page_subtitle %}Persistent memory records stored in SQLite{% endblock %}
+{% block page_title %}Memória{% endblock %}
+{% block page_subtitle %}Registros de memória persistente no SQLite{% endblock %}
 
 {% block content %}
 <section class="card memory-page">
     <div class="page-card-header">
         <div>
-            <h2>Memory Inspector</h2>
+            <h2>Inspetor de memória</h2>
             <p class="section-subtitle">
-                Inspect stored memories by category, importance and content.
+                Veja as memórias salvas por categoria, importância e conteúdo.
             </p>
         </div>
 
         <div id="memory-status" class="inline-status">
-            Waiting...
+            Aguardando...
         </div>
     </div>
 
@@ -22,13 +22,13 @@
         <input
             id="memory-category"
             type="text"
-            placeholder="Category..."
+            placeholder="Categoria..."
         >
 
         <input
             id="memory-search"
             type="text"
-            placeholder="Search memories..."
+            placeholder="Buscar memórias..."
         >
 
         <select id="memory-limit">
@@ -39,19 +39,19 @@
         </select>
 
         <button id="memory-refresh">
-            Refresh
+            Atualizar
         </button>
     </div>
 
     <div id="memory-output">
         <div class="empty-state">
-            No memories loaded.
+            Nenhuma memória carregada.
         </div>
     </div>
 </section>
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/table.js"></script>
-<script src="/static/js/memory.js"></script>
+<script src="/static/js/table.js?v=20261207f59"></script>
+<script src="/static/js/memory.js?v=20261207f59"></script>
 {% endblock %}

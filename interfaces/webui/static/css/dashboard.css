@@ -51,6 +51,12 @@
     }
 }
 
+@media (min-width: 1200px) {
+    .dash-grid-3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
 @media (min-width: 1500px) {
     .dash-grid-4 {
         grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -688,4 +694,44 @@
     .flag {
         padding: 8px 10px;
     }
+}
+
+/* ---------- Conversa: tempos, LLM e curiosidade (F5.9) ---------- */
+
+.tile-sub {
+    margin-top: 2px;
+    color: var(--faint);
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.state-pill {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--muted);
+    background: var(--panel);
+    border: 1px solid var(--border-soft);
+}
+
+.state-pill.state-ok {
+    color: #86efac;
+    border-color: rgba(74, 222, 128, 0.30);
+}
+
+.state-pill.state-cooling,
+.state-pill.state-no_quota {
+    color: #fde68a;
+    border-color: rgba(251, 191, 36, 0.35);
+}
+
+.state-pill.state-disabled,
+.state-pill.state-no_key {
+    color: var(--faint);
+}
+
+.change-item.is-muted {
+    border-left-color: var(--border);
 }

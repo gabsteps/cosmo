@@ -1,26 +1,26 @@
 {% extends "base.html" %}
 
 {% block page_title %}Status{% endblock %}
-{% block page_subtitle %}Raw compact runtime snapshot{% endblock %}
+{% block page_subtitle %}Snapshot compacto bruto do Cosmo{% endblock %}
 
 {% block content %}
 <section class="card status-page">
     <div class="page-card-header">
         <div>
-            <h2>Compact Snapshot</h2>
+            <h2>Snapshot compacto</h2>
             <p class="section-subtitle">
-                Raw JSON returned by /api/status/compact.
+                JSON bruto retornado por /api/status/compact.
             </p>
         </div>
 
         <div id="status-state" class="inline-status">
-            Waiting...
+            Aguardando...
         </div>
     </div>
 
     <div class="inspector-toolbar">
         <button id="status-refresh">
-            Refresh
+            Atualizar
         </button>
 
         <label class="checkbox-inline">
@@ -29,17 +29,17 @@
                 type="checkbox"
                 checked
             >
-            Live updates
+            Atualização ao vivo
         </label>
     </div>
 
     <pre
         id="status-output"
         class="json-output"
-    >Loading...</pre>
+    >Carregando...</pre>
 </section>
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/status.js"></script>
+<script src="/static/js/status.js?v=20261207f59"></script>
 {% endblock %}

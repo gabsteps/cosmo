@@ -23,6 +23,18 @@ from cosmo.vision.vision_manager import (
 )
 
 
+def _safe_error(error) -> str:
+    """Erro para a WebUI (F5.9): sem chave/token, mesmo que venha na mensagem."""
+
+    try:
+        from cosmo.ai.llm.types import mask_secrets
+
+        return mask_secrets(error)[:200]
+
+    except Exception:
+        return type(error).__name__
+
+
 class DiagnosticsManager:
 
     def snapshot(
@@ -116,6 +128,116 @@ class DiagnosticsManager:
             "behavior": self._behavior_snapshot(),
             # Personalidade evolutiva (F3.10).
             "personality": self._evolution_snapshot(),
+            # Latência por etapa (F5.9).
+            "latency": self._latency_snapshot(),
+        }
+
+    def observability_snapshot(
+        self,
+        curiosity: dict | None = None
+    ) -> dict:
+
+        """
+        Cards de observabilidade da WebUI (F5.9), lidos a cada poucos
+        segundos (não a cada segundo, como o compact): LLM com cotas e
+        fallbacks, STT do Groq, curiosidade e latência.
+        """
+
+        return {
+            "timestamp": self._timestamp(),
+            "latency": self._latency_snapshot(),
+            "llm": self._llm_card(),
+            # A WebUI lê a curiosidade (banco) numa thread e passa aqui.
+            "curiosity": (
+                curiosity if curiosity is not None
+                else self.curiosity_snapshot()
+            ),
+        }
+
+    def _latency_snapshot(
+        self
+    ) -> dict:
+
+        try:
+
+            from cosmo.core.runtime.latency import latency_tracker
+
+            return latency_tracker.snapshot()
+
+        except Exception as error:
+
+            return {"error": _safe_error(error)}
+
+    def curiosity_snapshot(
+        self
+    ) -> dict:
+
+        try:
+
+            from cosmo.cognition.curiosity.curiosity_manager import (
+                curiosity_manager
+            )
+
+            return curiosity_manager.snapshot()
+
+        except Exception as error:
+
+            return {"error": _safe_error(error)}
+
+    def _llm_card(
+        self
+    ) -> dict:
+
+        try:
+
+            from cosmo.ai.llm.router import get_llm_router
+
+            router = get_llm_router()
+
+            status = router.status()
+
+            states = router.compact_status().get("providers", {})
+
+            budget = status.get("budget") or {}
+
+            providers = [
+                {
+                    "name": item.get("name"),
+                    "state": states.get(item.get("name"), "?"),
+                    "local": item.get("local"),
+                    "models": item.get("models") or [],
+                    "breaker": (item.get("breaker") or {}).get("state", "ok"),
+                    "budget": budget.get(item.get("name")),
+                }
+                for item in status.get("providers", [])
+            ]
+
+        except Exception as error:
+
+            return {"error": _safe_error(error)}
+
+        try:
+
+            from cosmo.audio.stt.groq_stt import groq_stt
+            from cosmo.audio.stt.stt_engine import stt_engine
+
+            stt = {
+                **groq_stt.snapshot(),
+                "last_source": getattr(stt_engine, "last_source", None),
+                # Só aparece depois do 1º uso (o STT registra no orçamento).
+                "budget": budget.get("groq_stt"),
+            }
+
+        except Exception as error:
+
+            stt = {"error": _safe_error(error)}
+
+        return {
+            "providers": providers,
+            "stt": stt,
+            "last_result": status.get("last_result"),
+            "layer_counts": status.get("layer_counts") or {},
+            "total_timeout_seconds": status.get("total_timeout_seconds"),
         }
 
     def _evolution_snapshot(

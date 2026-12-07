@@ -276,8 +276,8 @@ function updateVisionFaceReady(
     }
 
     pill.textContent = ready
-        ? "Face ready"
-        : "Face not ready";
+        ? "Rosto pronto"
+        : "Rosto não pronto";
 
     pill.className = "vision-face-ready-pill";
 
@@ -335,7 +335,7 @@ function getVisionGuidance(
     if (vision.last_error) {
         return {
             level: "error",
-            title: "Vision error",
+            title: "Erro na visão",
             body: vision.last_error
         };
     }
@@ -343,8 +343,8 @@ function getVisionGuidance(
     if (!vision.has_frame) {
         return {
             level: "warning",
-            title: "No frame available",
-            body: "The camera is active, but no frame has been received yet."
+            title: "Nenhum quadro disponível",
+            body: "A câmera está ativa, mas nenhum quadro foi recebido ainda."
         };
     }
 
@@ -352,85 +352,85 @@ function getVisionGuidance(
         case "ok":
             return {
                 level: "ok",
-                title: "Image looks usable",
-                body: "Lighting and sharpness are acceptable for the next vision stage."
+                title: "Imagem utilizável",
+                body: "Iluminação e nitidez aceitáveis para a próxima etapa da visão."
             };
 
         case "partially_overexposed":
             return {
                 level: "warning",
-                title: "Partial overexposure",
-                body: "There are bright clipped areas. Avoid strong light sources in the frame."
+                title: "Superexposição parcial",
+                body: "Há áreas estouradas de luz. Evite fontes de luz fortes no quadro."
             };
 
         case "overexposed":
             return {
                 level: "error",
-                title: "Overexposed image",
-                body: "Too much of the image is saturated. Reduce direct light or camera exposure."
+                title: "Imagem superexposta",
+                body: "Grande parte da imagem está saturada. Reduza a luz direta ou a exposição da câmera."
             };
 
         case "backlit":
             return {
                 level: "warning",
-                title: "Backlit frame",
-                body: "The background appears brighter than the subject area. Move the light source in front of the subject."
+                title: "Quadro em contraluz",
+                body: "O fundo parece mais claro que a área do alvo. Coloque a fonte de luz na frente do alvo."
             };
 
         case "high_contrast":
             return {
                 level: "warning",
-                title: "High contrast",
-                body: "The image has strong bright and dark regions. Use more even lighting."
+                title: "Contraste alto",
+                body: "A imagem tem regiões muito claras e muito escuras. Use uma iluminação mais uniforme."
             };
 
         case "low_contrast":
             return {
                 level: "warning",
-                title: "Low contrast",
-                body: "The frame lacks contrast. Add more directional or ambient light."
+                title: "Contraste baixo",
+                body: "Falta contraste no quadro. Adicione mais luz direcional ou ambiente."
             };
 
         case "low_light":
             return {
                 level: "warning",
-                title: "Low light",
-                body: "The image is too dim for reliable face analysis. Add more light."
+                title: "Pouca luz",
+                body: "A imagem está escura demais para analisar rostos com confiança. Adicione mais luz."
             };
 
         case "dark":
             return {
                 level: "error",
-                title: "Dark image",
-                body: "Most of the frame is dark. The camera needs more light."
+                title: "Imagem escura",
+                body: "A maior parte do quadro está escura. A câmera precisa de mais luz."
             };
 
         case "unusable_dark":
             return {
                 level: "error",
-                title: "Unusable dark frame",
-                body: "The frame is effectively black. Vision and face detection should remain disabled."
+                title: "Quadro escuro inutilizável",
+                body: "O quadro está praticamente preto. A visão e a detecção de rosto devem continuar desativadas."
             };
 
         case "blurred":
             return {
                 level: "error",
-                title: "Blurred frame",
-                body: "The frame lacks sharpness. Hold still, improve focus, or increase lighting."
+                title: "Quadro desfocado",
+                body: "Falta nitidez no quadro. Fique parado, melhore o foco ou aumente a iluminação."
             };
 
         case "unavailable":
             return {
                 level: "error",
-                title: "Image unavailable",
-                body: "No valid image metrics are available."
+                title: "Imagem indisponível",
+                body: "Não há métricas de imagem válidas."
             };
 
         default:
             return {
                 level: "warning",
-                title: "Unknown image quality",
-                body: "Vision metrics are present, but the quality class is not recognized."
+                title: "Qualidade de imagem desconhecida",
+                body: "Há métricas da visão, mas a classe de qualidade não foi reconhecida."
             };
     }
 }
@@ -454,7 +454,7 @@ function updateVisionError(
         return;
     }
 
-    element.textContent = "No vision errors.";
+    element.textContent = "Sem erros na visão.";
     element.classList.remove(
         "has-error"
     );
@@ -484,18 +484,18 @@ function updateVisionPreviewStatus(
     }
 
     if (vision.last_error) {
-        element.textContent = "Error";
+        element.textContent = "Erro";
         element.className = "inline-status status-error";
         return;
     }
 
     if (!vision.has_frame) {
-        element.textContent = "No frame";
+        element.textContent = "Sem quadro";
         element.className = "inline-status status-warning";
         return;
     }
 
-    element.textContent = "Frame available";
+    element.textContent = "Quadro disponível";
     element.className = "inline-status status-ok";
 }
 
@@ -798,7 +798,7 @@ function formatLargestFace(
     const height = face.height ?? "-";
     const area = face.area ?? "-";
 
-    return `${x},${y} ${width}x${height} area=${area}`;
+    return `${x},${y} ${width}x${height} área=${area}`;
 }
 
 function updateFaceDetectedPill(
@@ -815,7 +815,7 @@ function updateFaceDetectedPill(
     pill.className = "vision-face-detected-pill";
 
     if (faceDetection.last_error) {
-        pill.textContent = "Detection error";
+        pill.textContent = "Erro na detecção";
         pill.classList.add(
             "error"
         );
@@ -823,7 +823,7 @@ function updateFaceDetectedPill(
     }
 
     if (faceDetection.skipped) {
-        pill.textContent = "Skipped";
+        pill.textContent = "Ignorada";
         pill.classList.add(
             "skipped"
         );
@@ -831,7 +831,7 @@ function updateFaceDetectedPill(
     }
 
     if (faceDetection.face_detected) {
-        pill.textContent = `${faceDetection.face_count} face(s)`;
+        pill.textContent = `${faceDetection.face_count} rosto(s)`;
         pill.classList.add(
             "detected"
         );
@@ -839,14 +839,14 @@ function updateFaceDetectedPill(
     }
 
     if (faceDetection.detection_ready) {
-        pill.textContent = "No face";
+        pill.textContent = "Nenhum rosto";
         pill.classList.add(
             "not-detected"
         );
         return;
     }
 
-    pill.textContent = "Not ready";
+    pill.textContent = "Não pronta";
     pill.classList.add(
         "not-ready"
     );
@@ -871,7 +871,7 @@ function updateFaceDetectionError(
         return;
     }
 
-    element.textContent = "No face detection errors.";
+    element.textContent = "Sem erros na detecção de rosto.";
     element.classList.remove(
         "has-error"
     );
@@ -1047,8 +1047,8 @@ function createVisionFaceBox(
     label.className = "vision-face-label";
 
     label.textContent = largest
-        ? "largest face"
-        : `face ${index + 1}`;
+        ? "maior rosto"
+        : `rosto ${index + 1}`;
 
     box.appendChild(
         label
@@ -1098,5 +1098,5 @@ function formatRejectedFaceReason(
     const height = rejectedFace.height ?? "-";
     const area = rejectedFace.area ?? "-";
 
-    return `${reason} (${width}x${height}, area=${area})`;
+    return `${reason} (${width}x${height}, área=${area})`;
 }

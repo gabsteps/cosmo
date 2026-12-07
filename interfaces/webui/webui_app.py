@@ -51,6 +51,18 @@ async def api_status_compact():
     return JSONResponse(diagnostics_manager.compact_snapshot())
 
 
+@app.get("/api/observability")
+async def api_observability():
+
+    # Cards de LLM, STT, curiosidade e latência (F5.9). A curiosidade lê o
+    # banco: fora do event loop.
+    curiosity = await asyncio.to_thread(diagnostics_manager.curiosity_snapshot)
+
+    return JSONResponse(
+        jsonable_encoder(diagnostics_manager.observability_snapshot(curiosity))
+    )
+
+
 @app.get("/api/llm/status")
 async def api_llm_status():
 

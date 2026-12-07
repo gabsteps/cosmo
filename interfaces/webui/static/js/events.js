@@ -66,7 +66,7 @@ async function loadEvents() {
         params.set("search", search);
     }
 
-    setText("events-status", "Loading...");
+    setText("events-status", "Carregando...");
 
     try {
         const response = await fetch(
@@ -93,13 +93,13 @@ async function loadEvents() {
 
         setText(
             "events-status",
-            `${rows.length} record(s)`
+            `${rows.length} registro(s)`
         );
 
     } catch (error) {
         setText(
             "events-status",
-            "Failed"
+            "Falhou"
         );
 
         const output = document.getElementById("events-output");
@@ -107,7 +107,7 @@ async function loadEvents() {
         if (output) {
             output.innerHTML = `
                 <div class="empty-state error-state">
-                    Failed to load events: ${escapeHtml(error.message)}
+                    Falha ao carregar eventos: ${escapeHtml(error.message)}
                 </div>
             `;
         }

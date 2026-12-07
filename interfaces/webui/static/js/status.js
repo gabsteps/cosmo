@@ -27,7 +27,7 @@ function bindStatusControls() {
                     connectStatusStream();
                 } else {
                     disconnectStatusStream();
-                    setText("status-state", "Live paused");
+                    setText("status-state", "Ao vivo pausado");
                 }
             }
         );
@@ -43,12 +43,12 @@ function connectStatusStream() {
 
     statusEventSource.onopen = () => {
         setText("topbar-status", "Conectado");
-        setText("status-state", "Live");
+        setText("status-state", "Ao vivo");
     };
 
     statusEventSource.onerror = () => {
         setText("topbar-status", "Desconectado");
-        setText("status-state", "Stream error");
+        setText("status-state", "Erro no stream");
     };
 
     statusEventSource.onmessage = event => {
@@ -64,7 +64,7 @@ function connectStatusStream() {
         } catch (error) {
             setText(
                 "status-state",
-                `Parse error: ${error.message}`
+                `Erro ao ler dados: ${error.message}`
             );
         }
     };
@@ -80,7 +80,7 @@ function disconnectStatusStream() {
 async function loadStatusOnce() {
     setText(
         "status-state",
-        "Loading..."
+        "Carregando..."
     );
 
     try {
@@ -102,13 +102,13 @@ async function loadStatusOnce() {
 
         setText(
             "status-state",
-            "Loaded"
+            "Carregado"
         );
 
     } catch (error) {
         setText(
             "status-state",
-            "Failed"
+            "Falhou"
         );
 
         const output = document.getElementById(
@@ -116,7 +116,7 @@ async function loadStatusOnce() {
         );
 
         if (output) {
-            output.textContent = `Failed to load status: ${error.message}`;
+            output.textContent = `Falha ao carregar status: ${error.message}`;
         }
     }
 }

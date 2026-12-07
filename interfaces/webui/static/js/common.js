@@ -9,7 +9,7 @@ function setText(id, value) {
 }
 
 function formatBoolean(value) {
-    return value ? "true" : "false";
+    return value ? "sim" : "não";
 }
 
 function escapeHtml(value) {

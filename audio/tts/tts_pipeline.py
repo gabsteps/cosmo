@@ -12,6 +12,8 @@ from cosmo.core.events.event_types import TTS_STARTED, TTS_FINISHED
 
 from cosmo.core.events.events import TtsFinished, TtsStarted
 
+from cosmo.core.runtime.latency import latency_tracker
+
 from cosmo.core.runtime.runtime_state import runtime_state
 
 from cosmo.core.config.settings_manager import config
@@ -56,6 +58,9 @@ class TTSPipeline:
 
         open_window = False
 
+        # Latência até o 1º áudio (F5.9): o provider fecha a medida.
+        latency_tracker.mark("tts")
+
         try:
             runtime_state.set_speaking(text)
 
@@ -84,6 +89,10 @@ class TTSPipeline:
             logger.exception(f"Erro no TTSPipeline: {error}")
 
         finally:
+            # Sem áudio nesta fala (erro/cancelamento): a marca não vale
+            # para a próxima.
+            latency_tracker.clear_mark("tts")
+
             if stream is not None:
                 text = stream.text or text
 

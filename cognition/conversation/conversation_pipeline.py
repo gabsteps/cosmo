@@ -1,6 +1,7 @@
 # cosmo/cognition/pipeline/conversation_pipeline.py
 
 import asyncio
+import time
 
 from cosmo.core.config.settings_manager import config
 
@@ -20,6 +21,8 @@ from cosmo.core.events.event_types import RESPONSE_GENERATED
 from cosmo.core.events.events import ResponseGenerated
 
 from cosmo.core.fallback.fallback_manager import fallback_manager
+
+from cosmo.core.runtime.latency import latency_tracker
 
 from cosmo.core.runtime.runtime_state import runtime_state
 
@@ -118,6 +121,9 @@ class ConversationPipeline:
 
             speech = self._new_speech(text)
 
+            llm_started = time.perf_counter()
+            llm_before = getattr(self.llm_provider, "last_result", None)
+
             response_text = await asyncio.wait_for(
                 response_generator.generate(
                     user_text=text,
@@ -129,6 +135,8 @@ class ConversationPipeline:
                 ),
                 timeout=self.timeout_seconds,
             )
+
+            self._record_latency(llm_started, llm_before, speech)
 
             logger.info(
                 f"ConversationPipeline resposta "
@@ -190,6 +198,28 @@ class ConversationPipeline:
             # não fica esperando frases que não vêm mais.
             if speech is not None and speech.started:
                 speech.close()
+
+    def _record_latency(self, started: float, before, speech) -> None:
+        """
+        Latência do LLM (F5.9, só WebUI). Conta só quando o roteador
+        respondeu nesta conversa (last_result mudou); comando local não.
+        """
+
+        try:
+            if getattr(self.llm_provider, "last_result", None) is before:
+                return
+
+            now = time.perf_counter()
+
+            latency_tracker.record("llm_total", now - started)
+
+            first = getattr(speech, "first_chunk_at", None)
+
+            if first is not None:
+                latency_tracker.record("llm_first_token", first - started)
+
+        except Exception as error:
+            logger.debug(f"Latência do LLM não registrada: {error}")
 
     def _pause_behavior_if_asked(self, text: str) -> None:
 

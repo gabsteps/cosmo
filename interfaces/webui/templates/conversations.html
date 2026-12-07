@@ -1,35 +1,35 @@
 {% extends "base.html" %}
 
-{% block page_title %}Conversations{% endblock %}
-{% block page_subtitle %}Recent user and assistant conversation history{% endblock %}
+{% block page_title %}Conversas{% endblock %}
+{% block page_subtitle %}Histórico recente de conversas entre usuário e assistente{% endblock %}
 
 {% block content %}
 <section class="card conversations-page">
     <div class="page-card-header">
         <div>
-            <h2>Conversation Inspector</h2>
+            <h2>Inspetor de conversas</h2>
             <p class="section-subtitle">
-                Inspect recent user and assistant messages stored in SQLite.
+                Veja as mensagens recentes de usuário e assistente salvas no SQLite.
             </p>
         </div>
 
         <div id="conversations-status" class="inline-status">
-            Waiting...
+            Aguardando...
         </div>
     </div>
 
     <div class="inspector-toolbar">
         <select id="conversations-role">
-            <option value="">All roles</option>
-            <option value="user">user</option>
-            <option value="assistant">assistant</option>
-            <option value="system">system</option>
+            <option value="">Todos os papéis</option>
+            <option value="user">usuário</option>
+            <option value="assistant">assistente</option>
+            <option value="system">sistema</option>
         </select>
 
         <input
             id="conversations-search"
             type="text"
-            placeholder="Search conversations..."
+            placeholder="Buscar conversas..."
         >
 
         <select id="conversations-limit">
@@ -40,19 +40,19 @@
         </select>
 
         <button id="conversations-refresh">
-            Refresh
+            Atualizar
         </button>
     </div>
 
     <div id="conversations-output">
         <div class="empty-state">
-            No conversations loaded.
+            Nenhuma conversa carregada.
         </div>
     </div>
 </section>
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/table.js"></script>
-<script src="/static/js/conversations.js"></script>
+<script src="/static/js/table.js?v=20261207f59"></script>
+<script src="/static/js/conversations.js?v=20261207f59"></script>
 {% endblock %}

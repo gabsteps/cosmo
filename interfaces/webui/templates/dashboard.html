@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block page_title %}Painel{% endblock %}
-{% block page_subtitle %}Como o Cosmo está agora: estado, vontades, personalidade, visão e sistema{% endblock %}
+{% block page_subtitle %}Como o Cosmo está agora: estado, vontades, conversa, personalidade, visão e sistema{% endblock %}
 
 {% block content %}
 <div class="dash">
@@ -159,6 +159,119 @@
                         <div id="behavior-last" class="tile-value tile-text">-</div>
                     </div>
                 </div>
+
+                <h4 class="sub-head">Últimas iniciativas</h4>
+
+                <div
+                    id="behavior-recent"
+                    class="change-list"
+                >
+                    <div class="empty-note">Nenhuma ainda.</div>
+                </div>
+            </article>
+        </div>
+    </section>
+
+    <!-- 2b. Conversa: latência, LLM e curiosidade (F5.9) -->
+    <section class="dash-group" aria-labelledby="group-talk">
+        <header class="group-head">
+            <h2 id="group-talk">Conversa: tempos, LLM e curiosidade</h2>
+            <p>Quanto cada etapa demora, de onde veio a resposta e o que ele quer saber.</p>
+        </header>
+
+        <div class="dash-grid dash-grid-3">
+            <article class="card">
+                <div class="card-head">
+                    <h3>Tempos por etapa</h3>
+                    <span class="card-hint">média das últimas <strong id="latency-window" class="num">-</strong></span>
+                </div>
+
+                <div
+                    id="latency-tiles"
+                    class="tiles tiles-2"
+                >
+                    <div class="empty-note">-</div>
+                </div>
+            </article>
+
+            <article class="card">
+                <div class="card-head">
+                    <h3>LLM</h3>
+                    <span class="card-hint">última: <strong id="llm-last" class="num">-</strong></span>
+                </div>
+
+                <div class="tiles tiles-2">
+                    <div class="tile">
+                        <div class="tile-label">Camada</div>
+                        <div id="llm-last-layer" class="tile-value tile-text">-</div>
+                    </div>
+
+                    <div class="tile">
+                        <div class="tile-label">Tentativas</div>
+                        <div id="llm-last-attempts" class="tile-value">-</div>
+                    </div>
+
+                    <div class="tile tile-wide">
+                        <div class="tile-label">Respostas por camada (desde o boot)</div>
+                        <div id="llm-layers" class="tile-value tile-text">-</div>
+                    </div>
+                </div>
+
+                <h4 class="sub-head">Providers e cotas do dia</h4>
+
+                <div
+                    id="llm-providers"
+                    class="change-list"
+                >
+                    <div class="empty-note">-</div>
+                </div>
+
+                <h4 class="sub-head">Transcrição (Groq)</h4>
+
+                <div
+                    id="llm-stt"
+                    class="change-list"
+                >
+                    <div class="empty-note">-</div>
+                </div>
+            </article>
+
+            <article class="card">
+                <div class="card-head">
+                    <h3>Curiosidade</h3>
+                    <span id="curiosity-state" class="count-badge">-</span>
+                </div>
+
+                <div class="tiles tiles-2">
+                    <div class="tile">
+                        <div class="tile-label">Perguntas abertas</div>
+                        <div id="curiosity-open" class="tile-value">-</div>
+                    </div>
+
+                    <div class="tile">
+                        <div class="tile-label">Aprendidas</div>
+                        <div id="curiosity-learned" class="tile-value">-</div>
+                    </div>
+
+                    <div class="tile tile-wide">
+                        <div class="tile-label">Próxima pergunta</div>
+                        <div id="curiosity-next" class="tile-value tile-text">-</div>
+                    </div>
+
+                    <div class="tile tile-wide">
+                        <div class="tile-label">Esperando resposta</div>
+                        <div id="curiosity-pending" class="tile-value tile-text">-</div>
+                    </div>
+                </div>
+
+                <h4 class="sub-head">Última pergunta</h4>
+
+                <div
+                    id="curiosity-last"
+                    class="change-list"
+                >
+                    <div class="empty-note">Nenhuma ainda.</div>
+                </div>
             </article>
         </div>
     </section>
@@ -261,7 +374,7 @@
     <!-- 5. LLM e sistema -->
     <section class="dash-group" aria-labelledby="group-system">
         <header class="group-head">
-            <h2 id="group-system">LLM e sistema</h2>
+            <h2 id="group-system">Sistema</h2>
             <p>Máquina, processo do Cosmo, barramento de eventos e banco de dados.</p>
         </header>
 
@@ -441,5 +554,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/dashboard.js?v=20261206-camera"></script>
+<script src="/static/js/dashboard.js?v=20261207f59"></script>
 {% endblock %}

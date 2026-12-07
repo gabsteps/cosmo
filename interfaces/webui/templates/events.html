@@ -1,20 +1,20 @@
 {% extends "base.html" %}
 
-{% block page_title %}Events{% endblock %}
-{% block page_subtitle %}Async event bus history persisted in SQLite{% endblock %}
+{% block page_title %}Eventos{% endblock %}
+{% block page_subtitle %}Histórico do barramento de eventos salvo no SQLite{% endblock %}
 
 {% block content %}
 <section class="card events-page">
     <div class="page-card-header">
         <div>
-            <h2>Event Inspector</h2>
+            <h2>Inspetor de eventos</h2>
             <p class="section-subtitle">
-                Inspect recently emitted system events.
+                Veja os eventos do sistema emitidos recentemente.
             </p>
         </div>
 
         <div id="events-status" class="inline-status">
-            Waiting...
+            Aguardando...
         </div>
     </div>
 
@@ -22,13 +22,13 @@
         <input
             id="events-type"
             type="text"
-            placeholder="Event type..."
+            placeholder="Tipo de evento..."
         >
 
         <input
             id="events-search"
             type="text"
-            placeholder="Search events..."
+            placeholder="Buscar eventos..."
         >
 
         <select id="events-limit">
@@ -39,19 +39,19 @@
         </select>
 
         <button id="events-refresh">
-            Refresh
+            Atualizar
         </button>
     </div>
 
     <div id="events-output">
         <div class="empty-state">
-            No events loaded.
+            Nenhum evento carregado.
         </div>
     </div>
 </section>
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/table.js"></script>
-<script src="/static/js/events.js"></script>
+<script src="/static/js/table.js?v=20261207f59"></script>
+<script src="/static/js/events.js?v=20261207f59"></script>
 {% endblock %}

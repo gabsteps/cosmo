@@ -485,6 +485,16 @@ class PiperTTSProvider(BaseTTSProvider):
         face_controller.speech_started(pcm, self.sample_rate)
 
         try:
+            # 1º áudio desta fala (F5.9): mede desde o TTS_STARTED. Só
+            # observabilidade: um erro aqui não impede a fala.
+            try:
+                from cosmo.core.runtime.latency import latency_tracker
+
+                latency_tracker.finish("tts_first_audio", "tts")
+
+            except Exception as error:
+                logger.debug(f"Latência da fala não registrada: {error}")
+
             played = await self._run_aplay(
                 [
                     "aplay",

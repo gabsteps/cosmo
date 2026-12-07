@@ -1,3 +1,21 @@
+// Rótulos em pt-BR só para o cabeçalho (a chave do dado não muda).
+const COLUMN_LABELS = {
+    created_at: "quando",
+    timestamp: "quando",
+    type: "tipo",
+    payload: "dados",
+    category: "categoria",
+    importance: "importância",
+    content: "conteúdo",
+    role: "quem",
+    message: "mensagem",
+    level: "nível",
+    logger: "logger",
+    module: "módulo",
+    function: "função",
+    exception: "exceção",
+};
+
 function renderTable(targetId, columns, rows) {
     const target = document.getElementById(targetId);
 
@@ -8,7 +26,7 @@ function renderTable(targetId, columns, rows) {
     if (!Array.isArray(rows) || rows.length === 0) {
         target.innerHTML = `
             <div class="empty-state">
-                No records found.
+                Nenhum registro encontrado.
             </div>
         `;
         return;
@@ -35,8 +53,8 @@ function renderTable(targetId, columns, rows) {
                     <tr>
                         ${columns.map(
                             column => `
-                                <th class="${getColumnClass(column)}">
-                                    ${escapeHtml(column)}
+                                <th class="${getColumnClass(column)}" title="${escapeHtml(column)}">
+                                    ${escapeHtml(COLUMN_LABELS[column] ?? column)}
                                 </th>
                             `
                         ).join("")}

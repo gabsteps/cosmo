@@ -142,6 +142,10 @@ class Context:
             setattr(self, key, values.get(key))
 
 
+# Quantas iniciativas a WebUI lista (F5.9).
+RECENT_LIMIT = 8
+
+
 class BehaviorEngine:
     def __init__(
         self,
@@ -239,6 +243,8 @@ class BehaviorEngine:
         self.ran_today: dict[str, str] = {}
         self.last_template: dict[str, str] = {}
         self.spoken_at: deque = deque()
+        # Iniciativas que de fato falaram (WebUI, F5.9), desde o boot.
+        self.recent: deque = deque(maxlen=RECENT_LIMIT)
         self.last_block: str | None = None
         self.spoken_total = 0
 
@@ -992,6 +998,7 @@ class BehaviorEngine:
         self.last_behavior_at = now
         self.last_text = text
         self.last_run[behavior.id] = now
+        self.recent.append({"id": behavior.id, "at": now, "text": text})
         self.ran_today[behavior.id] = ctx.today
         self.spoken_at.append(now)
         self.spoken_total += 1
@@ -1324,7 +1331,14 @@ class BehaviorEngine:
             "last_text": self.last_text,
             "blocked_by": self.last_block,
             "catalog_size": len(self.catalog),
+            # Últimas iniciativas que falaram (WebUI, F5.9), a mais recente
+            # primeiro.
+            "recent_behaviors": self.recent_behaviors(),
         }
+
+    def recent_behaviors(self) -> list[dict]:
+
+        return [dict(item) for item in reversed(self.recent)]
 
 
 behavior_engine = BehaviorEngine()

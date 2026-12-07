@@ -62,7 +62,7 @@ async function loadConversations() {
         params.set("search", search);
     }
 
-    setText("conversations-status", "Loading...");
+    setText("conversations-status", "Carregando...");
 
     try {
         const response = await fetch(
@@ -89,13 +89,13 @@ async function loadConversations() {
 
         setText(
             "conversations-status",
-            `${rows.length} record(s)`
+            `${rows.length} registro(s)`
         );
 
     } catch (error) {
         setText(
             "conversations-status",
-            "Failed"
+            "Falhou"
         );
 
         const output = document.getElementById("conversations-output");
@@ -103,7 +103,7 @@ async function loadConversations() {
         if (output) {
             output.innerHTML = `
                 <div class="empty-state error-state">
-                    Failed to load conversations: ${escapeHtml(error.message)}
+                    Falha ao carregar conversas: ${escapeHtml(error.message)}
                 </div>
             `;
         }

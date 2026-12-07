@@ -66,7 +66,7 @@ async function loadMemory() {
         params.set("search", search);
     }
 
-    setText("memory-status", "Loading...");
+    setText("memory-status", "Carregando...");
 
     try {
         const response = await fetch(
@@ -94,13 +94,13 @@ async function loadMemory() {
 
         setText(
             "memory-status",
-            `${rows.length} record(s)`
+            `${rows.length} registro(s)`
         );
 
     } catch (error) {
         setText(
             "memory-status",
-            "Failed"
+            "Falhou"
         );
 
         const output = document.getElementById("memory-output");
@@ -108,7 +108,7 @@ async function loadMemory() {
         if (output) {
             output.innerHTML = `
                 <div class="empty-state error-state">
-                    Failed to load memories: ${escapeHtml(error.message)}
+                    Falha ao carregar memórias: ${escapeHtml(error.message)}
                 </div>
             `;
         }

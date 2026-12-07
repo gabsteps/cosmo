@@ -573,9 +573,20 @@ class CuriosityManager:
         except Exception:
             counts = {}
 
+        try:
+            last_asked = self.repo.last_asked()
+
+        except Exception:
+            last_asked = None
+
+        pending = self.pending or {}
+
         return {
             "enabled": self.enabled,
-            "pending": (self.pending or {}).get("key"),
+            "pending": pending.get("key"),
+            # Texto da pendente e a última pergunta feita (WebUI, F5.9).
+            "pending_question": pending.get("spoken") or pending.get("question"),
+            "last_question": last_asked,
             "next_in_minutes": round(max(0.0, self.next_allowed_at - now) / 60.0, 1),
             "last_outcome": self.last_outcome,
             "items": counts,

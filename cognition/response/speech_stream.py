@@ -19,6 +19,7 @@ texto (nunca são faladas nem vão ao histórico) e as guarda em .tags.
 
 import asyncio
 import re
+import time
 import unicodedata
 
 
@@ -435,6 +436,8 @@ class SpeechStream:
 
         self.queue: asyncio.Queue = asyncio.Queue()
         self.parts: list[str] = []
+        # Instante (perf_counter) do 1º trecho do LLM (latência, F5.9).
+        self.first_chunk_at: float | None = None
         self.started = False
         self.closed = False
         self.finished = False
@@ -497,6 +500,9 @@ class SpeechStream:
 
         if self.finished or not chunk:
             return
+
+        if self.first_chunk_at is None:
+            self.first_chunk_at = time.perf_counter()
 
         text = self._data.feed(self._tag.feed(chunk))
 

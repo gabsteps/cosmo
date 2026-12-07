@@ -1,26 +1,26 @@
 {% extends "base.html" %}
 
 {% block page_title %}Logs{% endblock %}
-{% block page_subtitle %}Application logs persisted in SQLite{% endblock %}
+{% block page_subtitle %}Logs da aplicação salvos no SQLite{% endblock %}
 
 {% block content %}
 <section class="card logs-page">
     <div class="page-card-header">
         <div>
-            <h2>Log Inspector</h2>
+            <h2>Inspetor de logs</h2>
             <p class="section-subtitle">
-                Filter and inspect recent Cosmo logs.
+                Filtre e veja os logs recentes do Cosmo.
             </p>
         </div>
 
         <div id="logs-status" class="inline-status">
-            Waiting...
+            Aguardando...
         </div>
     </div>
 
     <div class="inspector-toolbar">
         <select id="logs-level">
-            <option value="">All levels</option>
+            <option value="">Todos os níveis</option>
             <option value="DEBUG">DEBUG</option>
             <option value="INFO">INFO</option>
             <option value="WARNING">WARNING</option>
@@ -31,19 +31,19 @@
         <input
             id="logs-search"
             type="text"
-            placeholder="Search message, module, function, exception..."
+            placeholder="Buscar mensagem, módulo, função, exceção..."
         >
 
         <input
             id="logs-module"
             type="text"
-            placeholder="Module..."
+            placeholder="Módulo..."
         >
 
         <input
             id="logs-function"
             type="text"
-            placeholder="Function..."
+            placeholder="Função..."
         >
 
         <select id="logs-limit">
@@ -55,19 +55,19 @@
         </select>
 
         <button id="logs-refresh">
-            Refresh
+            Atualizar
         </button>
     </div>
 
     <div id="logs-output">
         <div class="empty-state">
-            No logs loaded.
+            Nenhum log carregado.
         </div>
     </div>
 </section>
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/js/table.js"></script>
-<script src="/static/js/logs.js"></script>
+<script src="/static/js/table.js?v=20261207f59"></script>
+<script src="/static/js/logs.js?v=20261207f59"></script>
 {% endblock %}
