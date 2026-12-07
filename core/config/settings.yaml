@@ -367,6 +367,10 @@ vision:
   black_frame_limit: 3
   black_frame_reopen_cooldown: 60
   black_frame_reopen_max_cooldown: 900
+  # Pouca luz: a imagem volta escura (dark/unusable_dark/low_light) e cai
+  # de novo em segundos. Recaída dentro deste prazo = mesma sequência
+  # (backoff continua crescendo; presença segue em escuro).
+  black_frame_relapse_seconds: 30
   # Webcam que trava a exposição automática (quadros Y=16 constantes): a cada
   # reabertura por frames pretos alterna auto_exposure manual -> automático.
   black_frame_ae_kick: true

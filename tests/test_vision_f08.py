@@ -556,7 +556,7 @@ def test_black_frame_watchdog_reopens_with_backoff():
 
             assert any(
                 "totalmente pretos" in m
-                and "lente/obturador coberto ou falha do sensor" in m
+                and "lente/obturador coberto" in m
                 for m in warnings
             ), warnings
 
@@ -576,8 +576,8 @@ def test_black_frame_watchdog_reopens_with_backoff():
             assert camera.camera_reopen_count == 2
             assert FakeCapture.opened == 3
 
-            # WARNING de "totalmente pretos" e de reabertura só uma vez por
-            # sequência preta; a 2ª reabertura sai em DEBUG.
+            # Um WARNING por sequência preta (no começo); as reaberturas
+            # saem em DEBUG.
             def warnings_with(text):
 
                 return [
@@ -587,7 +587,7 @@ def test_black_frame_watchdog_reopens_with_backoff():
                 ]
 
             assert len(warnings_with("totalmente pretos")) == 1
-            assert len(warnings_with("reabrindo câmera")) == 1
+            assert len(warnings_with("reabrindo câmera")) == 0
 
             assert any(
                 "reabrindo câmera" in m
@@ -610,7 +610,7 @@ def test_black_frame_watchdog_reopens_with_backoff():
 
             assert len(summaries) == 1, summaries
             assert "reaberturas" in summaries[0]
-            assert len(warnings_with("reabrindo câmera")) == 1
+            assert len(warnings_with("reabrindo câmera")) == 0
             # Backoff exponencial: reaberturas em t=1020, 1080 (+60),
             # 1200 (+120), 1440 (+240); a próxima só em 1920 (+480).
             assert camera.camera_reopen_count == 4, camera.camera_reopen_count
@@ -661,7 +661,7 @@ def test_black_frame_watchdog_reopens_with_backoff():
                 camera.capture_frame()
 
             assert len(warnings_with("totalmente pretos")) == 2
-            assert len(warnings_with("reabrindo câmera")) == 2
+            assert len(warnings_with("reabrindo câmera")) == 0
 
             camera.stop()
 
@@ -676,8 +676,137 @@ def test_black_frame_watchdog_reopens_with_backoff():
         )
 
     print(
-        "vigia de pretos: reabre no 3º, backoff de 60 s, WARNING só na 1ª "
-        "reabertura, resumo INFO após 10 min, volta a ok: ok"
+        "vigia de pretos: reabre no 3º, backoff de 60 s, 1 WARNING por "
+        "sequência, resumo INFO após 10 min, volta a ok: ok"
+    )
+
+
+def dim_frame():
+
+    # Quarto escuro de verdade: brilho baixo com ruído (não zeros).
+    rng = np.random.default_rng(5)
+
+    gray = rng.integers(2, 14, size=(480, 640), dtype=np.uint8)
+
+    return cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+
+
+def test_black_relapse_keeps_sequence():
+
+    """
+    Pouca luz (2026-12-07): a reabertura traz a imagem escura por uns
+    segundos e ela cai de novo. É a mesma sequência: 1 WARNING, backoff
+    crescente até o teto, presença em escuro, 1 INFO no fim.
+    """
+
+    reset_fake(black_frame)
+    reset_frame_store()
+
+    logs = LogCapture()
+    logger.addHandler(logs)
+    original_level = logger.level
+    logger.setLevel(logging.DEBUG)
+
+    try:
+
+        with tempfile.TemporaryDirectory() as tmp, Patched():
+
+            camera = make_camera(Path(tmp))
+            camera.black_frame_reopen_max_cooldown = 900.0
+            camera.black_frame_relapse_seconds = 30.0
+            clock = camera._monotonic
+
+            assert camera.start()
+
+            reopen_times = []
+            states = set()
+
+            for _ in range(500):
+
+                before = camera.camera_reopen_count
+
+                camera.capture_frame()
+
+                if camera.camera_reopen_count != before:
+
+                    reopen_times.append(clock.now)
+
+                    # Depois de reabrir: 2 frames escuros e volta o preto.
+                    for _ in range(2):
+
+                        FakeCapture.frame_factory = staticmethod(dim_frame)
+                        clock.now += 1
+                        camera.capture_frame()
+                        states.add(camera.camera_state)
+                        assert camera.is_dark_state()
+
+                    FakeCapture.frame_factory = staticmethod(black_frame)
+
+                clock.now += 10
+
+            intervals = [b - a for a, b in zip(reopen_times, reopen_times[1:])]
+
+            # Backoff segue crescendo apesar das voltas escuras.
+            assert intervals[:5] == [62, 122, 242, 482, 902], intervals
+
+            warnings = [
+                m for m in logs.messages(logging.WARNING)
+                if "totalmente pretos" in m
+            ]
+            assert len(warnings) == 1, warnings
+            assert not [
+                m for m in logs.messages(logging.INFO)
+                if "voltou a entregar" in m
+            ]
+            assert "dark" in states
+
+            # Escuro de verdade que se mantém (sem recair) por 30 s:
+            # a sequência acaba com 1 INFO e o backoff volta à base.
+            FakeCapture.frame_factory = staticmethod(dim_frame)
+
+            for _ in range(5):
+
+                clock.now += 10
+                camera.capture_frame()
+
+            ends = [
+                m for m in logs.messages(logging.INFO)
+                if "voltou a entregar" in m
+            ]
+            assert len(ends) == 1 and "recaídas" in ends[0], ends
+            assert camera._reopen_delay == 60.0
+            assert camera.camera_state == "dark"
+
+            # Luz boa logo depois da volta escura: encerra na hora.
+            FakeCapture.frame_factory = staticmethod(black_frame)
+            clock.now = camera._last_reopen_monotonic + 61
+
+            for _ in range(3):
+                clock.now += 1
+                camera.capture_frame()
+
+            FakeCapture.frame_factory = staticmethod(dim_frame)
+            clock.now += 1
+            camera.capture_frame()
+            assert camera._black_recovered_at is not None
+
+            FakeCapture.frame_factory = staticmethod(textured_frame)
+            clock.now += 1
+            camera.capture_frame()
+            assert camera.camera_state == "ok"
+            assert camera._black_recovered_at is None
+            assert not camera.is_dark_state()
+
+            camera.stop()
+
+    finally:
+
+        logger.setLevel(original_level)
+        logger.removeHandler(logs)
+
+    print(
+        "pretos com recaída escura: mesma sequência, backoff até 900 s, "
+        "1 WARNING e 1 INFO, presença em escuro: ok"
     )
 
 
@@ -1299,6 +1428,7 @@ async def main():
     test_blur_threshold_classification()
     test_face_detector_floor_follows_low_threshold()
     test_black_frame_watchdog_reopens_with_backoff()
+    test_black_relapse_keeps_sequence()
     test_black_reopen_exponential_backoff()
     test_dark_but_not_black_is_dark_state()
     test_snapshot_does_not_touch_cv2_during_release()

@@ -45,10 +45,23 @@ DARK_STATE_QUALITIES = {
     "dark",
 }
 
-# Com a lente coberta a reabertura repete a cada cooldown: só a primeira de
-# cada sequência preta sai em WARNING; as demais em DEBUG, com um INFO de
-# resumo neste intervalo (s).
+# Com a lente coberta a reabertura repete a cada cooldown: a sequência
+# preta sai em um WARNING no começo e um INFO no fim; as reaberturas em
+# DEBUG, com um INFO de resumo neste intervalo (s).
 BLACK_SUMMARY_INTERVAL = 600.0
+
+# Pouca luz (2026-12-07): esta webcam com autoexposição entrega zeros no
+# escuro; a reabertura traz a imagem de volta escura por 3-6 s e ela cai
+# de novo. Voltar com estas qualidades não encerra a sequência: se ficar
+# preto de novo em black_frame_relapse_seconds, é a mesma sequência (o
+# backoff continua crescendo até o teto).
+FRAGILE_RECOVERY_QUALITIES = {
+    "unusable_dark",
+    "dark",
+    "low_light",
+}
+
+BLACK_FRAME_RELAPSE_SECONDS = 30.0
 
 CAMERA_STATE_UNKNOWN = "unknown"
 CAMERA_STATE_OK = "ok"
@@ -441,6 +454,16 @@ class CameraManager:
         self._black_sequence_reopens = 0
         self._black_sequence_started = None
         self._last_black_summary = None
+        # Imagem voltou escura após pretos: espera para ver se recai.
+        self._black_recovered_at = None
+        self._black_relapses = 0
+        self.black_frame_relapse_seconds = float(
+            config.get(
+                "vision",
+                "black_frame_relapse_seconds",
+                default=BLACK_FRAME_RELAPSE_SECONDS
+            )
+        )
 
         self.capture = None
         self.active = False
@@ -1025,6 +1048,8 @@ class CameraManager:
         return (
             self.consecutive_black_frames > 0
             or self.image_quality in DARK_STATE_QUALITIES
+            # Voltou escura de uma sequência preta: ainda é escuro.
+            or self._black_recovered_at is not None
         )
 
     def is_dark_frame(
@@ -1063,6 +1088,8 @@ class CameraManager:
         analysis: dict
     ) -> None:
 
+        now = self._monotonic()
+
         if self.is_black_frame(
             analysis
         ):
@@ -1073,34 +1100,72 @@ class CameraManager:
 
                 return
 
+            if self._black_recovered_at is not None:
+
+                # Recaída: voltou escura e caiu de novo. Mesma sequência
+                # (sem novo WARNING; o backoff segue crescendo).
+                self._black_recovered_at = None
+                self._black_relapses += 1
+
+                logger.debug(
+                    f"Vision: câmera preta de novo (recaída "
+                    f"#{self._black_relapses} da sequência)"
+                )
+
             if not self._black_warned:
 
                 self._black_warned = True
-                self._black_sequence_started = self._monotonic()
+                self._black_sequence_started = now
                 self._last_black_summary = self._black_sequence_started
 
                 logger.warning(
                     f"Vision: {self.consecutive_black_frames} frames "
                     f"totalmente pretos seguidos (brightness≈0, contrast≈0): "
-                    f"lente/obturador coberto ou falha do sensor"
+                    f"lente/obturador coberto, escuro demais ou falha do "
+                    f"sensor; reabrindo com espera crescente até "
+                    f"{float(self.black_frame_reopen_max_cooldown):.0f}s "
+                    f"(detalhes em DEBUG)"
                 )
 
             self.camera_state = CAMERA_STATE_BLACK
 
             self._maybe_log_black_summary(
-                self._monotonic()
+                now
             )
 
             self._maybe_reopen_camera()
 
             return
 
-        if self.consecutive_black_frames >= self.black_frame_limit:
+        in_sequence = self._black_warned
+
+        if in_sequence and self.image_quality in FRAGILE_RECOVERY_QUALITIES:
+
+            if self._black_recovered_at is None:
+
+                self._black_recovered_at = now
+
+            if now - self._black_recovered_at < self.black_frame_relapse_seconds:
+
+                # Voltou escura: espera para saber se é de verdade.
+                self.consecutive_black_frames = 0
+                self.camera_state = CAMERA_STATE_DARK
+
+                return
+
+        if in_sequence:
+
+            elapsed = now - (
+                self._black_sequence_started
+                if self._black_sequence_started is not None
+                else now
+            )
 
             logger.info(
                 f"Vision: câmera voltou a entregar imagem após "
-                f"{self.consecutive_black_frames} frames pretos e "
-                f"{self._black_sequence_reopens} reaberturas "
+                f"{elapsed / 60:.0f} min de frames pretos, "
+                f"{self._black_sequence_reopens} reaberturas e "
+                f"{self._black_relapses} recaídas "
                 f"(quality={self.image_quality})"
             )
 
@@ -1109,6 +1174,8 @@ class CameraManager:
         self._black_sequence_reopens = 0
         self._black_sequence_started = None
         self._last_black_summary = None
+        self._black_recovered_at = None
+        self._black_relapses = 0
         self._reopen_delay = float(
             self.black_frame_reopen_cooldown
         )
@@ -1165,11 +1232,9 @@ class CameraManager:
             timezone.utc
         ).isoformat()
 
-        first_in_sequence = self._black_sequence_reopens == 1
-
-        # WARNING só na primeira reabertura da sequência; as seguintes em
-        # DEBUG, para não poluir o log com a lente coberta por horas.
-        log_reopen = logger.warning if first_in_sequence else logger.debug
+        # Reaberturas em DEBUG: a sequência já avisou no começo (WARNING)
+        # e avisa no fim (INFO), com resumo a cada 10 min.
+        log_reopen = logger.debug
 
         log_reopen(
             f"Vision: reabrindo câmera index={self.camera_index} por frames "
@@ -1307,8 +1372,9 @@ class CameraManager:
 
         logger.info(
             f"Vision: câmera ainda preta há {elapsed / 60:.0f} min, "
-            f"{self._black_sequence_reopens} reaberturas "
-            f"(lente/obturador coberto?)"
+            f"{self._black_sequence_reopens} reaberturas, "
+            f"{self._black_relapses} recaídas, próxima reabertura em até "
+            f"{self._reopen_delay:.0f}s (lente coberta ou escuro demais?)"
         )
 
     def is_available(
