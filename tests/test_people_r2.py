@@ -427,8 +427,17 @@ def test_intimacy_seed_and_race():
     db.execute("INSERT INTO persons(name, provisional) VALUES('Gabriel', 0)")
     db.execute("INSERT INTO persons(name, provisional) VALUES('visitante 1', 1)")
 
-    repo = PersonRepository(database=db)
-    repo.ensure_schema()
+    # A semente vem de people.seed_named_intimacy (0 no settings.yaml
+    # desde 2026-12-07); o teste fixa 55 para ver a semeadura.
+    from cosmo.core.config.settings_manager import config as _config
+    people_cfg = _config.data.setdefault("people", {})
+    old_seed = people_cfg.get("seed_named_intimacy")
+    people_cfg["seed_named_intimacy"] = 55
+    try:
+        repo = PersonRepository(database=db)
+        repo.ensure_schema()
+    finally:
+        people_cfg["seed_named_intimacy"] = old_seed
 
     rows = {r["name"]: r["intimacy"] for r in db.fetchall("SELECT name, intimacy FROM persons")}
     assert rows == {"Gabriel": 55.0, "visitante 1": 0.0}, rows

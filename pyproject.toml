@@ -1,0 +1,40 @@
+# Dependências do Cosmo (F5.2).
+#
+# O Cosmo não é instalado como pacote: a pasta do repositório se chama
+# "cosmo" e roda a partir da pasta-mãe (python -m cosmo.main, como no
+# deploy/cosmo.service). A instalação reprodutível usa o
+# requirements.lock (versões travadas, tiradas do venv de produção):
+#   scripts/install.sh
+# Dependências de sistema (apt, fora do pip): ver deploy/README.md.
+
+[project]
+name = "cosmo"
+version = "0.5.0"
+description = "Zenith Cosmo 42: robô companheiro (voz, visão e rosto), Python/asyncio"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.14"
+dependencies = [
+    # Áudio: microfone (PortAudio), VAD, wake word/STT local e voz.
+    "PyAudio>=0.2.14",
+    "webrtcvad>=2.0.10",
+    # O webrtcvad importa pkg_resources sem declarar (saiu no 81).
+    "setuptools>=70,<81",
+    "vosk==0.3.45",
+    "piper-tts==1.4.2",
+    "numpy>=2.3",
+    # Visão: câmera, YuNet e SFace (cv2.dnn; a GUI não é usada).
+    "opencv-python-headless>=4.13",
+    # LLM/STT remotos e clima.
+    "httpx>=0.28",
+    # WebUI.
+    "fastapi>=0.136",
+    "uvicorn>=0.48",
+    "Jinja2>=3.1",
+    # Config (settings.yaml validado no boot) e .env.
+    "PyYAML>=6.0",
+    "pydantic>=2.13",
+    "python-dotenv>=1.2",
+    # Métricas do sistema (WebUI e comando de status).
+    "psutil>=7.2",
+]

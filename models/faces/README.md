@@ -1,6 +1,7 @@
 # Modelos do rosto (F4.1)
 
-Fora do git (o SFace tem 37 MB). Baixe do opencv_zoo para esta pasta:
+Fora do git (o SFace tem 37 MB). O `scripts/fetch_models.sh` baixa e
+confere os dois (junto com o Vosk e o Piper). À mão, do opencv_zoo:
 
 ```sh
 cd cosmo/models/faces

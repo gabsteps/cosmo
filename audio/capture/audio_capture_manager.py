@@ -1,4 +1,5 @@
 import math
+import os
 import wave
 
 from dataclasses import (
@@ -287,6 +288,13 @@ class AudioCaptureManager:
             )
 
             return result
+
+        # data/cache/ fica fora do git (F5.1): a pasta pode não existir
+        # num clone novo ou depois de um checkout.
+        os.makedirs(
+            os.path.dirname(self.output_file),
+            exist_ok=True
+        )
 
         with wave.open(
             self.output_file,

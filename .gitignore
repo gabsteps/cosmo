@@ -27,5 +27,16 @@ data/state/personality_reflections.jsonl
 data/state/recent_phrases.json
 data/state/recent_phrases.json.tmp
 
-# Modelos do rosto (F4.1): baixados à parte (ver models/faces/README.md).
+# Modelos (F5.1): fora do git. Baixe/valide com scripts/fetch_models.sh.
+models/vosk/
+models/piper/
+models/embeddings/
 models/faces/*.onnx
+*.part
+
+# Cache de execução (WAV da última fala, snapshot da câmera).
+data/cache/
+
+# Ambiente virtual local (scripts/install.sh).
+venv/
+.venv/

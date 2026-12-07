@@ -519,8 +519,8 @@ people:
   decay_per_day: 0.3
   bands: [15, 40, 70]
   # Na migração (só quando a coluna nasce), quem já tem nome começa
-  # aqui (55 = "amigo"); visitantes começam em 0.
-  seed_named_intimacy: 55
+  # aqui (0 = como visitante; 55 seria "amigo"); visitantes começam em 0.
+  seed_named_intimacy: 0
   # Cumprimento pelo nome (cumprimentar_nome): no máximo 1 por pessoa
   # neste intervalo.
   greet_cooldown_hours: 3
@@ -675,8 +675,8 @@ face:
 face_recognition:
   confidence_threshold: 70
 
+# O histórico enviado ao LLM fica em conversation.history_* (F1.7).
 memory:
-  max_conversation_history: 20
   # F3.5 (adiada): memórias gerais relevantes à fala (SQLite FTS5) no
   # prompt. Desligado até a memória por pessoa (F3.6/F4.1).
   # F3.5/F3.6 (ligado na F4 R2): memórias relevantes à fala (SQLite FTS5)
@@ -724,9 +724,6 @@ curiosity:
     llm_purpose: curiosity
     llm_max_tokens: 300
     llm_timeout_seconds: 20
-
-database:
-  path: data/database/cosmo.db
 
 logs:
   level: INFO

@@ -6,7 +6,21 @@ import signal
 import sys
 from pathlib import Path
 
-from cosmo.core.bootstrap.bootstrap import (
+# F5.6: o settings.yaml é validado antes de montar qualquer componente
+# (vários módulos leem a config já no import). Erro: sai aqui.
+from cosmo.core.config.settings_manager import (
+    config
+)
+
+from cosmo.core.config.validation import (
+    check_settings_or_exit
+)
+
+CONFIG_WARNINGS = check_settings_or_exit(
+    config.data
+)
+
+from cosmo.core.bootstrap.bootstrap import (  # noqa: E402
     bootstrap
 )
 
@@ -146,6 +160,12 @@ def _exit_process(
 
 
 async def main():
+
+    for warning in CONFIG_WARNINGS:
+
+        logger.warning(
+            warning
+        )
 
     _disable_uvicorn_signal_capture()
 

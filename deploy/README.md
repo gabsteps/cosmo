@@ -4,6 +4,69 @@ Unit de usuário: roda como `zenith`, sem root, com `WorkingDirectory=~/zenith`.
 O áudio usa ALSA direto (`~/.asoundrc` -> card 1), então não precisa de sessão gráfica.
 O `.env` é lido pelo bootstrap em `~/zenith/cosmo/.env`.
 
+## Instalação numa máquina nova
+
+Dependências de sistema (Ubuntu/Debian; únicas que pedem sudo):
+
+```bash
+sudo apt install python3.14 python3.14-venv python3.14-dev build-essential \
+    portaudio19-dev alsa-utils v4l-utils curl git
+```
+
+- `portaudio19-dev` + `build-essential` + `python3.14-dev`: o pip compila o
+  PyAudio e o webrtcvad;
+- `alsa-utils`: `aplay` (fala) e `arecord`/`alsamixer` (ajuste do microfone);
+- `v4l-utils`: `v4l2-ctl` para inspecionar a câmera (opcional);
+- Ollama (camada local do LLM, opcional): instalado à parte, com
+  `ollama pull qwen2.5:1.5b` e `qwen2.5:0.5b`.
+
+O repositório fica numa pasta chamada `cosmo` (é o pacote Python) e roda a
+partir da pasta-mãe:
+
+```bash
+mkdir -p ~/zenith && git clone <repositório> ~/zenith/cosmo
+~/zenith/cosmo/scripts/install.sh          # venv em ~/zenith/venv, sem sudo
+```
+
+O `install.sh` cria o venv, instala o `requirements.lock` (versões travadas
+do venv de produção; o `pyproject.toml` lista as dependências diretas), roda o
+`scripts/fetch_models.sh`, cria `data/cache`, `data/logs` e `data/state` e
+confere os imports e o `settings.yaml`. Depois crie o `.env` (abaixo) e
+instale o serviço.
+
+O banco ainda não nasce sozinho: o código cria só parte das tabelas (memórias,
+pessoas, curiosidades, orçamento do LLM); as demais (`events`, `logs`,
+`users`, `conversations`...) e os dados de referência vêm do
+`data/database/cosmo.db` existente. Numa máquina nova, copie-o de uma
+instalação com `sqlite3 <origem> ".backup <destino>"`.
+
+## Modelos
+
+Ficam fora do git (F5.1). O `scripts/fetch_models.sh` baixa só o que falta e
+confere o sha256 de tudo (é idempotente):
+
+| Modelo | Caminho |
+|---|---|
+| Vosk small pt 0.3 (wake word, STT de reserva) | `models/vosk/vosk-model-small-pt-0.3/` |
+| Piper faber medium (voz; revisão fixa do piper-voices) | `models/piper/piper/piper-voices/pt/pt_BR/faber/medium/` |
+| YuNet 2023mar e SFace 2021dec (rosto) | `models/faces/` |
+
+```bash
+~/zenith/cosmo/scripts/fetch_models.sh            # baixa/valida
+~/zenith/cosmo/scripts/fetch_models.sh --check    # só valida (sai 1 se faltar algo)
+```
+
+Atenção ao atualizar uma cópia antiga: no commit que tirou os modelos do git,
+o `git checkout` apaga `models/vosk/` (era versionado). Copie a pasta antes e
+devolva depois, ou rode o `fetch_models.sh` depois do checkout.
+
+## Configuração
+
+`core/config/settings.yaml` é validado no boot (`core/config/validation.py`):
+chave obrigatória ausente, tipo ou valor fora do intervalo impedem a subida,
+com a lista no journal e código de saída 78; chave desconhecida só gera um
+WARNING no log. Ao criar uma chave nova, declare-a também em `validation.py`.
+
 ## Pré-requisitos
 
 ```bash
@@ -25,7 +88,7 @@ sudo usermod -aG audio zenith
 # (ou: sudo systemctl restart user@$(id -u zenith).service)
 ```
 
-## Instalação
+## Instalação do serviço
 
 ```bash
 mkdir -p ~/.config/systemd/user
@@ -62,8 +125,8 @@ e, a partir de WARNING, na tabela `logs` do SQLite.
 | 0 | SIGTERM/SIGINT ou comando de voz "desligar" | não reinicia (fica parado) |
 | 75 | comando de voz "reiniciar" (`RESTART_EXIT_CODE`, EX_TEMPFAIL) | reinicia após `RestartSec=5` |
 | outro ≠ 0 | crash / exceção não tratada | reinicia após `RestartSec=5` |
-
 | 1 | segundo SIGINT/SIGTERM durante o desligamento (saída forçada) | reinicia |
+| 78 | `settings.yaml` inválido (F5.6; motivo no journal) | não reinicia (`RestartPreventExitStatus=78`) |
 
 Os dois comandos de voz afetam só o **processo** do Cosmo, não a máquina.
 O unit define `COSMO_SUPERVISED=1` e `RestartForceExitStatus=75`. Sem essa

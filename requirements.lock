@@ -1,0 +1,51 @@
+# Versões travadas do Cosmo (F5.2): as dependências do pyproject.toml e
+# as transitivas, com as versões do venv de produção (Python 3.14.4,
+# pip freeze de 2026-12-07). Instalar: scripts/install.sh, ou
+#   venv/bin/pip install -r cosmo/requirements.lock
+# PyAudio e webrtcvad compilam na instalação: precisam de gcc,
+# python3.14-dev e portaudio19-dev (ver deploy/README.md).
+# Produção tem também o opencv-contrib-python 4.13.0.92 instalado por
+# cima do headless; o código só usa o núcleo (cv2.dnn, FaceDetectorYN,
+# FaceRecognizerSF), então aqui fica só o headless.
+annotated-doc==0.0.4
+annotated-types==0.7.0
+anyio==4.13.0
+certifi==2026.1.4
+cffi==2.0.0
+chardet==5.2.0
+click==8.1.8
+fastapi==0.136.3
+flatbuffers==25.12.19
+h11==0.16.0
+httpcore==1.0.9
+httpx==0.28.1
+idna==3.11
+Jinja2==3.1.6
+MarkupSafe==3.0.3
+numpy==2.3.5
+onnxruntime==1.26.0
+opencv-python-headless==4.13.0.92
+packaging==26.0
+pathvalidate==3.3.1
+piper-tts==1.4.2
+protobuf==7.35.0
+psutil==7.2.2
+PyAudio==0.2.14
+pycparser==3.0
+pydantic==2.13.4
+pydantic_core==2.46.4
+python-dotenv==1.2.2
+PyYAML==6.0.3
+requests==2.32.5
+# pkg_resources (o webrtcvad importa e não declara; saiu do setuptools 81).
+setuptools==78.1.1
+srt==3.5.3
+starlette==1.2.1
+tqdm==4.67.3
+typing-inspection==0.4.2
+typing_extensions==4.15.0
+urllib3==2.6.3
+uvicorn==0.48.0
+vosk==0.3.45
+webrtcvad==2.0.10
+websockets==16.0

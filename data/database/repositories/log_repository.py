@@ -1,10 +1,5 @@
-import os
 import sqlite3
 from pathlib import Path
-
-from cosmo.core.config.settings_manager import (
-    config
-)
 
 from cosmo.data.database.database import (
     db
@@ -17,60 +12,16 @@ class LogRepository:
         self
     ):
 
-        self.repository_file = Path(
-            __file__
-        ).resolve()
-
-        self.cosmo_root = self.repository_file.parents[3]
-        self.project_root = self.repository_file.parents[4]
-
         self.database_path = self._resolve_database_path()
 
     def _resolve_database_path(
         self
     ) -> Path:
 
-        # Mesmo banco do Database (COSMO_DB_PATH em testes).
-        if os.environ.get("COSMO_DB_PATH"):
-            return Path(db.path)
-
-        configured_path = (
-            config.get(
-                "database",
-                "path"
-            )
-            or config.get(
-                "database",
-                "database_path"
-            )
-            or config.get(
-                "database",
-                "sqlite_path"
-            )
-            or "cosmo/data/database/cosmo.db"
-        )
-
-        path = Path(
-            configured_path
-        )
-
-        if path.is_absolute():
-            return path
-
-        candidates = [
-            self.project_root / path,
-            self.cosmo_root / path,
-            self.project_root / "cosmo" / path,
-            self.cosmo_root / "data/database/cosmo.db",
-            self.project_root / "cosmo/data/database/cosmo.db",
-        ]
-
-        for candidate in candidates:
-
-            if candidate.exists():
-                return candidate
-
-        return candidates[-1]
+        # O mesmo banco do Database (data/database/cosmo.db ou
+        # COSMO_DB_PATH nos testes). A antiga chave database.path do
+        # settings.yaml só caía neste mesmo arquivo e foi removida (F5.6).
+        return Path(db.path)
 
     def _connect(
         self

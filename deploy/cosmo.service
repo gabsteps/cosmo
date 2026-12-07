@@ -19,6 +19,9 @@ Restart=on-failure
 RestartSec=5
 # Comando de voz "reiniciar" sai com 75: reinicia sempre.
 RestartForceExitStatus=75
+# settings.yaml inválido (F5.6) sai com 78 (EX_CONFIG): não reinicia em
+# loop; o motivo fica no journal.
+RestartPreventExitStatus=78
 KillSignal=SIGTERM
 # SIGTERM só no processo principal (ele encerra os filhos, ex.: aplay);
 # SIGKILL no cgroup inteiro apenas se estourar o TimeoutStopSec.
