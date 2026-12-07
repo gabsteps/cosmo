@@ -352,10 +352,13 @@ async def main():
 
     real_provider = tts_manager.provider
     real_settings = rg.interjection_settings
+    real_emotion = rg.emotion_interjection_settings
 
     provider = FakePiper()
     tts_manager.provider = provider
     rg.interjection_settings = lambda: (True, DELAY)
+    # F3.11 fica de fora destes casos (sorteio): test_emotion_interjection.
+    rg.emotion_interjection_settings = lambda: (False, 0.0)
 
     conversation_manager.clear()
 
@@ -373,6 +376,7 @@ async def main():
 
         tts_manager.provider = real_provider
         rg.interjection_settings = real_settings
+        rg.emotion_interjection_settings = real_emotion
         conversation_manager.clear()
         runtime_state.set_idle()
         shutil.rmtree(_TMP_DIR, ignore_errors=True)

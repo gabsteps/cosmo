@@ -111,6 +111,9 @@ _BOUNDARY = re.compile(
 
 MIN_SENTENCE_CHARS = 12
 
+# Começo da fala visto antes de avisar a emoção (F3.11).
+EMOTION_HEAD_CHARS = 16
+
 
 def _normalize(name: str) -> str:
 
@@ -461,19 +464,23 @@ class SpeechStream:
     - reset(): falha antes da 1ª frase; o próximo provider começa do zero;
     - finish(): fim do stream (com drop_partial, o pedaço sem fim de
       frase de um stream que caiu não é falado);
-    - sentences(): frases para o TTS até close().
+    - sentences(): frases para o TTS até close();
+    - on_emotion(emoção, começo): chamado uma vez, ANTES da 1ª frase ir
+      para a fala, com a emoção e o começo do texto (F3.11).
     """
 
     def __init__(
         self,
         on_start=None,
         text_filter=None,
-        min_chars: int = MIN_SENTENCE_CHARS
+        min_chars: int = MIN_SENTENCE_CHARS,
+        on_emotion=None
     ):
 
         self.on_start = on_start
         self.text_filter = text_filter
         self.min_chars = min_chars
+        self.on_emotion = on_emotion
 
         self.queue: asyncio.Queue = asyncio.Queue()
         self.parts: list[str] = []
@@ -488,6 +495,32 @@ class SpeechStream:
         self._tag = TagReader()
         self._data = DataTagReader()
         self._splitter = SentenceSplitter(self.min_chars)
+        self._head = ""
+        self._emotion_sent = False
+
+    def _notify_emotion(
+        self,
+        text: str = "",
+        force: bool = False
+    ) -> None:
+
+        """Avisa a emoção quando já dá para ver o começo da fala."""
+
+        if self._emotion_sent or self.on_emotion is None:
+            return
+
+        self._head += text or ""
+
+        if not force and len(self._head.strip()) < EMOTION_HEAD_CHARS:
+            return
+
+        self._emotion_sent = True
+
+        try:
+            self.on_emotion(self.emotion, self._head.strip())
+
+        except Exception:
+            pass
 
     @property
     def data_tags(self) -> list[tuple[str, str]]:
@@ -527,6 +560,8 @@ class SpeechStream:
         if not text:
             return
 
+        self._notify_emotion(text)
+
         for sentence in self._splitter.feed(text):
             await self._emit(sentence)
 
@@ -547,6 +582,8 @@ class SpeechStream:
 
         text = self._data.feed(self._tag.flush())
         text += self._data.flush()
+
+        self._notify_emotion(text, force=True)
 
         for sentence in self._splitter.feed(text):
             await self._emit(sentence)
@@ -574,6 +611,9 @@ class SpeechStream:
             return
 
         self.parts.append(sentence)
+
+        # A interjeição da emoção (F3.11) entra antes da 1ª frase.
+        self._notify_emotion(force=True)
 
         if not self.started:
 

@@ -271,6 +271,14 @@ tts:
   interjection:
     enabled: true
     delay_seconds: 1.5
+  # F3.11: às vezes (probability), quando a [emoção] da resposta chega,
+  # uma reação curta da emoção antes da 1ª frase ("Oba!", "Eita!",
+  # "Poxa..."; lista em audio/tts/tts_phrases.py, voz do próprio Piper,
+  # sem efeito). Pula se a fala já começa com interjeição. No máximo uma
+  # interjeição por resposta (divide a vez com a da latência).
+  emotion_interjection:
+    enabled: true
+    probability: 0.3
 
 # F3.4: contexto do mundo no fim do prompt (presença, drives e clima).
 # Clima via Open-Meteo (grátis, sem chave), em cache e buscado em

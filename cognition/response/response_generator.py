@@ -1,4 +1,5 @@
 import asyncio
+import random
 import re
 import unicodedata
 
@@ -150,12 +151,16 @@ class InterjectionTimer:
     interjeição curta do cache ("Hum...", sem repetir a última). A
     resposta de verdade espera só o fim dela (o TTS fala uma coisa por
     vez); chegou antes, nada toca. stop() desarma o que ainda não tocou.
+
+    trigger(frase) (F3.11): toca já uma frase escolhida (a interjeição
+    da emoção), no lugar da de latência. No máximo UMA por turno.
+    delay=None: só pelo trigger.
     """
 
     def __init__(
         self,
         ready,
-        delay: float,
+        delay: float | None,
         speak=None,
         phrases=None,
         spawn=None,
@@ -175,6 +180,8 @@ class InterjectionTimer:
         self._phrases = phrases
         self.playing = False
         self.phrase = None
+        self.forced = False
+        self._now = asyncio.Event()
 
         if spawn is None:
 
@@ -184,18 +191,7 @@ class InterjectionTimer:
 
         self.task = spawn(self._run(), name="Interjection")
 
-    async def _run(self) -> None:
-
-        await asyncio.sleep(self.delay)
-
-        if self.ready() or not self.allowed():
-            return
-
-        if self._phrases is None:
-
-            from cosmo.audio.tts.tts_phrases import INTERJECTIONS
-
-            self._phrases = INTERJECTIONS
+    def _tts(self) -> None:
 
         if self._speak is None or self._cached is None:
 
@@ -204,33 +200,113 @@ class InterjectionTimer:
             self._speak = self._speak or tts_manager.speak
             self._cached = self._cached or tts_manager.is_cached
 
-        ready_phrases = [
-            phrase
-            for phrase in self._phrases
-            if self._cached(phrase)
-        ]
+    def is_cached(self, phrase: str) -> bool:
 
-        if not ready_phrases:
+        self._tts()
 
-            logger.info(
-                "Interjeição pulada: nenhuma frase no cache do TTS"
-            )
+        return bool(self._cached(phrase))
 
-            return
+    def trigger(
+        self,
+        phrase: str
+    ) -> bool:
 
-        self.phrase = _interjection_picker.pick(
-            "interjection",
-            ready_phrases
-        )
+        """
+        Toca `phrase` agora (antes da 1ª frase da resposta). False se
+        esta vez já tocou/está tocando, se acabou ou se não é hora.
+        """
 
         global _playing_task
+
+        if (
+            self.playing
+            or self.forced
+            or self.task.done()
+            or not phrase
+            or not self.allowed()
+        ):
+            return False
+
+        self.forced = True
+        self.phrase = phrase
+
+        # Marca já: a resposta e o idle esperam por ela.
+        self.playing = True
+        _playing_task = self.task
+
+        self._now.set()
+
+        return True
+
+    async def _wait(self) -> None:
+
+        if self.delay is None:
+            await self._now.wait()
+            return
+
+        try:
+            await asyncio.wait_for(self._now.wait(), self.delay)
+
+        except (asyncio.TimeoutError, TimeoutError):
+            pass
+
+    async def _run(self) -> None:
+
+        global _playing_task
+
+        try:
+            await self._wait()
+
+        except asyncio.CancelledError:
+
+            if _playing_task is asyncio.current_task():
+                _playing_task = None
+
+            raise
+
+        self._tts()
+
+        if self.forced:
+
+            reason = "emoção"
+
+        else:
+
+            if self.ready() or not self.allowed():
+                return
+
+            if self._phrases is None:
+
+                from cosmo.audio.tts.tts_phrases import INTERJECTIONS
+
+                self._phrases = INTERJECTIONS
+
+            ready_phrases = [
+                phrase
+                for phrase in self._phrases
+                if self._cached(phrase)
+            ]
+
+            if not ready_phrases:
+
+                logger.info(
+                    "Interjeição pulada: nenhuma frase no cache do TTS"
+                )
+
+                return
+
+            self.phrase = _interjection_picker.pick(
+                "interjection",
+                ready_phrases
+            )
+
+            reason = f"1ª frase não chegou em {self.delay:.1f}s"
 
         self.playing = True
         _playing_task = asyncio.current_task()
 
         logger.info(
-            f"Interjeição: 1ª frase não chegou em {self.delay:.1f}s; "
-            f"falando {self.phrase!r}"
+            f"Interjeição ({reason}): falando {self.phrase!r}"
         )
 
         try:
@@ -255,6 +331,109 @@ class InterjectionTimer:
         # Já tocando: deixa terminar (a resposta entra logo depois).
         if not self.playing and not self.task.done():
             self.task.cancel()
+
+
+# F3.11: interjeição da emoção, às vezes, antes da 1ª frase.
+EMOTION_INTERJECTION_PROBABILITY = 0.3
+
+_emotion_picker = FreshPicker()
+
+# Começos de fala que já são interjeição (sem acento): aí não toca.
+_OPENING_WORDS = frozenset({
+    "oba", "eba", "uau", "eita", "nossa", "hum", "hmm", "opa", "ue",
+    "ah", "ahh", "aah", "oh", "poxa", "puxa", "ei", "po", "hehe", "haha",
+    "ih", "ops", "oi", "ai", "caramba", "uhul", "ufa", "ixi", "xi",
+    "vixe", "oxe", "ahn", "wow", "legal", "aff", "putz", "nao",
+})
+
+_OPENING_PAIRS = frozenset({
+    ("que", "legal"), ("que", "bom"), ("que", "massa"), ("que", "demais"),
+    ("que", "pena"), ("que", "triste"), ("que", "chato"),
+})
+
+
+def _plain_words(text: str) -> list[str]:
+
+    text = unicodedata.normalize("NFD", (text or "").lower())
+
+    text = "".join(
+        char
+        for char in text
+        if unicodedata.category(char) != "Mn"
+    )
+
+    return re.findall(r"[a-z]+", text)
+
+
+def starts_with_interjection(text: str) -> bool:
+
+    words = _plain_words(text)
+
+    if not words:
+        return False
+
+    return (
+        words[0] in _OPENING_WORDS
+        or tuple(words[:2]) in _OPENING_PAIRS
+    )
+
+
+def emotion_interjection_settings() -> tuple[bool, float]:
+
+    cfg = config.get("tts", "emotion_interjection", default={}) or {}
+
+    return (
+        bool(cfg.get("enabled", True)),
+        float(cfg.get("probability", EMOTION_INTERJECTION_PROBABILITY)),
+    )
+
+
+def pick_emotion_interjection(
+    emotion: str,
+    head: str,
+    cached=None,
+    rng=None,
+    probability: float | None = None
+) -> str | None:
+
+    """
+    Interjeição da emoção para tocar antes da fala, ou None: neutro,
+    sorteio (probability), fala que já começa com interjeição ou nada
+    da emoção no cache. Não repete a última.
+    """
+
+    from cosmo.audio.tts.tts_phrases import EMOTION_INTERJECTIONS
+
+    phrases = EMOTION_INTERJECTIONS.get(emotion or "")
+
+    if not phrases:
+        return None
+
+    if probability is None:
+        _, probability = emotion_interjection_settings()
+
+    rng = rng or random
+
+    if rng.random() >= float(probability):
+        return None
+
+    if starts_with_interjection(head):
+        return None
+
+    if cached is not None:
+        phrases = [phrase for phrase in phrases if cached(phrase)]
+
+    if not phrases:
+        return None
+
+    # Sem repetir a última de nenhuma emoção.
+    last = _emotion_picker.last.get("any")
+    options = [phrase for phrase in phrases if phrase != last] or list(phrases)
+
+    choice = _emotion_picker.pick(f"emotion:{emotion}", options, rng)
+    _emotion_picker.last["any"] = choice
+
+    return choice
 
 
 def interjection_settings() -> tuple[bool, float]:
@@ -793,13 +972,17 @@ class ResponseGenerator:
         done: dict | None = None
     ) -> InterjectionTimer | None:
 
-        """F3.7 (só para o LLM; comandos locais nunca chegam aqui)."""
+        """
+        F3.7 (latência) e F3.11 (emoção), só para o LLM; comandos
+        locais nunca chegam aqui. Um timer só: no máximo uma por turno.
+        """
 
         try:
 
             enabled, delay = interjection_settings()
+            emotion_enabled, _ = emotion_interjection_settings()
 
-            if not enabled:
+            if not enabled and not emotion_enabled:
                 return None
 
             if speech is not None:
@@ -808,13 +991,55 @@ class ResponseGenerator:
                 done = done if done is not None else {"value": False}
                 ready = lambda: done["value"]
 
-            return InterjectionTimer(ready, delay)
+            timer = InterjectionTimer(ready, delay if enabled else None)
+
+            if emotion_enabled and speech is not None:
+                speech.on_emotion = (
+                    lambda emotion, head: self._emotion_interjection(
+                        timer, emotion, head
+                    )
+                )
+
+            return timer
 
         except Exception as error:
 
             logger.debug(f"Interjeição desligada neste turno: {error}")
 
             return None
+
+    @staticmethod
+    def _emotion_interjection(
+        timer: "InterjectionTimer | None",
+        emotion: str,
+        head: str
+    ) -> bool:
+
+        """F3.11: às vezes, uma reação da emoção antes da 1ª frase."""
+
+        if timer is None or timer.playing or timer.forced:
+            return False
+
+        try:
+
+            enabled, _ = emotion_interjection_settings()
+
+            if not enabled:
+                return False
+
+            phrase = pick_emotion_interjection(
+                emotion,
+                head,
+                cached=timer.is_cached
+            )
+
+            return bool(phrase) and timer.trigger(phrase)
+
+        except Exception as error:
+
+            logger.debug(f"Interjeição da emoção pulada: {error}")
+
+            return False
 
     # Comandos que apagam/desligam: na janela de continuação (sem wake
     # word) só valem se a pessoa chamou "cosmo" na frase.
@@ -923,6 +1148,14 @@ class ResponseGenerator:
                         llm_provider,
                         messages,
                         purpose="chat"
+                    )
+
+                    # F3.11 sem streaming: a emoção só se sabe agora;
+                    # a reação toca antes da resposta.
+                    self._emotion_interjection(
+                        interjection,
+                        getattr(response_text, "emotion", NEUTRAL),
+                        str(response_text)
                     )
 
                     done["value"] = True

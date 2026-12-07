@@ -28,6 +28,20 @@ INTERJECTIONS = (
 )
 
 
+# Interjeição da emoção (F3.11): às vezes, antes da 1ª frase da
+# resposta, uma reação curta da emoção da tag ([feliz] -> "Oba!"). Voz
+# do próprio Piper, sem efeito de áudio. Mesma regra: texto exato do
+# cache, já na forma do normalizador.
+EMOTION_INTERJECTIONS = {
+    "feliz": ("Oba!", "Eba!", "Que legal!"),
+    "surpreso": ("Uau!", "Eita!", "Nossa!"),
+    "curioso": ("Hum...", "Opa!", "Ué..."),
+    "triste": ("Ah...", "Poxa...", "Puxa vida..."),
+    "bravo": ("Ei!", "Ah, não!", "Pô!"),
+    "sem_graca": ("Hehe...", "Ih...", "Ops..."),
+}
+
+
 # Frases curtas e fixas pré-sintetizadas no warmup do TTS.
 # Só entram mensagens que o fluxo realmente fala hoje.
 # A fala usa o cache apenas quando o texto bate exatamente.
@@ -38,6 +52,12 @@ CACHED_PHRASES = (
     FallbackMessages.LLM_TIMEOUT,
     FallbackMessages.LLM_ERROR,
     *INTERJECTIONS,
+    *dict.fromkeys(
+        phrase
+        for phrases in EMOTION_INTERJECTIONS.values()
+        for phrase in phrases
+        if phrase not in INTERJECTIONS
+    ),
 )
 
 

@@ -87,8 +87,7 @@ PENDING_PROMPT = (
     "terceira pessoa, sem dizer quem descobriu]. Resposta vaga (\"sei lá\", "
     "\"depende\"): não marque nada. Se ela não quiser responder, disser "
     "\"agora não\" ou mudar de assunto, aceite na boa, não insista e "
-    "escreva no fim [recusou]. Nunca marque senha, saúde, documento, "
-    "endereço ou dinheiro."
+    "escreva no fim [recusou]."
 )
 
 

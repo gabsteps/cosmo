@@ -52,8 +52,7 @@ MAX_MEMORY_CHARS = 200
 EXTRACTION_RULE = (
     "Se a pessoa pedir para você lembrar de algo ou contar algo duradouro "
     "sobre ela ou a casa (um gosto, o nome de um bicho, uma rotina), "
-    "escreva no fim, numa linha separada, [lembrar: frase curta]. Nunca "
-    "marque senha, saúde, documento, endereço ou dinheiro."
+    "escreva no fim, numa linha separada, [lembrar: frase curta]."
 )
 
 
