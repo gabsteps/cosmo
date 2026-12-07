@@ -10,6 +10,8 @@ from cosmo.core.events.async_event_bus import async_event_bus
 
 from cosmo.core.events.event_types import TTS_STARTED, TTS_FINISHED
 
+from cosmo.core.events.events import TtsFinished, TtsStarted
+
 from cosmo.core.runtime.runtime_state import runtime_state
 
 from cosmo.core.config.settings_manager import config
@@ -60,7 +62,9 @@ class TTSPipeline:
             self._show_emotion(emotion)
 
             await async_event_bus.emit(
-                TTS_STARTED, {"text": text}, priority=async_event_bus.PRIORITY_AUDIO
+                TTS_STARTED,
+                TtsStarted(text=text),
+                priority=async_event_bus.PRIORITY_AUDIO,
             )
 
             if stream is None:
@@ -102,7 +106,7 @@ class TTSPipeline:
             try:
                 await async_event_bus.emit(
                     TTS_FINISHED,
-                    {"text": text},
+                    TtsFinished(text=text),
                     priority=async_event_bus.PRIORITY_AUDIO,
                 )
 

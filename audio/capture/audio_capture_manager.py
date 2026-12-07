@@ -11,6 +11,8 @@ from cosmo.core.events.async_event_bus import async_event_bus
 
 from cosmo.core.events.event_types import AUDIO_CAPTURE_STARTED, AUDIO_CAPTURED
 
+from cosmo.core.events.events import AudioCaptured, AudioCaptureStarted
+
 from cosmo.audio.input.microphone_stream import microphone_stream
 
 from cosmo.audio.vad.vad_engine import vad_engine
@@ -170,7 +172,9 @@ class AudioCaptureManager:
 
         with subscription:
             await async_event_bus.emit(
-                AUDIO_CAPTURE_STARTED, priority=async_event_bus.PRIORITY_AUDIO
+                AUDIO_CAPTURE_STARTED,
+                AudioCaptureStarted(),
+                priority=async_event_bus.PRIORITY_AUDIO,
             )
 
             result = await self.record(
@@ -204,7 +208,7 @@ class AudioCaptureManager:
 
         await async_event_bus.emit(
             AUDIO_CAPTURED,
-            {"file_path": self.output_file},
+            AudioCaptured(file_path=self.output_file),
             priority=async_event_bus.PRIORITY_AUDIO,
         )
 

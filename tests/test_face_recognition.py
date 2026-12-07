@@ -1060,7 +1060,9 @@ def test_enrollment_announcer():
 
     # O listener da visão encaminha o evento para o aviso.
     from cosmo.core.events.async_event_bus import async_event_bus
-    import cosmo.core.events.listeners.vision_listener  # noqa: F401
+    from cosmo.core.events.listeners import vision_listener
+
+    vision_listener.register(async_event_bus)
 
     assert any(
         getattr(h, "__name__", "") == "on_enrollment_finished"

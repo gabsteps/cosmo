@@ -17,6 +17,8 @@ from cosmo.core.events.async_event_bus import async_event_bus
 
 from cosmo.core.events.event_types import RESPONSE_GENERATED
 
+from cosmo.core.events.events import ResponseGenerated
+
 from cosmo.core.fallback.fallback_manager import fallback_manager
 
 from cosmo.core.runtime.runtime_state import runtime_state
@@ -284,16 +286,16 @@ class ConversationPipeline:
         1ª frase: o TTS lê as outras do stream até ele fechar.
         """
 
-        payload = {"text": response_text, "source_text": source_text}
-
-        if emotion:
-            payload["emotion"] = emotion
-
-        if stream is not None:
-            payload["stream"] = stream
+        # emotion e stream só entram quando existem (como no dict antigo).
+        event = ResponseGenerated(
+            text=response_text,
+            source_text=source_text,
+            emotion=emotion or None,
+            stream=stream,
+        )
 
         await async_event_bus.emit(
-            RESPONSE_GENERATED, payload, priority=async_event_bus.PRIORITY_COGNITION
+            RESPONSE_GENERATED, event, priority=async_event_bus.PRIORITY_COGNITION
         )
 
 

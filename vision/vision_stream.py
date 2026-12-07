@@ -22,6 +22,8 @@ from cosmo.core.logger.logger_manager import logger
 
 from cosmo.core.events.async_event_bus import async_event_bus
 
+from cosmo.core.events.events import make_event
+
 from cosmo.core.events.event_types import (
     VISION_FRAME_CAPTURED,
     PERSON_APPEARED,
@@ -612,8 +614,12 @@ class VisionStream:
                 logger.debug(f"Visão contínua: {name} {payload}")
 
             try:
+                # Presença, reconhecimento e frame viram eventos tipados
+                # (F5.5); o dict montado acima é preservado no evento.
                 await async_event_bus.emit(
-                    name, payload, priority=async_event_bus.PRIORITY_BACKGROUND
+                    name,
+                    make_event(name, payload),
+                    priority=async_event_bus.PRIORITY_BACKGROUND,
                 )
 
             except Exception as error:

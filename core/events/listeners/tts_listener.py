@@ -1,6 +1,5 @@
 import asyncio
 
-from cosmo.core.events.async_event_bus import async_event_bus
 
 from cosmo.core.events.event_types import RESPONSE_GENERATED
 
@@ -97,4 +96,12 @@ def _handle_tts_task_result(task):
         logger.exception(f"Task de TTS falhou: {error}")
 
 
-async_event_bus.subscribe(RESPONSE_GENERATED, on_response_generated)
+HANDLERS = ((RESPONSE_GENERATED, on_response_generated),)
+
+
+def register(bus) -> None:
+    """Liga os handlers deste módulo (chamado pelo bootstrap)."""
+
+    from cosmo.core.events.listeners import register_handlers
+
+    register_handlers(bus, __name__, HANDLERS)

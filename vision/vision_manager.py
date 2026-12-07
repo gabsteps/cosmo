@@ -13,6 +13,13 @@ from cosmo.core.events.event_types import (
     VISION_ERROR,
 )
 
+from cosmo.core.events.events import (
+    VisionError,
+    VisionFrameCaptured,
+    VisionStarted,
+    VisionStopped,
+)
+
 from cosmo.vision.camera.camera_manager import camera_manager
 
 from cosmo.vision.vision_stream import vision_stream
@@ -45,7 +52,7 @@ class VisionManager:
 
             await async_event_bus.emit(
                 VISION_STARTED,
-                {"camera_index": self.camera_manager.camera_index},
+                VisionStarted(camera_index=self.camera_manager.camera_index),
                 priority=async_event_bus.PRIORITY_BACKGROUND,
             )
 
@@ -54,7 +61,7 @@ class VisionManager:
 
             await async_event_bus.emit(
                 VISION_ERROR,
-                {"error": self.camera_manager.last_error},
+                VisionError(error=self.camera_manager.last_error),
                 priority=async_event_bus.PRIORITY_BACKGROUND,
             )
 
@@ -70,7 +77,9 @@ class VisionManager:
         await asyncio.to_thread(self.camera_manager.stop)
 
         await async_event_bus.emit(
-            VISION_STOPPED, {}, priority=async_event_bus.PRIORITY_BACKGROUND
+            VISION_STOPPED,
+            VisionStopped(),
+            priority=async_event_bus.PRIORITY_BACKGROUND,
         )
 
         logger.info("VisionManager parado")
@@ -90,23 +99,25 @@ class VisionManager:
         if snapshot_path:
             await async_event_bus.emit(
                 VISION_FRAME_CAPTURED,
-                {
-                    "snapshot_path": snapshot_path,
-                    "brightness": self.camera_manager.last_brightness,
-                    "image_quality": self.camera_manager.image_quality,
-                    "camera_state": self.camera_manager.camera_state,
-                    "dark": (snapshot_path == self.camera_manager.dark_snapshot_path),
-                },
+                VisionFrameCaptured(
+                    snapshot_path=snapshot_path,
+                    brightness=self.camera_manager.last_brightness,
+                    image_quality=self.camera_manager.image_quality,
+                    camera_state=self.camera_manager.camera_state,
+                    dark=(snapshot_path == self.camera_manager.dark_snapshot_path),
+                ),
                 priority=async_event_bus.PRIORITY_BACKGROUND,
             )
 
         else:
             await async_event_bus.emit(
                 VISION_ERROR,
-                {
-                    "error": self.camera_manager.last_error,
-                    "camera_state": self.camera_manager.camera_state,
-                },
+                VisionError.from_payload(
+                    {
+                        "error": self.camera_manager.last_error,
+                        "camera_state": self.camera_manager.camera_state,
+                    }
+                ),
                 priority=async_event_bus.PRIORITY_BACKGROUND,
             )
 

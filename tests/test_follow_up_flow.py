@@ -32,12 +32,18 @@ from cosmo.core.events.async_event_bus import async_event_bus
 
 from cosmo.core.events.event_types import CONVERSATION_ENDED
 
-from cosmo.core.events.listeners import (
-    wakeword_listener,
-    stt_listener,  # noqa: F401
-    transcript_listener,  # noqa: F401
-    tts_listener,  # noqa: F401
-    system_control_listener,  # noqa: F401
+from cosmo.core.events.listeners import register_all, wakeword_listener
+
+# F5.4: registro explícito (antes era efeito colateral do import).
+register_all(
+    async_event_bus,
+    (
+        "wakeword_listener",
+        "stt_listener",
+        "transcript_listener",
+        "tts_listener",
+        "system_control_listener",
+    ),
 )
 
 from cosmo.core.fallback.fallback_messages import FallbackMessages

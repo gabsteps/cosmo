@@ -1,5 +1,3 @@
-from cosmo.core.events.async_event_bus import async_event_bus
-
 from cosmo.core.events.event_types import TTS_FINISHED
 
 from cosmo.core.runtime.system_control import system_control
@@ -14,4 +12,12 @@ async def on_tts_finished(payload):
     )
 
 
-async_event_bus.subscribe(TTS_FINISHED, on_tts_finished)
+HANDLERS = ((TTS_FINISHED, on_tts_finished),)
+
+
+def register(bus) -> None:
+    """Liga os handlers deste módulo (chamado pelo bootstrap)."""
+
+    from cosmo.core.events.listeners import register_handlers
+
+    register_handlers(bus, __name__, HANDLERS)

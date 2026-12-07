@@ -10,6 +10,8 @@ from cosmo.core.events.async_event_bus import async_event_bus
 
 from cosmo.core.events.event_types import WAKE_WORD_DETECTED
 
+from cosmo.core.events.events import WakeWordDetected
+
 from cosmo.audio.wakeword.wakeword_engine import wakeword_engine
 
 from cosmo.audio.input.microphone_stream import microphone_stream
@@ -122,7 +124,7 @@ class WakewordManager:
 
                 await async_event_bus.emit(
                     WAKE_WORD_DETECTED,
-                    {"word": detected_word},
+                    WakeWordDetected(word=detected_word),
                     priority=async_event_bus.PRIORITY_AUDIO,
                 )
 

@@ -788,7 +788,9 @@ class SoundMonitor:
         logger.info(f"Percepção sonora: {event} {payload}")
 
         try:
-            await self.bus.emit(event, payload)
+            from cosmo.core.events.events import make_event
+
+            await self.bus.emit(event, make_event(event, payload))
 
         except Exception as error:
             logger.warning(f"Percepção sonora: falha ao emitir {event}: {error!r}")

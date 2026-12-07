@@ -1,32 +1,24 @@
-from cosmo.core.events.event_bus import event_bus
-
 from cosmo.core.events.event_types import USER_RECOGNIZED, FACE_UNKNOWN
 
 from cosmo.core.logger.logger_manager import logger
 
 
-def on_user_recognized(data):
+async def on_user_recognized(data):
 
-    user_name = data.get("name")
+    user_name = (data or {}).get("name")
 
     logger.info(f"Usuário reconhecido: {user_name}")
 
 
-def on_unknown_face(data):
+async def on_unknown_face(data):
 
     logger.info("Rosto desconhecido detectado")
 
-
-event_bus.subscribe(USER_RECOGNIZED, on_user_recognized)
-
-event_bus.subscribe(FACE_UNKNOWN, on_unknown_face)
 
 # =========================
 # PRESENÇA (F2.5/F2.6)
 # =========================
 # Só registra as transições no log; quem reage é o motor de comportamento.
-
-from cosmo.core.events.async_event_bus import async_event_bus
 
 from cosmo.core.events.event_types import (
     PERSON_APPEARED,
@@ -59,13 +51,6 @@ async def on_motion_detected(data):
     logger.debug("Presença: movimento sem rosto")
 
 
-async_event_bus.subscribe(PERSON_APPEARED, on_person_appeared)
-
-async_event_bus.subscribe(PERSON_LEFT, on_person_left)
-
-async_event_bus.subscribe(MOTION_DETECTED, on_motion_detected)
-
-
 async def on_presence_unknown(data):
 
     data = data or {}
@@ -73,9 +58,6 @@ async def on_presence_unknown(data):
     logger.info(
         f"Presença: escuro, estado desconhecido (antes: {data.get('previous')})"
     )
-
-
-async_event_bus.subscribe(PRESENCE_UNKNOWN, on_presence_unknown)
 
 
 def _seconds(value) -> str:
@@ -98,9 +80,6 @@ async def on_presence_restored(data):
     )
 
 
-async_event_bus.subscribe(PRESENCE_RESTORED, on_presence_restored)
-
-
 # =========================
 # RECONHECIMENTO (F4.1)
 # =========================
@@ -119,12 +98,28 @@ async def on_person_recognized(data):
     )
 
 
-async_event_bus.subscribe(PERSON_RECOGNIZED, on_person_recognized)
-
-
 # Fim do cadastro de rosto: o Cosmo fala o resultado quando puder.
 from cosmo.core.events.event_types import FACE_ENROLLMENT_FINISHED
 
 from cosmo.cognition.people.announcer import on_enrollment_finished
 
-async_event_bus.subscribe(FACE_ENROLLMENT_FINISHED, on_enrollment_finished)
+# Ordem = ordem de registro de antes (legado primeiro).
+HANDLERS = (
+    (USER_RECOGNIZED, on_user_recognized),
+    (FACE_UNKNOWN, on_unknown_face),
+    (PERSON_APPEARED, on_person_appeared),
+    (PERSON_LEFT, on_person_left),
+    (MOTION_DETECTED, on_motion_detected),
+    (PRESENCE_UNKNOWN, on_presence_unknown),
+    (PRESENCE_RESTORED, on_presence_restored),
+    (PERSON_RECOGNIZED, on_person_recognized),
+    (FACE_ENROLLMENT_FINISHED, on_enrollment_finished),
+)
+
+
+def register(bus) -> None:
+    """Liga os handlers deste módulo (chamado pelo bootstrap)."""
+
+    from cosmo.core.events.listeners import register_handlers
+
+    register_handlers(bus, __name__, HANDLERS)

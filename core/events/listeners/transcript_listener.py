@@ -1,6 +1,5 @@
 from cosmo.core.logger.logger_manager import logger
 
-from cosmo.core.events.async_event_bus import async_event_bus
 
 from cosmo.core.events.event_types import (
     TRANSCRIPT_READY,
@@ -102,4 +101,12 @@ async def on_transcript_ready(payload):
     )
 
 
-async_event_bus.subscribe(TRANSCRIPT_READY, on_transcript_ready)
+HANDLERS = ((TRANSCRIPT_READY, on_transcript_ready),)
+
+
+def register(bus) -> None:
+    """Liga os handlers deste módulo (chamado pelo bootstrap)."""
+
+    from cosmo.core.events.listeners import register_handlers
+
+    register_handlers(bus, __name__, HANDLERS)

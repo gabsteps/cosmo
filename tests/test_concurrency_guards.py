@@ -9,6 +9,10 @@ from cosmo.core.events.listeners.transcript_listener import on_transcript_ready
 
 from cosmo.core.events.listeners.tts_listener import on_response_generated
 
+from cosmo.core.events.listeners import register_all
+
+register_all(async_event_bus, ("transcript_listener", "tts_listener"))
+
 from cosmo.cognition.conversation.conversation_pipeline import conversation_pipeline
 
 from cosmo.core.runtime.runtime_state import runtime_state

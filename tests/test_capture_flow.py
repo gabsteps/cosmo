@@ -26,9 +26,13 @@ from cosmo.audio.wakeword.wakeword_manager import wakeword_manager
 from cosmo.core.events.async_event_bus import async_event_bus
 
 from cosmo.core.events.listeners import (
+    register_all,
     wakeword_listener,
-    stt_listener,
-    transcript_listener,
+)
+
+# F5.4: registro explícito (antes era efeito colateral do import).
+register_all(
+    async_event_bus, ("wakeword_listener", "stt_listener", "transcript_listener")
 )
 
 from cosmo.core.runtime.runtime_state import runtime_state

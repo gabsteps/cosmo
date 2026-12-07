@@ -159,18 +159,31 @@ INTENT_DETECTED = "intent_detected"
 PLANNER_TASK_CREATED = "planner_task_created"
 
 
-# No futuro:
-# adicione async.
+# =========================
+# REGISTRO DOS NOMES (F5.5)
+# =========================
+# Todo evento publicado ou assinado no AsyncEventBus precisa estar aqui
+# (constante em MAIÚSCULAS). Nome desconhecido = erro na hora (ValueError),
+# não um evento que ninguém escuta. Testes registram nomes próprios com
+# register_event_name().
 
-# Exemplo:
+EVENT_NAMES = frozenset(
+    value
+    for key, value in dict(globals()).items()
+    if key.isupper() and isinstance(value, str)
+)
 
-# async def emit(...)
+_extra_names: set[str] = set()
 
-# Porque:
 
-# áudio
-# câmera
-# IA
-# TTS
+def register_event_name(name: str) -> str:
+    """Nome fora deste módulo (testes, experimentos)."""
 
-# vão rodar simultaneamente.
+    _extra_names.add(name)
+
+    return name
+
+
+def is_known_event(name) -> bool:
+
+    return isinstance(name, str) and (name in EVENT_NAMES or name in _extra_names)

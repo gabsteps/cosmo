@@ -7,11 +7,11 @@ from cosmo.core.events.event_types import RESPONSE_GENERATED, TTS_STARTED, TTS_F
 
 from cosmo.core.events.listeners.transcript_listener import on_transcript_ready
 
-# Import necessário para registrar o listener real:
-# RESPONSE_GENERATED -> on_response_generated
-from cosmo.core.events.listeners.tts_listener import (  # noqa: F401
-    on_response_generated,
-)
+from cosmo.core.events.listeners import tts_listener
+
+# Listener real RESPONSE_GENERATED -> on_response_generated, ligado de
+# forma explícita (F5.4: o import não registra mais nada).
+tts_listener.register(async_event_bus)
 
 from cosmo.cognition.conversation.conversation_pipeline import conversation_pipeline
 

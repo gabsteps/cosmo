@@ -6,6 +6,8 @@ from cosmo.core.events.async_event_bus import async_event_bus
 
 from cosmo.core.events.event_types import TRANSCRIPT_READY
 
+from cosmo.core.events.events import TranscriptReady
+
 from cosmo.audio.stt.stt_engine import stt_engine
 
 
@@ -29,7 +31,7 @@ class STTManager:
 
         await async_event_bus.emit(
             TRANSCRIPT_READY,
-            {"text": text, "file_path": file_path},
+            TranscriptReady(text=text, file_path=file_path),
             priority=(async_event_bus.PRIORITY_AUDIO),
         )
 

@@ -765,7 +765,9 @@ async def test_pipeline_streaming(base):
     from cosmo.core.config.settings_manager import config
     from cosmo.core.events.async_event_bus import async_event_bus
     from cosmo.core.events.event_types import RESPONSE_GENERATED, TTS_FINISHED
-    from cosmo.core.events.listeners.tts_listener import on_response_generated  # noqa: F401
+    from cosmo.core.events.listeners import tts_listener
+
+    tts_listener.register(async_event_bus)
     from cosmo.core.runtime.runtime_state import runtime_state
 
     check(config.get("llm", "streaming") is True, "llm.streaming: true no settings")

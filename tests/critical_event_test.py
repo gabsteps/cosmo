@@ -4,6 +4,12 @@ from cosmo.core.events.async_event_bus import async_event_bus, AsyncEventBus
 
 from cosmo.core.logger.logger_manager import logger
 
+from cosmo.core.events.event_types import register_event_name
+
+# Nomes de teste fora de event_types (F5.5).
+for _name in ("background_event", "critical_event"):
+    register_event_name(_name)
+
 
 # =========================================================
 # LISTENERS

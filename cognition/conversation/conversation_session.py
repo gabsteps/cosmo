@@ -301,12 +301,14 @@ class ConversationSessionManager:
 
         from cosmo.core.events.event_types import CONVERSATION_ENDED
 
+        from cosmo.core.events.events import make_event
+
         from cosmo.core.runtime.async_runtime import async_runtime
 
         async_runtime.spawn(
             async_event_bus.emit(
                 CONVERSATION_ENDED,
-                payload,
+                make_event(CONVERSATION_ENDED, payload),
                 priority=async_event_bus.PRIORITY_BACKGROUND,
             ),
             name="ConversationEnded",

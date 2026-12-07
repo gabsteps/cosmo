@@ -2,7 +2,6 @@ import asyncio
 
 from cosmo.audio.capture.audio_capture_manager import audio_capture_manager
 
-from cosmo.core.events.async_event_bus import async_event_bus
 
 from cosmo.core.events.event_types import WAKE_WORD_DETECTED
 
@@ -101,4 +100,12 @@ async def _handle_wakeword_flow(word: str):
         runtime_state.set_idle()
 
 
-async_event_bus.subscribe(WAKE_WORD_DETECTED, on_wake_word_detected)
+HANDLERS = ((WAKE_WORD_DETECTED, on_wake_word_detected),)
+
+
+def register(bus) -> None:
+    """Liga os handlers deste módulo (chamado pelo bootstrap)."""
+
+    from cosmo.core.events.listeners import register_handlers
+
+    register_handlers(bus, __name__, HANDLERS)

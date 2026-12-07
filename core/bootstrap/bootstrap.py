@@ -18,9 +18,9 @@ from cosmo.core.logger.logger_manager import logger, shutdown_logging
 
 from cosmo.core.bootstrap.lifecycle import lifecycle
 
-from cosmo.core.events.event_bus import event_bus
+from cosmo.core.events.event_types import SYSTEM_STARTED
 
-from cosmo.core.events.event_types import SYSTEM_STARTED, SYSTEM_SHUTDOWN
+from cosmo.core.events.events import SystemStarted
 
 from cosmo.core.runtime.async_runtime import async_runtime
 
@@ -31,27 +31,12 @@ from cosmo.audio.input.microphone_stream import microphone_stream
 from cosmo.audio.wakeword.wakeword_manager import wakeword_manager
 
 from cosmo.core.config.settings_manager import config
-# =========================
-# IMPORTAR LISTENERS
-# =========================
-
-from cosmo.core.events.listeners import (
-    vision_listener,
-    system_listener,
-    conversation_listener,
-    system_async_listener,
-    wakeword_listener,
-    stt_listener,
-    transcript_listener,
-    tts_listener,
-)
-
 
 from cosmo.core.events.async_event_bus import async_event_bus
 
-from cosmo.interfaces.webui.webui_server import webui_server
+from cosmo.core.events.listeners import register_all as register_listeners
 
-from cosmo.core.events.listeners import system_control_listener
+from cosmo.interfaces.webui.webui_server import webui_server
 
 from cosmo.vision.vision_auto_capture import vision_auto_capture
 
@@ -93,7 +78,18 @@ def _log_critical_task_end(task: asyncio.Task) -> None:
 
 
 class Bootstrap:
-    def __init__(self):
+    """
+    Composition root (F5.4): monta e liga os componentes centrais. O bus
+    é recebido aqui e os listeners são registrados em wire(), não mais
+    como efeito colateral de import.
+    """
+
+    def __init__(self, bus=None):
+
+        # Bus único do processo (o legado síncrono saiu na F5.3).
+        self.bus = bus or async_event_bus
+
+        self.wired = False
 
         self.shutdown_started = False
 
@@ -108,7 +104,25 @@ class Bootstrap:
         # Acorda o _main_loop assim que o shutdown começa.
         self._stop_event = None
 
+    def wire(self) -> None:
+        """
+        Liga os listeners centrais ao bus (wake word, STT, transcript,
+        TTS, visão/presença, sistema), na mesma ordem de antes. Idempotente.
+        Os motores (comportamento, curiosidade, intimidade, evolução,
+        rosto) continuam se ligando no próprio attach()/start(), chamados
+        em start().
+        """
+
+        if self.wired:
+            return
+
+        register_listeners(self.bus)
+
+        self.wired = True
+
     async def start(self):
+
+        self.wire()
 
         logger.info("Inicializando Zenith Cosmo 42")
 
@@ -157,12 +171,7 @@ class Bootstrap:
         # EVENTO DE STARTUP
         # =========================
 
-        event_bus.emit(SYSTEM_STARTED, {"system": "Zenith Cosmo 42"})
-
-        # =========================
-        # EVENTO DE STARTUP ASYNC
-        # =========================
-        await async_event_bus.emit(SYSTEM_STARTED, {"system": "Zenith Cosmo 42"})
+        await self.bus.emit(SYSTEM_STARTED, SystemStarted(system="Zenith Cosmo 42"))
 
         # =========================
         # ASYNC RUNTIME
@@ -170,7 +179,7 @@ class Bootstrap:
 
         async_runtime.create_task(async_runtime.heartbeat(), name="Heartbeat")
 
-        async_runtime.create_task(async_event_bus.start(), name="AsyncEventBus")
+        async_runtime.create_task(self.bus.start(), name="AsyncEventBus")
 
         # =========================
         # MANUTENÇÃO DO BANCO
@@ -448,12 +457,6 @@ class Bootstrap:
         # O rosto começa a fechar os olhos já (espera no fim).
         face_controller.request_close()
 
-        try:
-            event_bus.emit(SYSTEM_SHUTDOWN)
-
-        except Exception as error:
-            logger.warning(f"Falha ao emitir SYSTEM_SHUTDOWN: {error}")
-
         # Fluxos em andamento (TTS/aplay, wakeword, comandos)
         # são cancelados primeiro: o aplay morre já aqui.
         try:
@@ -487,7 +490,7 @@ class Bootstrap:
             logger.warning(f"Falha ao encerrar async runtime: {error}")
 
         try:
-            await async_event_bus.shutdown()
+            await self.bus.shutdown()
 
         except Exception as error:
             logger.warning(f"Falha ao encerrar async event bus: {error}")

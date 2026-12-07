@@ -1,6 +1,5 @@
 from cosmo.audio.stt.stt_manager import stt_manager
 
-from cosmo.core.events.async_event_bus import async_event_bus
 
 from cosmo.core.events.event_types import AUDIO_CAPTURED
 from cosmo.core.runtime.runtime_state import runtime_state
@@ -45,4 +44,12 @@ async def on_audio_captured(data):
             runtime_state.set_idle()
 
 
-async_event_bus.subscribe(AUDIO_CAPTURED, on_audio_captured)
+HANDLERS = ((AUDIO_CAPTURED, on_audio_captured),)
+
+
+def register(bus) -> None:
+    """Liga os handlers deste módulo (chamado pelo bootstrap)."""
+
+    from cosmo.core.events.listeners import register_handlers
+
+    register_handlers(bus, __name__, HANDLERS)

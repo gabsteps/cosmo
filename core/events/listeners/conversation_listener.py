@@ -1,15 +1,21 @@
-from cosmo.core.events.event_bus import event_bus
-
 from cosmo.core.events.event_types import COMMAND_RECEIVED
 
 from cosmo.core.logger.logger_manager import logger
 
 
-def on_command_received(data):
+async def on_command_received(data):
 
-    command = data.get("command")
+    command = (data or {}).get("command")
 
     logger.info(f"Comando recebido: {command}")
 
 
-event_bus.subscribe(COMMAND_RECEIVED, on_command_received)
+HANDLERS = ((COMMAND_RECEIVED, on_command_received),)
+
+
+def register(bus) -> None:
+    """Liga os handlers deste módulo (chamado pelo bootstrap)."""
+
+    from cosmo.core.events.listeners import register_handlers
+
+    register_handlers(bus, __name__, HANDLERS)

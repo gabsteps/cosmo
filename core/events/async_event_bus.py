@@ -20,6 +20,23 @@ from cosmo.audio.tts.tts_fallback import tts_fallback
 
 from cosmo.data.database.repositories.event_repository import event_repository
 
+from cosmo.core.events.event_types import is_known_event
+
+from cosmo.core.events.events import Event
+
+
+class UnknownEventError(ValueError):
+    """Nome de evento fora de event_types (erro de digitação, quase sempre)."""
+
+
+def _check_name(event_name) -> None:
+
+    if not is_known_event(event_name):
+        raise UnknownEventError(
+            f"evento desconhecido: {event_name!r} (declare em "
+            f"core/events/event_types.py)"
+        )
+
 
 class AsyncEventBus:
     PRIORITY_CRITICAL = 0
@@ -72,11 +89,34 @@ class AsyncEventBus:
 
     def subscribe(self, event_name, callback):
 
+        _check_name(event_name)
+
         self.listeners[event_name].append(callback)
 
         logger.info(f"Listener registrado: {event_name} -> {callback.__name__}")
 
     async def emit(self, event_name, data=None, priority=PRIORITY_BACKGROUND):
+        """
+        Publica um evento tipado (F5.5): emit(ev.NAME, ev) ou emit(ev);
+        emit(nome, dict) segue valendo (compatibilidade). O nome é
+        validado sempre.
+        Os listeners recebem o que foi publicado (o dataclass também
+        responde como dict).
+        """
+
+        if isinstance(event_name, Event):
+            if data is not None:
+                raise TypeError("emit(evento) não aceita data")
+
+            data = event_name
+            event_name = data.NAME
+
+        elif isinstance(data, Event) and data.NAME != event_name:
+            raise TypeError(
+                f"evento {type(data).__name__} publicado como {event_name!r}"
+            )
+
+        _check_name(event_name)
 
         self.metrics["events_received"] += 1
 
@@ -126,6 +166,9 @@ class AsyncEventBus:
         )
 
     def _persist_event(self, event_name, payload) -> None:
+
+        if isinstance(payload, Event):
+            payload = payload.to_dict()
 
         try:
             event_repository.emit_event(event_type=event_name, payload=payload)

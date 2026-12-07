@@ -111,7 +111,7 @@ class SystemControl:
 
     def _request_process_exit(self, reason: str, exit_code: int) -> None:
 
-        # Import tardio: o bootstrap importa os listeners, que
+        # Import tardio: o bootstrap registra os listeners (register_all), que
         # importam este módulo.
         from cosmo.core.bootstrap.bootstrap import bootstrap
 
