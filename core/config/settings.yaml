@@ -323,6 +323,31 @@ vision:
   face_yunet_score_threshold: 0.75
   # O YuNet roda numa cópia com esta largura (320 = 6-9 ms no i3).
   face_yunet_input_width: 320
+  # Candidatos entre este piso e o limiar acima não contam como rosto,
+  # mas seguram a presença de quem já está ali.
+  face_yunet_weak_threshold: 0.5
+  # Câmera contínua e presença (F2.6, revisto com o YuNet em 2026-12-06).
+  # Rosto por segundo: com movimento/presença/rosto recente | parado.
+  face_fps_active: 2.0
+  face_fps_idle: 1.0
+  # Chegada: 1 rosto com score >= presence_strong_score, ou
+  # presence_appear_hits rostos em presence_appear_window s, ou 1 rosto
+  # com movimento recente. Saída: presence_leave_after s sem rosto (nem
+  # fraco) e sem movimento.
+  presence_strong_score: 0.85
+  presence_appear_hits: 2
+  presence_appear_window: 3
+  presence_leave_after: 15
+  # Rosto (mesmo fraco) há menos disto: detecção na cadência ativa.
+  presence_fast_hold: 5
+  # Movimento por diferença de frames em 320x240 (blur 5x5). Ruído do
+  # sensor parado: diferença máxima 5-6. Pixel muda se > threshold;
+  # movimento se a fração mudada estiver entre min e max (acima de max é
+  # troca de luz). keepalive: fração menor que só segura quem já está.
+  motion_pixel_threshold: 15
+  motion_min_ratio: 0.01
+  motion_max_ratio: 0.6
+  motion_keepalive_ratio: 0.003
   face_required_quality: true
   face_scale_factor: 1.05
   face_min_neighbors: 5

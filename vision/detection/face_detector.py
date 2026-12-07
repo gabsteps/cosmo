@@ -254,6 +254,19 @@ class FaceDetector:
             )
         )
 
+        # Candidatos fracos (entre este piso e o limiar) não contam como
+        # rosto, mas seguram a presença de quem já está ali (histerese).
+        self.yunet_weak_threshold = min(
+            float(
+                config.get(
+                    "vision",
+                    "face_yunet_weak_threshold",
+                    default=0.5
+                )
+            ),
+            self.yunet_score_threshold
+        )
+
         self.yunet_input_width = int(
             config.get(
                 "vision",
@@ -602,7 +615,7 @@ class FaceDetector:
                 str(self.yunet_model_path),
                 "",
                 (320, 240),
-                self.yunet_score_threshold,
+                self.yunet_weak_threshold,
                 0.3,
                 50
             )
@@ -696,6 +709,7 @@ class FaceDetector:
 
             accepted_faces = []
             rejected_faces = []
+            weak_faces = []
 
             for face in raw_faces:
 
@@ -739,6 +753,15 @@ class FaceDetector:
                     frame_height=frame_height
                 )
 
+                if face["confidence"] < self.yunet_score_threshold:
+
+                    # Fraco: só segura a presença (weak_face_count).
+                    face["filtered"] = True
+                    face["filter_reason"] = "weak"
+                    weak_faces.append(face)
+
+                    continue
+
                 accepted_faces.append(
                     face
                 )
@@ -754,9 +777,15 @@ class FaceDetector:
 
             largest_face = accepted_faces[0] if accepted_faces else None
 
+            best = max(
+                (face["confidence"] for face in accepted_faces + weak_faces),
+                default=0.0
+            )
+
             log(
                 f"Face detection (YuNet): raw={len(raw_faces)}, "
-                f"accepted={len(accepted_faces)}, "
+                f"accepted={len(accepted_faces)}, weak={len(weak_faces)}, "
+                f"best={best:.2f}, "
                 f"rejected={len(rejected_faces)}, "
                 f"largest={_short(largest_face)}"
             )
@@ -776,6 +805,9 @@ class FaceDetector:
                 "largest_face": largest_face,
                 "last_error": None,
                 "backend": BACKEND_YUNET,
+                # Presença: candidatos fracos e o melhor score do YuNet.
+                "weak_face_count": len(weak_faces),
+                "best_confidence": round(best, 3),
             }
 
         except Exception as error:

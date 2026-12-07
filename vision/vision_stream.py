@@ -126,8 +126,9 @@ class VisionStream:
 
         self.stream_fps = _number("stream_fps", 4.0)
         self.dark_fps = _number("dark_fps", 1.0)
-        self.face_fps_active = _number("face_fps_active", 1.5)
-        self.face_fps_idle = _number("face_fps_idle", 0.5)
+        # YuNet custa ~10 ms (o Haar custava ~50): dá para olhar mais.
+        self.face_fps_active = _number("face_fps_active", 2.0)
+        self.face_fps_idle = _number("face_fps_idle", 1.0)
         self.snapshot_interval = _number("snapshot_interval", 1.0)
 
         self.frame_event_interval = _number(
@@ -178,19 +179,32 @@ class VisionStream:
         self.dark_enter_analyses = int(_number("dark_enter_analyses", 3))
         self.dark_exit_analyses = int(_number("dark_exit_analyses", 3))
 
-        self.motion_pixel_threshold = _number("motion_pixel_threshold", 25)
+        # Ruído do sensor no quarto (2026-12-06, 320x240 com blur 5x5):
+        # diferença máxima 5-6 parado. 25 perdia quem passa em cena de
+        # pouco contraste; 15 fica com folga acima do ruído.
+        self.motion_pixel_threshold = _number("motion_pixel_threshold", 15)
         self.motion_min_ratio = _number("motion_min_ratio", 0.01)
         self.motion_max_ratio = _number("motion_max_ratio", 0.6)
+        # Movimento pequeno (cabeça, mãos) que só segura quem já está.
+        self.motion_keepalive_ratio = _number("motion_keepalive_ratio", 0.003)
+        # Score do YuNet que sozinho confirma a chegada (1 rosto basta).
+        self.presence_strong_score = _number("presence_strong_score", 0.85)
 
         self.presence = PresenceTracker(
             appear_hits=int(_number("presence_appear_hits", 2)),
-            appear_window=_number("presence_appear_window", 4.0),
+            appear_window=_number("presence_appear_window", 3.0),
             appear_with_motion=config.get(
                 "vision",
                 "presence_appear_with_motion",
                 default=True
             ) is not False,
             leave_after=_number("presence_leave_after", 15.0),
+            appear_strong=config.get(
+                "vision",
+                "presence_appear_strong",
+                default=True
+            ) is not False,
+            fast_hold=_number("presence_fast_hold", 5.0),
             motion_cooldown=_number("motion_event_cooldown", 30.0),
             motion_hold=MOTION_HOLD,
             motion_confirm=_number("motion_confirm", 1.0),
@@ -216,6 +230,8 @@ class VisionStream:
         self._last_frame_event = None
         self._read_failures = 0
         self._fail_streak = 0
+
+        self._diag = self._new_diag()
 
         self.frames = 0
         self.face_checks = 0
@@ -335,6 +351,8 @@ class VisionStream:
                 motion = False
 
         faces = None
+        weak_faces = 0
+        strong = False
         detection = None
 
         if face_due:
@@ -364,11 +382,32 @@ class VisionStream:
                         detection.get("face_count") or 0
                     )
 
+                    weak_faces = int(
+                        detection.get("weak_face_count") or 0
+                    )
+
+                    strong = bool(faces) and float(
+                        detection.get("best_confidence") or 0.0
+                    ) >= self.presence_strong_score
+
+        self._diag_update(now, faces, weak_faces, detection)
+
+        keepalive = (
+            not self._dark
+            and not self._raw_dark
+            and self.motion_keepalive_ratio
+            <= self.last_motion_ratio
+            <= self.motion_max_ratio
+        )
+
         events = self.presence.update(
             now,
             motion=motion and not self._dark,
             faces=faces,
-            dark=self._dark
+            dark=self._dark,
+            weak_faces=weak_faces,
+            strong=strong,
+            keepalive=keepalive
         )
 
         events.extend(
@@ -406,6 +445,63 @@ class VisionStream:
                 )
 
         return {"ok": True, "events": events}
+
+    def _diag_update(
+        self,
+        now: float,
+        faces: int | None,
+        weak_faces: int,
+        detection: dict | None
+    ) -> None:
+
+        """
+        Resumo por minuto no log (INFO), só se viu algo: checagens,
+        rostos, fracos, melhor score do YuNet e maior movimento. Para
+        diagnosticar presença perdida sem ligar o DEBUG.
+        """
+
+        diag = self._diag
+
+        if diag["start"] is None:
+            diag["start"] = now
+
+        diag["motion_max"] = max(diag["motion_max"], self.last_motion_ratio)
+
+        if faces is not None:
+
+            diag["checks"] += 1
+            diag["faces"] += int(faces > 0)
+            diag["weak"] += int(weak_faces > 0)
+            diag["best"] = max(
+                diag["best"],
+                float((detection or {}).get("best_confidence") or 0.0)
+            )
+
+        if now - diag["start"] < 60.0:
+            return
+
+        if diag["faces"] or diag["weak"] or diag["motion_max"] >= 0.003:
+
+            logger.info(
+                f"Visão contínua (60 s): {diag['checks']} checagens, "
+                f"rosto em {diag['faces']}, fraco em {diag['weak']}, "
+                f"melhor score {diag['best']:.2f}, movimento máx "
+                f"{diag['motion_max']:.3f}, presença {self.presence.state}"
+            )
+
+        self._diag = self._new_diag()
+
+    @staticmethod
+    def _new_diag() -> dict:
+
+        return {
+            "start": None,
+            "checks": 0,
+            "faces": 0,
+            "weak": 0,
+            "best": 0.0,
+            "motion_max": 0.0,
+        }
 
     def _enrolling(self) -> bool:
 

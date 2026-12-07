@@ -35,6 +35,8 @@ class PresenceTracker:
         motion_hold: float = 2.0,
         motion_confirm: float = 1.0,
         max_without_face: float = 180.0,
+        appear_strong: bool = True,
+        fast_hold: float = 5.0,
         wall_clock=time.time
     ):
 
@@ -50,7 +52,12 @@ class PresenceTracker:
         # Movimento constante (ventilador, TV) não segura a presença para
         # sempre: sem rosto por este tempo, sai mesmo com movimento.
         self.max_without_face = float(max_without_face)
+        # 1 rosto de score alto (YuNet) já confirma a chegada.
+        self.appear_strong = bool(appear_strong)
+        # Rosto (mesmo fraco) visto há menos disto: detecção rápida.
+        self.fast_hold = float(fast_hold)
         self._wall = wall_clock
+        self._last_any_face = None
 
         # Começa "unknown": o primeiro frame claro confirmado gera um
         # presence_restored e o motor sai do desconhecido já no boot.
@@ -99,6 +106,12 @@ class PresenceTracker:
 
             return True
 
+        if (
+            self._last_any_face is not None
+            and now - self._last_any_face <= self.fast_hold
+        ):
+            return True
+
         return (
             self._last_motion is not None
             and now - self._last_motion <= self.motion_hold
@@ -109,12 +122,19 @@ class PresenceTracker:
         now: float,
         motion: bool = False,
         faces: int | None = None,
-        dark: bool = False
+        dark: bool = False,
+        weak_faces: int = 0,
+        strong: bool = False,
+        keepalive: bool = False
     ) -> list[tuple[str, dict]]:
 
         """
         faces=None: a detecção não rodou ou foi pulada (sem informação),
         diferente de faces=0 (rodou e não achou rosto).
+        weak_faces: candidatos de score baixo; não confirmam chegada, mas
+        seguram a presença. strong: o melhor rosto tem score alto (1 basta
+        para chegar). keepalive: movimento pequeno (pessoa parada
+        conversando) que só segura quem já está presente.
         """
 
         if dark:
@@ -187,6 +207,8 @@ class PresenceTracker:
             self._last_motion = now
             self.last_motion_at = self._wall()
 
+        weak_faces = int(weak_faces or 0) if faces is not None else 0
+
         if faces is not None:
 
             self.face_count = int(faces)
@@ -195,6 +217,9 @@ class PresenceTracker:
 
                 self._hits.append(now)
                 self.last_face_at = self._wall()
+
+            if faces > 0 or weak_faces > 0:
+                self._last_any_face = now
 
         self._hits = [
             hit
@@ -213,6 +238,10 @@ class PresenceTracker:
                 self.appear_with_motion
                 and self._hits
                 and motion_recent
+            ) or (
+                self.appear_strong
+                and strong
+                and faces
             ):
 
                 self._set_state(PRESENCE_PRESENT)
@@ -257,12 +286,15 @@ class PresenceTracker:
 
             return events
 
-        # PRESENT
-        if faces is not None and faces > 0:
+        # PRESENT: rosto fraco também conta (histerese: entrar exige
+        # rosto bom; ficar, só um sinal de que continua ali).
+        seen_face = faces is not None and (faces > 0 or weak_faces > 0)
+
+        if seen_face:
 
             self._last_face = now
 
-        if motion or (faces is not None and faces > 0):
+        if motion or keepalive or seen_face:
 
             self._last_seen = now
 
