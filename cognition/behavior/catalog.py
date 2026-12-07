@@ -30,12 +30,19 @@ TRIGGER_TICK = "tick"
 TRIGGER_PERSON_APPEARED = "person_appeared"
 TRIGGER_PERSON_LEFT = "person_left"
 TRIGGER_MOTION = "motion"
+# F4.5: percepção sonora.
+TRIGGER_SOUND_LOUD = "sound_loud"
+TRIGGER_MUSIC = "music"
+TRIGGER_PRESENCE_HINT = "presence_hint"
 
 TRIGGERS = (
     TRIGGER_TICK,
     TRIGGER_PERSON_APPEARED,
     TRIGGER_PERSON_LEFT,
     TRIGGER_MOTION,
+    TRIGGER_SOUND_LOUD,
+    TRIGGER_MUSIC,
+    TRIGGER_PRESENCE_HINT,
 )
 
 COST_TEMPLATE = "template"
@@ -57,6 +64,11 @@ CONDITIONS = (
     "curiosity",
     # F4.1: um visitante recorrente sem nome está na frente.
     "unknown_person",
+    # F4 R2: true = pessoa reconhecida que pode ser cumprimentada pelo
+    # nome (variants pela intimidade); false = ninguém reconhecido.
+    "known_person",
+    # Evento com pelo menos esta idade (s): dá tempo ao reconhecimento.
+    "min_event_age_s",
 )
 
 

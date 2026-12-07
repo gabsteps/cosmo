@@ -291,8 +291,11 @@ class MemoryRepository:
     def memory_exists(
         self,
         user_id,
-        content
+        content,
+        person_id=None
     ):
+
+        """Mesma memória da MESMA pessoa (ou global, com person_id None)."""
 
         self.ensure_schema()
 
@@ -302,13 +305,63 @@ class MemoryRepository:
             FROM memories
             WHERE user_id = ?
             AND lower(content) = lower(?)
+            AND person_id IS ?
             LIMIT 1
             """,
             (
                 user_id,
-                content.strip()
+                content.strip(),
+                person_id
             )
         ) is not None
+
+    def scoped_memories(
+        self,
+        person_id=None,
+        limit=50
+    ):
+
+        """
+        Memórias de uma pessoa (person_id) ou só as globais (None), das
+        mais importantes e novas para as outras.
+        """
+
+        self.ensure_schema()
+
+        return self.db.fetchall(
+            """
+            SELECT * FROM memories
+            WHERE person_id IS ?
+            ORDER BY importance DESC, created_at DESC
+            LIMIT ?
+            """,
+            (person_id, int(limit))
+        )
+
+    def delete_scoped(
+        self,
+        person_id=None
+    ) -> int:
+
+        """Apaga as memórias de uma pessoa (ou as globais)."""
+
+        self.ensure_schema()
+
+        cursor = self.db.execute(
+            "DELETE FROM memories WHERE person_id IS ?",
+            (person_id,)
+        )
+
+        return cursor.rowcount
+
+    def get(self, memory_id):
+
+        self.ensure_schema()
+
+        return self.db.fetchone(
+            "SELECT * FROM memories WHERE id = ?",
+            (int(memory_id),)
+        )
 
     def add_memory_if_new(
         self,
@@ -347,7 +400,8 @@ class MemoryRepository:
 
         if self.memory_exists(
             user_id,
-            content
+            content,
+            person_id
         ):
             return None
 

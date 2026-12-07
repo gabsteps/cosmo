@@ -1128,6 +1128,40 @@ class FaceIdentity:
 
         return dict(current) if current else None
 
+    def confirmed_person(
+        self,
+        now: float | None = None,
+        within: float = 30.0
+    ) -> dict | None:
+
+        """
+        Pessoa CONFIRMADA (F4 R2): reconhecida com certeza ("certo") e com
+        o rosto visto nos últimos `within` s. É a única que lê e grava
+        memória, curiosidade e intimidade; "acho que é" ou rosto sumido
+        ficam só com as globais.
+        """
+
+        now = self.clock() if now is None else now
+        current = self.current
+
+        if (
+            not current
+            or current.get("confidence") != CONFIDENCE_SURE
+            or now - float(current.get("last_at") or 0.0) > within
+        ):
+            return None
+
+        return dict(current)
+
+    def confirmed_person_id(
+        self,
+        now: float | None = None
+    ) -> int | None:
+
+        person = self.confirmed_person(now)
+
+        return person["person_id"] if person else None
+
     def current_person_id(self) -> int | None:
 
         current = self.current

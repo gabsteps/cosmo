@@ -17,6 +17,11 @@ from cosmo.data.database.repositories.conversation_repository import (
 
 def main():
 
+    # Este teste parte da memória desligada (o settings liga na F4 R2) e
+    # liga cada parte quando precisa.
+    config.data["memory"]["extraction_enabled"] = False
+    config.data["memory"]["retrieval_enabled"] = False
+
     user_id = memory_manager.default_user_id
 
     conversation_repository.clear_history(

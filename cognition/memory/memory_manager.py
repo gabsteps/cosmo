@@ -9,10 +9,16 @@ Memória do Cosmo (F3.5/F3.6/F3.8).
   "[aprendi: ...]" vem da curiosidade (F3.8).
 - Validação: texto vazio, curto ou ruído não é gravado (memory_filter).
 - Busca: SQLite FTS5 (memory_repository.search).
-- Injeção no prompt: a geral fica desligada (memory.retrieval_enabled);
-  os aprendizados da curiosidade entram (até memory.learned_limit).
-- person_id: None = global (até a F4.1).
+- Injeção no prompt: memórias relevantes (memory.retrieval_enabled) e
+  aprendizados da curiosidade (até memory.learned_limit).
+- person_id (F4 R2): cada memória é de quem estava na frente no turno
+  (reconhecimento facial), ou global (None). A busca traz as da pessoa e
+  as globais, nunca as de outra pessoa. Visitante provisório também tem.
+- "Lembre que X": gravado direto, sem depender do LLM (remember_request).
 """
+
+import re
+import unicodedata
 
 from cosmo.core.config.settings_manager import (
     config
@@ -49,11 +55,51 @@ TAG_DECLINED = "recusou"
 MAX_MEMORY_CHARS = 200
 
 # F3.5 (desligado por padrão): pedido de "[lembrar: ...]" ao modelo.
+# "Cosmo, lembra que eu gosto de pizza" (por frase).
+# Pedido para lembrar (por frase, sobre o texto sem acento). Só
+# imperativos claros: "lembre (de) que", "lembre-se de que", "guarda",
+# "grava", "anota", "não esquece que".
+REMEMBER_PATTERN = re.compile(
+    r"^ *(?:(?:cosmo|ei|oi) +)*"
+    r"(?:lembre(?: +se)?|lembra +se|guarda|grava|anota|nao +esquec[ea])"
+    r"(?: +(?:ai|bem|isso))?(?: +(?:de|disso))? +(?:que|isso) +(?P<what>\S.{3,})$"
+)
+
+# "Lembra que X" também é pergunta ("lembra que a gente foi no parque?"):
+# só vale sem "?" e sem puxar uma lembrança compartilhada.
+REMEMBER_WEAK_PATTERN = re.compile(
+    r"^ *(?:(?:cosmo|ei|oi) +)*lembra +(?:de +)?que +(?P<what>\S.{3,})$"
+)
+
+REMEMBER_WEAK_EXCLUDE = re.compile(
+    r"^(?:a +gente|voce|voces|tu|nos|quando|aquel[ea]s?|daquel[ea]s?|"
+    r"naquel[ea]s?|aquilo|o +dia|a +vez|da +vez|do +dia|na +vez|no +dia)\b"
+    r"|\b(?:ontem|anteontem|aquela +vez|outro +dia)\b"
+)
+
 EXTRACTION_RULE = (
     "Se a pessoa pedir para você lembrar de algo ou contar algo duradouro "
     "sobre ela ou a casa (um gosto, o nome de um bicho, uma rotina), "
     "escreva no fim, numa linha separada, [lembrar: frase curta]."
 )
+
+
+def _plain(text: str) -> str:
+
+    """
+    Minúsculas sem acento; o que não é letra/número vira espaço. Mesmo
+    tamanho do texto: índices valem no original.
+    """
+
+    out = []
+
+    for char in (text or "").lower():
+
+        base = unicodedata.normalize("NFD", char)[0]
+
+        out.append(base if base.isalnum() else " ")
+
+    return "".join(out)
 
 
 def _settings() -> dict:
@@ -139,7 +185,8 @@ class MemoryManager:
         if tags:
             self.handle_tags(
                 tags,
-                person_id=person_id
+                person_id=person_id,
+                skip_remember=bool(_ignored.get("skip_remember"))
             )
 
     def save_conversation(
@@ -163,7 +210,8 @@ class MemoryManager:
     def handle_tags(
         self,
         tags,
-        person_id: int | None = None
+        person_id: int | None = None,
+        skip_remember: bool = False
     ) -> None:
 
         """
@@ -188,7 +236,11 @@ class MemoryManager:
                     else:
                         curiosity_manager.on_declined()
 
-                elif name == TAG_REMEMBER and self.extraction_enabled:
+                elif (
+                    name == TAG_REMEMBER
+                    and self.extraction_enabled
+                    and not skip_remember
+                ):
 
                     self.save_memory(
                         CATEGORY_EXPLICIT,
@@ -241,11 +293,76 @@ class MemoryManager:
         )
 
         if memory_id is not None:
+
             logger.info(
-                f"Memória salva ({category}): {content}"
+                f"Memória salva ({category}"
+                f"{f', pessoa {person_id}' if person_id is not None else ''}"
+                f"): {content}"
             )
 
+            try:
+
+                from cosmo.cognition.people.intimacy import intimacy
+
+                intimacy.on_memory(person_id, category)
+
+            except Exception as error:
+
+                logger.debug(f"Intimidade não atualizada: {error}")
+
         return memory_id
+
+    def remember_request(
+        self,
+        user_text: str,
+        person_id: int | None = None,
+        name: str | None = None
+    ) -> int | None:
+
+        """
+        "Lembra que eu gosto de pizza" -> memória explícita da pessoa,
+        gravada aqui (o LLM só responde). id ou None se não era pedido.
+        """
+
+        if not self.extraction_enabled:
+            return None
+
+        # Frases com o pontuador que as fechou ("?" = pergunta).
+        for sentence, end in re.findall(
+            r"([^.!?;]+)([.!?;]*)",
+            user_text or ""
+        ):
+
+            question = "?" in end
+
+            plain = _plain(sentence)
+            found = REMEMBER_PATTERN.match(plain)
+
+            if not found:
+
+                found = REMEMBER_WEAK_PATTERN.match(plain)
+
+                if (
+                    not found
+                    or question
+                    or REMEMBER_WEAK_EXCLUDE.search(found.group("what"))
+                ):
+                    continue
+
+            # Mesmo tamanho: o trecho sai do original, com acentos.
+            what = sentence[found.start("what"):].strip(" ,:;")
+
+            if name:
+                what = f"{name} pediu para lembrar: {what}"
+
+            return self.save_memory(
+                CATEGORY_EXPLICIT,
+                what,
+                importance=5,
+                person_id=person_id
+            )
+
+        return None
 
     # ---------------------------------------------------------
     # Prompt
@@ -274,6 +391,21 @@ class MemoryManager:
             exclude_categories=(CATEGORY_LEARNED,),
             person_id=person_id
         )
+
+        # Pedidos explícitos da pessoa ("lembra que...") valem sempre,
+        # mesmo sem palavra em comum com a fala.
+        if person_id is not None:
+
+            seen = {memory["id"] for memory in memories}
+
+            for memory in memory_repository.scoped_memories(person_id, limit):
+
+                if (
+                    memory["category"] == CATEGORY_EXPLICIT
+                    and memory["id"] not in seen
+                    and len(memories) < limit + 2
+                ):
+                    memories = [*memories, memory]
 
         return "\n".join(
             f"- {memory['content']}"
@@ -316,11 +448,17 @@ class MemoryManager:
 
     def get_recent_memories(
         self,
-        limit: int = 10
+        limit: int = 10,
+        person_id: int | None = None
     ) -> list:
 
-        return memory_repository.get_recent_memories(
-            user_id=self.default_user_id,
+        """
+        "O que você lembra sobre mim": as de quem está na frente; sem
+        ninguém reconhecido, as globais.
+        """
+
+        return memory_repository.scoped_memories(
+            person_id,
             limit=limit
         )
 
@@ -328,15 +466,23 @@ class MemoryManager:
         self
     ) -> None:
 
-        self.clear_all_memories()
+        """
+        Manutenção/testes: apaga as memórias GLOBAIS. Nenhum comando de
+        voz chega aqui (o "esquece tudo sobre mim" usa clear_all_memories
+        com a pessoa confirmada).
+        """
+
+        memory_repository.delete_scoped(None)
 
     def list_memory_context(
         self,
-        limit: int = 10
+        limit: int = 10,
+        person_id: int | None = None
     ) -> str:
 
         memories = self.get_recent_memories(
-            limit=limit
+            limit=limit,
+            person_id=person_id
         )
 
         if not memories:
@@ -350,21 +496,20 @@ class MemoryManager:
         )
 
     def clear_all_memories(
-        self
+        self,
+        person_id: int | None = None
     ) -> int:
 
-        memories = memory_repository.get_user_memories(
-            self.default_user_id
-        )
+        """
+        "Esquece tudo sobre mim": só as memórias da pessoa confirmada.
+        Sem pessoa (None) não apaga nada: nunca as globais nem as de
+        outra pessoa.
+        """
 
-        for memory in memories:
-            memory_repository.delete_memory(
-                memory["id"]
-            )
+        if person_id is None:
+            return 0
 
-        return len(
-            memories
-        )
+        return memory_repository.delete_scoped(person_id)
 
 
 memory_manager = MemoryManager()

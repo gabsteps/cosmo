@@ -47,8 +47,11 @@ from cosmo.core.runtime.runtime_state import (
 from cosmo.cognition.behavior.catalog import (
     COST_LLM,
     TRIGGER_MOTION,
+    TRIGGER_MUSIC,
     TRIGGER_PERSON_APPEARED,
     TRIGGER_PERSON_LEFT,
+    TRIGGER_PRESENCE_HINT,
+    TRIGGER_SOUND_LOUD,
     TRIGGER_TICK,
     Behavior,
     greeting,
@@ -93,6 +96,9 @@ DEFAULTS = {
     # Escureceu com alguém à vista: por quanto tempo a próxima
     # aparição ainda é "a mesma pessoa" (sem cumprimento).
     "dark_presence_ttl_seconds": 600.0,
+    # F4.5: tédio extra por minuto enquanto a sala está em silêncio
+    # longo (evento long_silence da percepção sonora).
+    "room_silence_boredom_per_minute": 0.8,
 }
 
 # Maior salto de tempo aceito num tick (suspensão, relógio ajustado).
@@ -216,6 +222,8 @@ class BehaviorEngine:
         # F4.1: "quem é você?" (ask_candidate / mark_asked).
         self._people = people
         self._people_item: dict | None = None
+        # F4 R2: quem vai ser cumprimentado pelo nome.
+        self._greet_item: dict | None = None
 
         now = self.clock()
 
@@ -232,6 +240,9 @@ class BehaviorEngine:
         # Escureceu com alguém à vista (sem PERSON_LEFT): o próximo
         # PERSON_APPEARED é a mesma pessoa, não uma chegada.
         self.dark_while_present_at: float | None = None
+        # F4.5: sala em silêncio longo (percepção sonora).
+        self.room_silent = False
+        self._loud_curiosity_at: float | None = None
 
         # Convivência e histórico.
         self.paused_until = 0.0
@@ -326,6 +337,10 @@ class BehaviorEngine:
             ("MOTION_DETECTED", self.on_motion),
             ("PRESENCE_UNKNOWN", self.on_presence_unknown),
             ("PRESENCE_RESTORED", self.on_presence_restored),
+            ("SOUND_LOUD", self.on_sound_loud),
+            ("MUSIC_PLAYING", self.on_music),
+            ("LONG_SILENCE", self.on_long_silence),
+            ("PRESENCE_HINT", self.on_presence_hint),
         )
 
         missing = []
@@ -466,6 +481,12 @@ class BehaviorEngine:
 
         self.last_activity_at = self.clock()
 
+        self.room_silent = False
+
+        # F4.5: barulho/pista de antes da conversa já não vale.
+        self.pending_events.pop(TRIGGER_SOUND_LOUD, None)
+        self.pending_events.pop(TRIGGER_PRESENCE_HINT, None)
+
         # Cada turno da pessoa passa por thinking.
         if mode == runtime_state.THINKING:
             self.drives.apply("interaction")
@@ -539,6 +560,53 @@ class BehaviorEngine:
 
         self.present = None
         self.pending_events.pop(TRIGGER_PERSON_APPEARED, None)
+
+    async def on_sound_loud(
+        self,
+        data=None
+    ) -> None:
+
+        now = self.clock()
+
+        self.room_silent = False
+        self.pending_events[TRIGGER_SOUND_LOUD] = now
+
+        # +10 de curiosidade no máximo 1 vez a cada 10 min.
+        if (
+            self._loud_curiosity_at is None
+            or now - self._loud_curiosity_at >= 600.0
+        ):
+            self._loud_curiosity_at = now
+            self.drives.apply({"curiosity": 10})
+
+    async def on_music(
+        self,
+        data=None
+    ) -> None:
+
+        self.room_silent = False
+
+        if (data or {}).get("playing", True):
+            self.pending_events[TRIGGER_MUSIC] = self.clock()
+
+        else:
+            self.pending_events.pop(TRIGGER_MUSIC, None)
+
+    async def on_long_silence(
+        self,
+        data=None
+    ) -> None:
+
+        self.room_silent = bool((data or {}).get("active", True))
+
+    async def on_presence_hint(
+        self,
+        data=None
+    ) -> None:
+
+        # Só uma pista: a presença continua como está. Vale no escuro.
+        if self.present is None:
+            self.pending_events[TRIGGER_PRESENCE_HINT] = self.clock()
 
     async def on_presence_restored(
         self,
@@ -734,6 +802,16 @@ class BehaviorEngine:
             present=self.present,
             silence_seconds=now - self.last_activity_at
         )
+
+        if self.room_silent and not self.is_quiet_time(moment.hour):
+
+            self.drives.apply(
+                {
+                    BOREDOM: float(
+                        self.cfg["room_silence_boredom_per_minute"]
+                    ) * dt / 60.0
+                }
+            )
 
         self._update_mood()
 
@@ -1005,6 +1083,39 @@ class BehaviorEngine:
 
             self._people_item = person
 
+        if "min_event_age_s" in conditions and behavior.trigger != TRIGGER_TICK:
+
+            at = self.pending_events.get(behavior.trigger)
+
+            if at is None or ctx.now - at < float(conditions["min_event_age_s"]):
+                return False
+
+        if "known_person" in conditions:
+
+            try:
+                person = self._people_source().greet_candidate(
+                    ctx.now,
+                    anyone=not conditions["known_person"]
+                )
+
+            except Exception as error:
+
+                logger.debug(f"BehaviorEngine: pessoa indisponível: {error}")
+
+                person = None
+
+            if conditions["known_person"]:
+
+                if person is None:
+                    return False
+
+                self._greet_item = person
+
+            elif person is not None:
+                # Alguém reconhecido: quem cumprimenta é o comportamento
+                # pelo nome (com o cooldown por pessoa).
+                return False
+
         return True
 
     # ---------------------------------------------------------
@@ -1136,6 +1247,22 @@ class BehaviorEngine:
 
             self._people_item = None
 
+        if behavior.conditions.get("known_person") and self._greet_item:
+
+            try:
+                self._people_source().mark_greeted(
+                    self._greet_item["id"],
+                    now
+                )
+
+            except Exception as error:
+
+                logger.warning(
+                    f"BehaviorEngine: cumprimento não registrado: {error}"
+                )
+
+            self._greet_item = None
+
         if behavior.variants and self._perception_key:
 
             try:
@@ -1214,8 +1341,23 @@ class BehaviorEngine:
                 )
 
         source = behavior
+        values = {}
 
-        if behavior.variants:
+        if behavior.conditions.get("known_person") and self._greet_item:
+
+            # F4 R2: falas pela intimidade (variants por faixa) e o nome.
+            item = self._greet_item
+            values["nome"] = item.get("name") or ""
+
+            source = Behavior(
+                id=behavior.id,
+                templates=list(
+                    behavior.variants.get(item.get("key"))
+                    or behavior.templates
+                )
+            )
+
+        elif behavior.variants:
 
             # Auto-percepção (F3.10): falas da chave do momento.
             try:
@@ -1260,6 +1402,7 @@ class BehaviorEngine:
                         if ctx.cpu is not None
                         else ""
                     ),
+                    **values,
                 }
             ),
             behavior.emotion

@@ -282,6 +282,24 @@ class Bootstrap:
         ).add_done_callback(
             _log_critical_task_end
         )
+
+        # =========================
+        # PERCEPÇÃO SONORA (F4.5)
+        # =========================
+        # Mesmo stream do microfone; só analisa em idle.
+
+        from cosmo.audio.perception.sound_monitor import (
+            sound_monitor
+        )
+
+        if sound_monitor.enabled:
+
+            async_runtime.create_task(
+                sound_monitor.start(),
+                name="SoundMonitor"
+            ).add_done_callback(
+                _log_critical_task_end
+            )
         logger.info(
             "Zenith Cosmo 42 online"
         )
@@ -327,6 +345,24 @@ class Bootstrap:
 
             logger.warning(
                 f"Curiosidade desligada: {error}"
+            )
+
+        # =========================
+        # INTIMIDADE POR PESSOA (F4 R2)
+        # =========================
+        # Cada conversa encerrada soma para quem estava na frente.
+
+        try:
+
+            from cosmo.cognition.people.intimacy import intimacy
+
+            if intimacy.enabled:
+                intimacy.attach()
+
+        except Exception as error:
+
+            logger.warning(
+                f"Intimidade desligada: {error}"
             )
 
         # =========================

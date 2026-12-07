@@ -14,6 +14,18 @@ AUDIO_CAPTURE_STARTED = "audio_capture_started"
 
 AUDIO_CAPTURED = "audio_captured"
 
+# Percepção sonora (F4.5, audio/perception/sound_monitor.py), só com o
+# runtime em idle. sound_loud: barulho súbito e curto (payload: at,
+# peak_rms, noise_floor, duration_s, crest). music_playing: som contínuo
+# e estável (playing True no início, False no fim). long_silence: sala
+# em silêncio por sound.long_silence_seconds (active True/False).
+# presence_hint: voz ou barulho com a câmera em "unknown" (kind: voz |
+# barulho); só uma pista, não muda a presença.
+SOUND_LOUD = "sound_loud"
+MUSIC_PLAYING = "music_playing"
+LONG_SILENCE = "long_silence"
+PRESENCE_HINT = "presence_hint"
+
 # =========================
 # TRANSCRIPT
 # =========================

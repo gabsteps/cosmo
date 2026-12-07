@@ -491,6 +491,83 @@ class Introductions:
             f"Pessoas: perguntou o nome do visitante {person_id}"
         )
 
+    # ---------------------------------------------------------
+    # Cumprimento pelo nome (F4 R2, BehaviorEngine)
+    # ---------------------------------------------------------
+
+    def greet_candidate(
+        self,
+        now: float | None = None,
+        anyone: bool = False
+    ) -> dict | None:
+
+        """
+        Pessoa reconhecida com certeza que pode ser cumprimentada pelo
+        nome agora: {id, name, key}, key = faixa de intimidade ou
+        "visitante". anyone=True: qualquer pessoa reconhecida (sem olhar
+        o cooldown), para o cumprimento genérico saber que não é com ele.
+        """
+
+        now = self.clock() if now is None else now
+        current = self.identity.current_person()
+
+        if not current:
+            return None
+
+        if anyone:
+            return {"id": current["person_id"], "name": current["name"]}
+
+        # Só a pessoa confirmada ("certo" + rosto visto há pouco).
+        confirmed = getattr(self.identity, "confirmed_person", None)
+
+        if confirmed is not None:
+
+            if not confirmed():
+                return None
+
+        elif current.get("confidence") != "certo":
+            return None
+
+        person = self.repo.get(current["person_id"])
+
+        if not person:
+            return None
+
+        last = person.get("last_greeted")
+        cooldown = float(
+            config.get("people", "greet_cooldown_hours", default=3) or 3
+        ) * 3600.0
+
+        if last is not None and now - float(last) < cooldown:
+            return None
+
+        if person.get("provisional"):
+            key = "visitante"
+
+        else:
+
+            from cosmo.cognition.people.intimacy import intimacy
+
+            # Pela linha já lida (mesmo banco deste repositório).
+            key = intimacy.band(intimacy._decayed(person, now))
+
+        return {
+            "id": int(person["id"]),
+            "name": person["name"],
+            "key": key,
+        }
+
+    def mark_greeted(
+        self,
+        person_id: int,
+        now: float | None = None
+    ) -> None:
+
+        self.repo.mark_greeted(
+            person_id,
+            self.clock() if now is None else now
+        )
+
     def expecting_answer(
         self,
         now: float | None = None

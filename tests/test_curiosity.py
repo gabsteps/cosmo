@@ -111,7 +111,7 @@ CATALOG = TMP / "curiosities.yaml"
 CATALOG.write_text(
     """
 curiosities:
-  - {key: a_cor, kind: pessoa, question: "Qual é a sua cor favorita?"}
+  - {key: a_cor, kind: casa, question: "Qual é a sua cor favorita?"}
   - {key: b_bicho, kind: casa, question: "Tem bicho aqui em casa?"}
   - {key: e_ruim, kind: alien, question: "Tipo inválido?"}
 """,
@@ -690,7 +690,7 @@ def test_response_generator_learns():
         return "\n".join(m["content"] for m in messages if m["role"] == "system")
 
     conversation_manager.clear()
-    memory_manager.clear_all_memories()
+    memory_manager.clear_user_memory()
 
     # Pergunta pendente na curiosidade global (relógio real).
     item = curiosity_manager.next_question()
@@ -740,7 +740,9 @@ def test_response_generator_learns():
     # Injeção geral desligada por config; ligada, usa o FTS (sem os
     # aprendizados, que têm bloco próprio).
     memory_manager.save_memory("explicit", "o Gabriel prefere respostas curtas", 4)
-    assert config.get("memory", "retrieval_enabled") is False
+    # (O settings liga as duas na F4 R2; aqui o caminho desligado.)
+    config.data["memory"]["retrieval_enabled"] = False
+    config.data["memory"]["extraction_enabled"] = False
     assert "MEMÓRIAS RELEVANTES" not in systems(
         response_generator.build_messages("me dá respostas curtas")
     )
@@ -759,7 +761,7 @@ def test_response_generator_learns():
     assert memory_manager.extraction_rule() == ""
 
     conversation_manager.clear()
-    memory_manager.clear_all_memories()
+    memory_manager.clear_user_memory()
 
 
 def main():

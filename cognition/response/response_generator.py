@@ -621,11 +621,15 @@ class ResponseGenerator:
 
             avoid = ""
 
+        style = self._person_style()
+
         return self.prompt_builder.build_system_prompt(
             self.persona,
             since_last_seconds=self._expired_gap_seconds(),
             world=world,
-            avoid=avoid
+            avoid=avoid,
+            offsets=(style or {}).get("offsets"),
+            person_line=(style or {}).get("line", "")
         )
 
     def remember_phrases(
@@ -785,7 +789,8 @@ class ResponseGenerator:
         try:
 
             memory_context = memory_manager.build_memory_context(
-                user_text=user_text
+                user_text=user_text,
+                person_id=self._person_id()
             )
 
             if memory_context:
@@ -801,7 +806,10 @@ class ResponseGenerator:
 
         try:
 
-            learned = memory_manager.learned_context(user_text)
+            learned = memory_manager.learned_context(
+                user_text,
+                person_id=self._person_id()
+            )
 
             if learned:
                 system(
@@ -881,7 +889,17 @@ class ResponseGenerator:
         respondeu ou se não sobrou texto: quem chama usa a reserva.
         """
 
-        system_prompt = self.build_system_prompt()
+        # Mesma pessoa para o prompt e as memórias desta fala. Sem await
+        # no meio: não mexe no turno de uma conversa em andamento.
+        previous = getattr(self, "_turn", None)
+        turn_person = {"person": self._person()}
+        self._turn = turn_person
+
+        try:
+            system_prompt = self.build_system_prompt()
+
+        finally:
+            self._turn = previous
 
         messages = [
             {
@@ -892,8 +910,11 @@ class ResponseGenerator:
 
         try:
 
+            person = turn_person["person"]
+
             memory_context = memory_manager.build_memory_context(
-                user_text=instruction
+                user_text=instruction,
+                person_id=person["person_id"] if person else None
             )
 
         except Exception as error:
@@ -1041,6 +1062,105 @@ class ResponseGenerator:
 
             return False
 
+    # ---------------------------------------------------------
+    # Pessoa na frente (F4 R2)
+    # ---------------------------------------------------------
+
+    def _person(self) -> dict | None:
+
+        """
+        Pessoa CONFIRMADA agora ("certo" + rosto visto há pouco); None:
+        ninguém, "acho que é" ou rosto sumido (só as memórias globais).
+        """
+
+        try:
+
+            from cosmo.vision.recognition.identity import face_identity
+
+            return face_identity.confirmed_person()
+
+        except Exception as error:
+
+            logger.debug(f"Reconhecimento indisponível: {error}")
+
+            return None
+
+    def _turn_person(self) -> dict | None:
+
+        """A pessoa do turno (lida uma vez no começo dele)."""
+
+        turn = getattr(self, "_turn", None)
+
+        if turn is not None:
+            return turn["person"]
+
+        return self._person()
+
+    def _person_id(self) -> int | None:
+
+        person = self._turn_person()
+
+        return person["person_id"] if person else None
+
+    def _person_style(self) -> dict | None:
+
+        """Intimidade com quem está na frente: offsets e a linha."""
+
+        try:
+
+            from cosmo.cognition.people.intimacy import intimacy
+
+            return intimacy.profile(self._turn_person())
+
+        except Exception as error:
+
+            logger.debug(f"Intimidade fora do prompt: {error}")
+
+            return None
+
+    def _note_turn(
+        self,
+        person_id: int | None
+    ) -> None:
+
+        try:
+
+            from cosmo.cognition.people.intimacy import intimacy
+
+            intimacy.note_turn(person_id)
+
+        except Exception as error:
+
+            logger.debug(f"Turno fora da intimidade: {error}")
+
+    def _remember_request(
+        self,
+        user_text: str,
+        person_id: int | None
+    ) -> int | None:
+
+        try:
+
+            person = self._turn_person()
+            name = (
+                person["name"]
+                if person and not person.get("provisional")
+                and person.get("person_id") == person_id
+                else None
+            )
+
+            return memory_manager.remember_request(
+                user_text,
+                person_id=person_id,
+                name=name
+            )
+
+        except Exception as error:
+
+            logger.warning(f"'Lembra que' não gravado: {error}")
+
+            return None
+
     def _introduction(
         self,
         user_text: str
@@ -1076,6 +1196,28 @@ class ResponseGenerator:
         speech=None
     ) -> str:
 
+        try:
+
+            return await self._generate(
+                user_text,
+                llm_provider=llm_provider,
+                allow_destructive=allow_destructive,
+                speech=speech
+            )
+
+        finally:
+
+            # A pessoa do turno não vaza para o próximo.
+            self._turn = None
+
+    async def _generate(
+        self,
+        user_text: str,
+        llm_provider=None,
+        allow_destructive: bool = True,
+        speech=None
+    ) -> str:
+
         """
         Resposta (Reply: texto sem a tag + emoção). Com `speech`
         (SpeechStream) e um LLM com streaming, as frases vão para a fala
@@ -1087,6 +1229,13 @@ class ResponseGenerator:
 
         if not user_text:
             return fallback_manager.stt_empty()
+
+        # F4 R2: o turno é de quem está na frente agora, confirmado
+        # (memória e intimidade por pessoa; None = só as globais). Lido
+        # uma vez: prompt, memórias e gravação usam a mesma pessoa.
+        self._turn = {"person": self._person()}
+        person_id = self._person_id()
+        explicit = None
 
         try:
 
@@ -1141,10 +1290,17 @@ class ResponseGenerator:
                     memory_manager.process_interaction(
                         user_text=user_text,
                         assistant_text=response_text,
-                        extract_memories=False
+                        extract_memories=False,
+                        person_id=person_id
                     )
 
+                    self._note_turn(person_id)
+
                     return response_text
+
+            # "Lembra que X": gravado aqui, sem depender da marcação do
+            # LLM (que fica ignorada neste turno para não duplicar).
+            explicit = self._remember_request(user_text, person_id)
 
             messages = self.build_messages(
                 user_text
@@ -1215,8 +1371,12 @@ class ResponseGenerator:
             memory_manager.process_interaction(
                 user_text=user_text,
                 assistant_text=response_text,
-                tags=getattr(response_text, "tags", ())
+                tags=getattr(response_text, "tags", ()),
+                person_id=person_id,
+                skip_remember=explicit is not None
             )
+
+            self._note_turn(person_id)
 
             return response_text
 

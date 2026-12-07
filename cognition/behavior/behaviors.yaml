@@ -46,8 +46,14 @@
 #                    faces.ask_min_sightings aparições e pode ser
 #                    perguntado (faces.ask_cooldown_hours, ask_max). A
 #                    resposta ("sou o X", "X") dá o nome a ele.
+#     known_person   true: pessoa reconhecida com certeza, fora do
+#                    cooldown por pessoa (people.greet_cooldown_hours);
+#                    as falas vêm de variants pela faixa de intimidade
+#                    (visitante | desconhecido | conhecido | amigo |
+#                    proximo) com {nome}. false: ninguém reconhecido.
+#     min_event_age_s o evento do gatilho tem pelo menos esta idade
 #   variants         falas por chave em vez de templates (F3.10:
-#                    <traço>_up / <traço>_down)
+#                    <traço>_up / <traço>_down; F4 R2: faixa da intimidade)
 #
 # O peso de cada comportamento (0,5-1,5, aprendido pela reflexão diária
 # com a taxa de resposta) multiplica a prioridade na seleção.
@@ -67,6 +73,35 @@ behaviors:
       - "Bom diaaa! Olha, já tá claro lá fora!"
       - "Bom dia! Eu tava esperando alguém acordar."
 
+  # F4 R2: quem ele reconhece é cumprimentado pelo nome, do jeito da
+  # intimidade (variants por faixa; visitante sem nome: "oi de novo").
+  # Cooldown por pessoa em people.greet_cooldown_hours.
+  - id: cumprimentar_nome
+    trigger: person_appeared
+    priority: 72
+    cooldown_minutes: 5
+    emotion: feliz
+    conditions:
+      min_absence_s: 600
+      known_person: true
+    variants:
+      visitante:
+        - "Oi de novo!"
+        - "Ei, você de novo! Oi!"
+      desconhecido:
+        - "Ah, oi, {nome}. {saudacao}."
+        - "Oi, {nome}! {saudacao}!"
+      conhecido:
+        - "Oi, {nome}! {saudacao}!"
+        - "Ei, {nome}! Voltou!"
+      amigo:
+        - "{nome}! Voltou! Tava com saudade!"
+        - "Ei, {nome}! {saudacao}! Bora conversar?"
+      proximo:
+        - "{nome}!!! Até que enfim! Tava morrendo de saudade!"
+        - "Olha quem chegou! {nome}! {saudacao}, meu amigo!"
+
+  # Ninguém reconhecido (6 s para o reconhecimento chegar primeiro).
   - id: cumprimentar
     trigger: person_appeared
     priority: 70
@@ -74,6 +109,8 @@ behaviors:
     emotion: feliz
     conditions:
       min_absence_s: 600
+      known_person: false
+      min_event_age_s: 6
     templates:
       - "Oi! {saudacao}!"
       - "Ei, voltou! {saudacao}!"
@@ -255,3 +292,49 @@ behaviors:
       confidence_down:
         - "Ando meio inseguro esses dias, errei umas coisas... mas tô aprendendo."
         - "Acho que fiquei mais cuidadoso pra falar, depois de errar umas vezes."
+
+  # F4.5: percepção sonora (audio/perception/sound_monitor.py). Gatilhos
+  # novos: sound_loud (barulho súbito), music (música tocando há ~15 s),
+  # presence_hint (voz ou barulho com a câmera no escuro; só uma pista).
+  # As regras de convivência (silêncio, falas por hora, "fica quieto")
+  # valem igual.
+  - id: barulho
+    trigger: sound_loud
+    priority: 65
+    cooldown_minutes: 30
+    emotion: surpreso
+    effects: {curiosity: -10}
+    templates:
+      - "Opa! Que foi isso?"
+      - "Eita! Que barulho foi esse?"
+      - "Nossa, que susto! Caiu alguma coisa?"
+      - "Ué, que barulhão! Tá tudo bem aí?"
+
+  - id: musica
+    trigger: music
+    cost: llm
+    priority: 45
+    cooldown_minutes: 120
+    emotion: feliz
+    # Sem janela de continuação: a música entraria no microfone.
+    follow_up: false
+    effects: {boredom: -15}
+    instruction: >-
+      Tá tocando uma música na sala agora. Comente isso numa frase bem
+      curta e animada, do seu jeito de menino curioso (pode dizer que deu
+      vontade de dançar ou perguntar que música é). Não invente o nome
+      da música nem do cantor.
+    templates:
+      - "Ei, que música é essa? Gostei!"
+      - "Opa, música! Deu até vontade de dançar."
+      - "Hum, tô ouvindo uma música... é boa, hein!"
+
+  - id: alguem_no_escuro
+    trigger: presence_hint
+    priority: 40
+    cooldown_minutes: 90
+    emotion: curioso
+    templates:
+      - "Tem alguém aí? Tá escuro, não tô enxergando nada."
+      - "Ouvi um barulho... quem tá aí no escuro?"
+      - "Ei, tô ouvindo alguém! Acende a luz pra eu ver?"

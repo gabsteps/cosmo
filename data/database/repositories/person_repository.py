@@ -93,7 +93,72 @@ class PersonRepository:
             """
         )
 
+        # R2 (intimidade e cumprimento por pessoa): colunas novas,
+        # acrescentadas só se faltarem.
+        columns = {
+            row["name"]
+            for row in self.db.fetchall("PRAGMA table_info(persons)")
+        }
+
+        for name, ddl in (
+            ("intimacy", "REAL NOT NULL DEFAULT 0"),
+            ("intimacy_day", "TEXT"),
+            ("intimacy_today", "REAL NOT NULL DEFAULT 0"),
+            ("last_interaction", "REAL"),
+            ("last_greeted", "REAL"),
+        ):
+
+            if name in columns:
+                continue
+
+            try:
+
+                self.db.execute(
+                    f"ALTER TABLE persons ADD COLUMN {name} {ddl}"
+                )
+
+            except Exception as error:
+
+                # Outra thread criou antes (corrida): segue.
+                if "duplicate column" in str(error).lower():
+                    continue
+
+                raise
+
+            logger.info(f"Pessoas: coluna {name} criada (migração)")
+
+            if name == "intimacy":
+                self._seed_intimacy()
+
         self._schema_ready = True
+
+    def _seed_intimacy(self) -> None:
+
+        """
+        Só quando a coluna nasce: quem já tem nome começa em
+        people.seed_named_intimacy (padrão 55, "amigo"); visitantes em 0.
+        """
+
+        try:
+
+            from cosmo.core.config.settings_manager import config
+
+            seed = float(
+                config.get("people", "seed_named_intimacy", default=55)
+            )
+
+        except Exception:
+            seed = 55.0
+
+        cursor = self.db.execute(
+            "UPDATE persons SET intimacy = ? WHERE provisional = 0",
+            (seed,)
+        )
+
+        logger.info(
+            f"Pessoas: intimidade inicial {seed:g} para "
+            f"{cursor.rowcount} pessoa(s) com nome (migração)"
+        )
 
         return True
 
@@ -154,7 +219,61 @@ class PersonRepository:
             """
         )
 
-        return [dict(row) for row in rows]
+        people = [dict(row) for row in rows]
+
+        try:
+
+            counts = {
+                int(row["person_id"]): int(row["n"])
+                for row in self.db.fetchall(
+                    """
+                    SELECT person_id, COUNT(*) AS n FROM memories
+                    WHERE person_id IS NOT NULL GROUP BY person_id
+                    """
+                )
+            }
+
+        except Exception:
+            counts = {}
+
+        for person in people:
+            person["memories"] = counts.get(int(person["id"]), 0)
+
+        return people
+
+    def set_intimacy(
+        self,
+        person_id: int,
+        value: float,
+        day: str,
+        today: float,
+        last_interaction: float | None
+    ) -> None:
+
+        self.ensure_schema()
+
+        self.db.execute(
+            """
+            UPDATE persons
+            SET intimacy = ?, intimacy_day = ?, intimacy_today = ?,
+                last_interaction = ?
+            WHERE id = ?
+            """,
+            (float(value), day, float(today), last_interaction, int(person_id))
+        )
+
+    def mark_greeted(
+        self,
+        person_id: int,
+        now: float
+    ) -> None:
+
+        self.ensure_schema()
+
+        self.db.execute(
+            "UPDATE persons SET last_greeted = ? WHERE id = ?",
+            (now, int(person_id))
+        )
 
     def rename(
         self,
@@ -179,7 +298,7 @@ class PersonRepository:
 
     # Tabelas de outros módulos com person_id (memória F3.6, curiosidade
     # F3.8): seguem a pessoa no merge e somem junto no delete.
-    LINKED_TABLES = ("memories", "curiosities")
+    LINKED_TABLES = ("memories", "curiosities", "curiosity_person")
 
     def _linked(
         self,
@@ -244,9 +363,16 @@ class PersonRepository:
             (int(target_id), int(source_id))
         )
 
+        # OR IGNORE: o andamento da curiosidade é por (pergunta, pessoa);
+        # o que já existia em target fica e o de source é descartado.
         self._linked(
-            "UPDATE {table} SET person_id = ? WHERE person_id = ?",
+            "UPDATE OR IGNORE {table} SET person_id = ? WHERE person_id = ?",
             (int(target_id), int(source_id))
+        )
+
+        self._linked(
+            "DELETE FROM {table} WHERE person_id = ?",
+            (int(source_id),)
         )
 
         self.db.execute(

@@ -76,7 +76,10 @@ SYSTEM = (
     "\"amanhã\"). Não repita nem reformule as perguntas que já existem. Tipos: "
     "pessoa (sobre quem mora aqui), casa (bichos, lugares, rotina), "
     "palavra (palavras ou expressões que ele ouviu), visto (o que ele vê "
-    "por ali). Responda só com JSON, sem mais nada: "
+    "por ali). Pergunta sobre uma pessoa específica da lista de pessoas: "
+    "\"kind\": \"pessoa\" e \"pessoa_id\": o id dela (a pergunta é "
+    "feita a ela, em segunda pessoa). "
+    "Responda só com JSON, sem mais nada: "
     "[{{\"kind\": \"pessoa\", \"question\": \"...\"}}]. Se não houver "
     "nada bom, responda []."
 )
@@ -131,6 +134,13 @@ def parse_questions(text: str) -> list[tuple[str, str]]:
 
     """Resposta do LLM -> [(kind, question)] válidos (JSON tolerante)."""
 
+    return [(kind, question) for kind, question, _ in parse_questions_full(text)]
+
+
+def parse_questions_full(text: str) -> list[tuple[str, str, int | None]]:
+
+    """Como parse_questions, com o pessoa_id (ou None) de cada uma."""
+
     text = (text or "").strip()
 
     start = text.find("[")
@@ -179,7 +189,18 @@ def parse_questions(text: str) -> list[tuple[str, str]]:
         if not question.endswith("?"):
             question = question.rstrip(".!") + "?"
 
-        result.append((kind, question))
+        person_id = item.get("pessoa_id", item.get("person_id"))
+
+        try:
+            person_id = int(person_id) if person_id is not None else None
+
+        except (TypeError, ValueError):
+            person_id = None
+
+        if kind != "pessoa":
+            person_id = None
+
+        result.append((kind, question, person_id))
 
     return result
 
@@ -194,7 +215,8 @@ class CuriosityGenerator:
         now_fn=None,
         llm=None,
         reflection_day=None,
-        sources=None
+        sources=None,
+        persons=None
     ):
 
         settings = dict(DEFAULTS)
@@ -217,6 +239,8 @@ class CuriosityGenerator:
         self._reflection_day = reflection_day or self._evolution_day
         # sources() -> (aprendizados, falas): os testes injetam.
         self._sources = sources or self._read_sources
+        # persons() -> {id: nome} (F4 R2: perguntas para uma pessoa).
+        self._persons = persons or self._read_persons
 
         self._running = False
         self.last_result: dict | None = None
@@ -300,10 +324,17 @@ class CuriosityGenerator:
         self,
         learned: list[str],
         said: list[str],
-        existing: list[str]
+        existing: list[str],
+        persons: dict | None = None
     ) -> list[dict]:
 
-        lines = ["O QUE O COSMO JÁ APRENDEU:"]
+        lines = []
+
+        if persons:
+            lines.append("PESSOAS QUE ELE CONHECE (id: nome):")
+            lines += [f"- {pid}: {name}" for pid, name in persons.items()]
+
+        lines.append("O QUE O COSMO JÁ APRENDEU:")
         lines += [f"- {text}" for text in learned] or ["- (nada ainda)"]
 
         lines.append("O QUE O PESSOAL FALOU COM ELE (últimas 24 h):")
@@ -354,7 +385,16 @@ class CuriosityGenerator:
 
             return []
 
-        messages = self.build_messages(learned, said, active[:40])
+        try:
+            persons = dict(self._persons() or {})
+
+        except Exception as error:
+
+            logger.debug(f"Curiosidade: pessoas indisponíveis ({error})")
+
+            persons = {}
+
+        messages = self.build_messages(learned, said, active[:40], persons)
 
         try:
 
@@ -376,7 +416,11 @@ class CuriosityGenerator:
 
         added = []
 
-        for kind, question in parse_questions(text or ""):
+        for kind, question, person_id in parse_questions_full(text or ""):
+
+            # Só para uma pessoa que existe; senão vale para todo mundo.
+            if person_id is not None and person_id not in persons:
+                person_id = None
 
             if len(added) >= int(self.cfg["max_new"]):
                 break
@@ -389,9 +433,14 @@ class CuriosityGenerator:
                 normalize(question).encode("utf-8")
             ).hexdigest()[:12]
 
-            if manager.add_item(key, kind, question, source="llm"):
+            if manager.add_item(
+                key, kind, question, person_id=person_id, source="llm"
+            ):
                 existing.append(question)
-                added.append({"key": key, "kind": kind, "question": question})
+                added.append({
+                    "key": key, "kind": kind, "question": question,
+                    "person_id": person_id,
+                })
 
         retired = manager.repo.retire_excess(int(self.cfg["max_active"]))
 
@@ -424,8 +473,14 @@ class CuriosityGenerator:
             conversation_repository
         )
 
+        names = self._read_persons()
+
         learned = [
-            str(row["content"])
+            (
+                f"({names[row['person_id']]}) {row['content']}"
+                if row["person_id"] in names
+                else str(row["content"])
+            )
             for row in memory_repository.get_memories_by_category("learned")
         ][:int(self.cfg["learned_limit"])]
 
@@ -438,6 +493,26 @@ class CuriosityGenerator:
         ]
 
         return learned, said
+
+    @staticmethod
+    def _read_persons() -> dict:
+
+        """Pessoas nomeadas {id: nome} (visitantes não entram)."""
+
+        try:
+
+            from cosmo.data.database.repositories.person_repository import (
+                person_repository
+            )
+
+            return {
+                int(person["id"]): person["name"]
+                for person in person_repository.list()
+                if not person.get("provisional")
+            }
+
+        except Exception:
+            return {}
 
     @staticmethod
     def _evolution_day() -> str | None:

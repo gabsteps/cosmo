@@ -365,7 +365,68 @@ def _person_out(
         "criada_em": person.get("created_at"),
         "perguntas": int(person.get("ask_count") or 0),
         "na_frente": person["id"] == current_id,
+        "memorias": int(person.get("memories") or 0),
+        **_intimacy_out(person),
     }
+
+
+def _intimacy_out(person: dict) -> dict:
+
+    try:
+
+        from cosmo.cognition.people.intimacy import intimacy, BAND_LABELS
+
+        value = intimacy.value(person["id"])
+
+        return {
+            "intimidade": round(value, 1),
+            "faixa": BAND_LABELS[intimacy.band(value)],
+        }
+
+    except Exception:
+        return {"intimidade": None, "faixa": None}
+
+
+@app.get("/api/persons/{person_id}/memories")
+async def api_person_memories(
+    person_id: int
+):
+
+    from cosmo.data.database.repositories.memory_repository import (
+        memory_repository as repo
+    )
+
+    rows = repo.scoped_memories(person_id, limit=200)
+
+    return JSONResponse(
+        jsonable_encoder([
+            {
+                "id": row["id"],
+                "categoria": row["category"],
+                "conteudo": row["content"],
+                "importancia": row["importance"],
+                "criada_em": row["created_at"],
+            }
+            for row in rows
+        ])
+    )
+
+
+@app.delete("/api/memories/{memory_id}")
+async def api_memory_delete(
+    memory_id: int
+):
+
+    from cosmo.data.database.repositories.memory_repository import (
+        memory_repository as repo
+    )
+
+    if repo.get(memory_id) is None:
+        return JSONResponse({"erro": "memória não encontrada"}, status_code=404)
+
+    repo.delete_memory(memory_id)
+
+    return JSONResponse({"ok": True, "id": memory_id})
 
 
 @app.get("/api/persons")

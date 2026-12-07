@@ -71,13 +71,18 @@ async def main():
     )
 
     assert llm_provider.calls == 0
-    assert "esqueci" in response
+
+    # F4 R2: sem pessoa confirmada pelo rosto não apaga nada (nunca as
+    # globais); com pessoa, só as dela (test_people_r2).
+    assert "quem é você" in response.lower(), response
 
     memories = memory_repository.get_user_memories(
         user_id
     )
 
-    assert len(memories) == 0
+    assert len(memories) == 1
+
+    memory_manager.clear_user_memory()
 
     response = await response_generator.generate(
         user_text="o que você lembra sobre mim?",

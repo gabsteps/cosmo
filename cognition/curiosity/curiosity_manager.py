@@ -44,6 +44,21 @@ from cosmo.data.database.repositories.curiosity_repository import (
 
 DEFAULT_CATALOG_PATH = Path(__file__).resolve().parent / "curiosities.yaml"
 
+
+def _current_person_id() -> int | None:
+
+    """
+    Pessoa confirmada agora ("certo" + rosto visto há pouco), sem
+    carregar a visão se não estiver; "acho que é" não conta.
+    """
+
+    import sys
+
+    module = sys.modules.get("cosmo.vision.recognition.identity")
+    identity = getattr(module, "face_identity", None) if module else None
+
+    return identity.confirmed_person_id() if identity is not None else None
+
 KINDS = ("pessoa", "casa", "palavra", "visto")
 
 OUTCOME_ASKED = "asked"
@@ -100,7 +115,8 @@ class CuriosityManager:
         clock=time.time,
         rng: random.Random | None = None,
         catalog_path=None,
-        memory=None
+        memory=None,
+        person_getter=None
     ):
 
         settings = dict(DEFAULTS)
@@ -123,6 +139,8 @@ class CuriosityManager:
             or DEFAULT_CATALOG_PATH
         )
         self._memory = memory
+        # Quem está na frente (F4 R2): perguntas "pessoa" são por pessoa.
+        self._person_getter = person_getter or _current_person_id
 
         # {"id", "key", "kind", "question", "person_id", "spoken", "at"}
         self.pending: dict | None = None
@@ -294,6 +312,14 @@ class CuriosityManager:
         if self.pending is not None or now < self.next_allowed_at:
             return None
 
+        if person_id is None:
+
+            try:
+                person_id = self._person_getter()
+
+            except Exception:
+                person_id = None
+
         try:
             items = self.repo.askable(now, person_id)
 
@@ -319,7 +345,9 @@ class CuriosityManager:
             "key": item["key"],
             "kind": item["kind"],
             "question": item["question"],
-            "person_id": item["person_id"],
+            # Para quem é (a memória do aprendizado vai para esta pessoa).
+            "person_id": item.get("target_person_id", item["person_id"]),
+            "per_person": bool(item.get("per_person")),
         }
 
     def has_question(
@@ -340,13 +368,13 @@ class CuriosityManager:
 
         now = self.clock() if now is None else now
 
-        row = self.repo.get(item["id"])
+        row = self._progress(item)
         attempts = int(row["attempts"] if row else 0) + 1
 
         # Se o Cosmo reiniciar com ela pendente, volta como "sem
         # resposta clara".
-        self.repo.update(
-            item["id"],
+        self._update(
+            item,
             attempts=attempts,
             asked_at=now,
             last_outcome=OUTCOME_ASKED,
@@ -443,8 +471,8 @@ class CuriosityManager:
             min_length=LEARNED_MIN_CHARS
         )
 
-        self.repo.update(
-            item["id"],
+        self._update(
+            item,
             status=STATUS_LEARNED,
             last_outcome=OUTCOME_LEARNED,
             answered_at=now,
@@ -548,8 +576,8 @@ class CuriosityManager:
 
         try:
 
-            self.repo.update(
-                item["id"],
+            self._update(
+                item,
                 status=STATUS_DROPPED if give_up else STATUS_OPEN,
                 last_outcome=outcome,
                 cooldown_until=now + self._retry_seconds(outcome)
@@ -573,6 +601,32 @@ class CuriosityManager:
             f"Curiosidade: {item['key']} {outcome}"
             + (" (desistiu da pergunta)" if give_up else "")
         )
+
+    def _progress(
+        self,
+        item: dict
+    ):
+
+        """Andamento da pergunta (com a pessoa, se for por pessoa)."""
+
+        if item.get("per_person") and item.get("person_id") is not None:
+            return self.repo.get_person(item["id"], item["person_id"])
+
+        return self.repo.get(item["id"])
+
+    def _update(
+        self,
+        item: dict,
+        **fields
+    ) -> None:
+
+        if item.get("per_person") and item.get("person_id") is not None:
+
+            self.repo.update_person(item["id"], item["person_id"], **fields)
+
+            return
+
+        self.repo.update(item["id"], **fields)
 
     def _retry_seconds(
         self,

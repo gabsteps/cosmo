@@ -281,16 +281,40 @@ class PromptBuilder:
         now: datetime | None = None,
         since_last_seconds: float | None = None,
         world: str = "",
-        avoid: str = ""
+        avoid: str = "",
+        offsets: dict | None = None,
+        person_line: str = ""
     ) -> str:
+
+        """
+        offsets/person_line (F4 R2): o jeito com quem está na frente,
+        pela intimidade. Os offsets mexem nos traços só neste prompt (a
+        personalidade global não muda) e a linha vem logo depois.
+        """
 
         world, avoid = fit_extras(world, avoid)
 
+        parameters = self._parameters(persona)
+
+        if offsets:
+
+            parameters = {
+                name: max(0, min(100, int(value) + int(offsets.get(name, 0))))
+                for name, value in parameters.items()
+            }
+
         sections = [
             self.static_prefix(persona),
-            self._current_style_line(
-                self._parameters(persona),
-                header="Seu jeito agora (vale mais que o resto)"
+            "\n".join(
+                part
+                for part in (
+                    self._current_style_line(
+                        parameters,
+                        header="Seu jeito agora (vale mais que o resto)"
+                    ),
+                    (person_line or "").strip(),
+                )
+                if part
             ),
         ]
 

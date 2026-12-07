@@ -3,14 +3,16 @@ O Cosmo fala o resultado do cadastro de rosto (F4.1), com frases locais
 (sem LLM): deu certo -> "Pronto, agora eu te conheço, X!"; faltou
 amostra ou acabou o prazo -> "Não consegui te ver direito...".
 
-Não fala por cima de nada: espera o runtime ficar idle e sem sessão de
-conversa (a janela de continuação do "esse sou eu" costuma estar aberta
-quando o cadastro termina). Depois de faces.announce_wait_seconds sem
-brecha, desiste (só no log).
+Não fala por cima de nada: espera o runtime ficar idle, sem sessão de
+conversa e com alguém presente (a conversa do "esse sou eu" costuma
+estar aberta quando o cadastro termina: ele fala no fim dela, ou na
+próxima brecha). Vale por faces.announce_wait_seconds (10 min); depois
+disso desiste (só no log).
 """
 
 import asyncio
 import random
+import sys
 import time
 
 from cosmo.core.config.settings_manager import (
@@ -38,8 +40,8 @@ FAIL_REPLIES = (
     "Hum, não deu pra te ver bem. Chega mais pertinho e fala seu nome de novo?",
 )
 
-DEFAULT_WAIT_SECONDS = 30.0
-POLL_SECONDS = 0.5
+DEFAULT_WAIT_SECONDS = 600.0
+POLL_SECONDS = 1.0
 
 
 def message_for(
@@ -66,6 +68,13 @@ def _can_speak() -> bool:
     from cosmo.core.runtime.runtime_state import runtime_state
 
     if runtime_state.mode != runtime_state.IDLE:
+        return False
+
+    # Saiu da frente da câmera: espera voltar (dentro da validade).
+    module = sys.modules.get("cosmo.cognition.behavior.behavior_engine")
+    engine = getattr(module, "behavior_engine", None) if module else None
+
+    if engine is not None and getattr(engine, "present", None) is False:
         return False
 
     try:

@@ -514,6 +514,9 @@ def test_catalog_and_vision_events():
     asyncio.run(engine.on_person_left({"at": clock.t, "duration_s": 60}))
     clock.advance(15 * 60)
     asyncio.run(engine.on_person_appeared({"at": clock.t, "face_count": 1}))
+    # F4 R2: o cumprimento sem nome espera 6 s pelo reconhecimento.
+    assert tick(engine) is None
+    clock.advance(6)
     result = tick(engine)
     assert result.id == "cumprimentar", result
     assert "bom dia" in engine._speaker.calls[-1][1].lower()
@@ -574,6 +577,7 @@ def test_catalog_and_vision_events():
     # sem PERSON_LEFT): não é chegada, não cumprimenta de novo.
     engine7, clock7 = make_engine(hour=15, catalog=catalog)
     asyncio.run(engine7.on_person_appeared({"face_count": 1}))
+    clock7.advance(6)
     assert tick(engine7).id == "cumprimentar"
     clock7.advance(600)
     asyncio.run(engine7.on_presence_unknown(

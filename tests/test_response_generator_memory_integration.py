@@ -41,6 +41,12 @@ class MockLLMProvider:
 
 async def main():
 
+    from cosmo.core.config.settings_manager import config
+
+    # Parte da injeção geral desligada (o settings liga na F4 R2; o
+    # caminho ligado e por pessoa está em test_people_r2).
+    config.data["memory"]["retrieval_enabled"] = False
+
     user_id = memory_manager.default_user_id
 
     conversation_manager.clear()

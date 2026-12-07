@@ -311,6 +311,28 @@ wakeword:
   # false, só a contagem de palavras e o pico.
   log_unheard_text: false
 
+# F4.5: percepção sonora no stream do microfone (sem stream próprio),
+# só com o runtime em idle e resume_after_seconds depois de qualquer
+# fala/TTS. Calibração com áudio sintético e Piper: porta/objeto caindo
+# (RMS ~2000, crista 5,6-9) detectado; grito/fala alta (crista 3-4,5) não;
+# música (similaridade espectral 0,85-0,91, sem pausas) sai em ~13 s;
+# fala contínua (similaridade ~0,6, 28% de quedas) não vira música.
+# Demais limiares: DEFAULTS em audio/perception/sound_monitor.py.
+sound:
+  enabled: true
+  resume_after_seconds: 2.0
+  loud_min_rms: 1500
+  loud_factor: 12
+  loud_min_crest: 5.0
+  loud_min_flatness: 0.2
+  loud_cooldown_seconds: 30
+  music_window_seconds: 15
+  music_min_similarity: 0.75
+  music_stop_seconds: 10
+  long_silence_seconds: 600
+  hint_cooldown_seconds: 60
+  summary_interval_seconds: 60
+
 tts:
   engine: piper
   language: pt
@@ -463,9 +485,9 @@ faces:
   enroll_samples: 8
   enroll_min_samples: 5
   enroll_timeout_seconds: 30
-  # Fim do cadastro: ele fala o resultado quando ficar livre (idle e sem
-  # conversa); desiste depois deste tempo sem brecha.
-  announce_wait_seconds: 30
+  # Fim do cadastro: ele fala o resultado no fim da conversa ou na
+  # próxima brecha (idle, sem conversa, alguém presente); vale por isto.
+  announce_wait_seconds: 600
   max_samples_per_person: 20
   # "Quem é você?" (comportamento quem_e_voce) para visitante visto em
   # ask_min_sightings aparições; no máximo ask_max vezes, com intervalo.
@@ -475,6 +497,33 @@ faces:
   ask_max: 3
   # Por quanto tempo a resposta ("sou o X", "X") vale como o nome.
   answer_ttl_seconds: 60
+
+
+# Pessoas (F4 R2): intimidade por pessoa (0-100, no banco) e cumprimento
+# pelo nome. Sobe devagar com conversas (sessão + turnos + minutos),
+# memórias e aprendizados, até daily_cap por dia; cai devagar depois de
+# decay_after_days sem conversa. Faixas: desconhecido < 15 <= conhecido
+# < 40 <= amigo < 70 <= próximo. A faixa muda o jeito dele com a pessoa
+# (offsets nos traços e 1 linha no prompt); a reflexão das 4h é global.
+people:
+  intimacy_enabled: true
+  session_points: 1.0
+  turn_points: 0.4
+  max_turns: 6
+  minute_points: 0.3
+  max_minutes: 10
+  memory_points: 1.0
+  learned_points: 1.5
+  daily_cap: 5.0
+  decay_after_days: 14
+  decay_per_day: 0.3
+  bands: [15, 40, 70]
+  # Na migração (só quando a coluna nasce), quem já tem nome começa
+  # aqui (55 = "amigo"); visitantes começam em 0.
+  seed_named_intimacy: 55
+  # Cumprimento pelo nome (cumprimentar_nome): no máximo 1 por pessoa
+  # neste intervalo.
+  greet_cooldown_hours: 3
 
 
 # Conversa (F3.1): depois de responder, o Cosmo continua ouvindo por
@@ -630,11 +679,15 @@ memory:
   max_conversation_history: 20
   # F3.5 (adiada): memórias gerais relevantes à fala (SQLite FTS5) no
   # prompt. Desligado até a memória por pessoa (F3.6/F4.1).
-  retrieval_enabled: false
+  # F3.5/F3.6 (ligado na F4 R2): memórias relevantes à fala (SQLite FTS5)
+  # no prompt, só as de quem está na frente (reconhecimento facial) e as
+  # globais, nunca as de outra pessoa.
+  retrieval_enabled: true
   retrieval_limit: 5
-  # F3.5: pede ao LLM a marcação "[lembrar: ...]" no fim da resposta
-  # (saída estruturada, sem regex). Desligado por enquanto.
-  extraction_enabled: false
+  # Pede ao LLM a marcação "[lembrar: ...]" no fim da resposta (saída
+  # estruturada) e grava "lembra que X" direto. A memória vai para quem
+  # está na frente no turno (ou global, sem ninguém reconhecido).
+  extraction_enabled: true
   # F3.8: aprendizados da curiosidade relevantes à fala (FTS5) entram
   # no prompt, até learned_limit.
   learned_enabled: true

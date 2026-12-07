@@ -12,6 +12,14 @@ Tabela curiosities (criada sob demanda, idempotente):
   | runtime (add_item de outro módulo);
 - cooldown_until: epoch antes do qual não pergunta de novo;
 - attempts / last_outcome: asked | ignored | declined | unclear | learned.
+
+Por pessoa (F4 R2): pergunta do tipo "pessoa" sem person_id é um modelo
+que vale para cada pessoa reconhecida; o andamento com cada uma fica em
+curiosity_person (mesmos campos). A mesma pergunta pode ir a pessoas
+diferentes, nunca de novo à mesma depois de aprendida. Pergunta com
+person_id é só daquela pessoa. Na migração, as já aprendidas com dono
+passam para curiosity_person; as aprendidas sem dono (antes da F4) não
+são reperguntadas.
 """
 
 import time
@@ -73,7 +81,117 @@ class CuriosityRepository:
             """
         )
 
+        created = self.db.fetchone(
+            "SELECT 1 FROM sqlite_master WHERE name = 'curiosity_person'"
+        ) is None
+
+        self.db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS curiosity_person (
+                curiosity_id INTEGER NOT NULL,
+                person_id INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'open',
+                attempts INTEGER NOT NULL DEFAULT 0,
+                cooldown_until REAL NOT NULL DEFAULT 0,
+                last_outcome TEXT,
+                asked_at REAL,
+                answered_at REAL,
+                memory_id INTEGER,
+                PRIMARY KEY (curiosity_id, person_id)
+            )
+            """
+        )
+
+        if created:
+            self._seed_person_progress()
+
         self._ready = True
+
+    def _seed_person_progress(self) -> None:
+
+        """
+        Migração: pergunta "pessoa" já aprendida cuja memória tem dono
+        vira aprendida para aquela pessoa (não volta a ser perguntada).
+        """
+
+        try:
+
+            self.db.execute(
+                """
+                INSERT OR IGNORE INTO curiosity_person(
+                    curiosity_id, person_id, status, attempts,
+                    last_outcome, asked_at, answered_at, memory_id)
+                SELECT c.id, m.person_id, 'learned', c.attempts,
+                       'learned', c.asked_at, c.answered_at, c.memory_id
+                FROM curiosities c
+                JOIN memories m ON m.id = c.memory_id
+                WHERE c.kind = 'pessoa' AND c.person_id IS NULL
+                AND c.status = 'learned' AND m.person_id IS NOT NULL
+                """
+            )
+
+        except Exception:
+            # Banco sem memories (testes): nada a semear.
+            pass
+
+    # ---------------------------------------------------------
+    # Por pessoa (F4 R2)
+    # ---------------------------------------------------------
+
+    def get_person(
+        self,
+        item_id: int,
+        person_id: int
+    ):
+
+        self.ensure_table()
+
+        return self.db.fetchone(
+            """
+            SELECT * FROM curiosity_person
+            WHERE curiosity_id = ? AND person_id = ?
+            """,
+            (item_id, person_id)
+        )
+
+    def update_person(
+        self,
+        item_id: int,
+        person_id: int,
+        **fields
+    ) -> None:
+
+        self.ensure_table()
+
+        allowed = {
+            "status", "attempts", "cooldown_until", "last_outcome",
+            "asked_at", "answered_at", "memory_id",
+        }
+
+        fields = {
+            key: value
+            for key, value in fields.items()
+            if key in allowed
+        }
+
+        self.db.execute(
+            """
+            INSERT OR IGNORE INTO curiosity_person(curiosity_id, person_id)
+            VALUES(?, ?)
+            """,
+            (item_id, person_id)
+        )
+
+        if fields:
+
+            self.db.execute(
+                f"""
+                UPDATE curiosity_person
+                SET {', '.join(f'{key} = ?' for key in fields)}
+                WHERE curiosity_id = ? AND person_id = ?
+                """,
+                (*fields.values(), item_id, person_id)
+            )
 
     def add(
         self,
@@ -207,22 +325,63 @@ class CuriosityRepository:
         person_id: int | None = None
     ) -> list:
 
-        """Abertas e fora do cooldown, menos tentativas primeiro."""
+        """
+        Abertas e fora do cooldown, menos tentativas primeiro. Modelos
+        "pessoa" (sem person_id) só com alguém reconhecido, pelo
+        andamento com aquela pessoa (per_person=True no item).
+        """
 
         self.ensure_table()
 
         now = time.time() if now is None else now
 
-        return self.db.fetchall(
+        rows = self.db.fetchall(
             """
             SELECT * FROM curiosities
-            WHERE status = 'open'
-            AND cooldown_until <= ?
-            AND (person_id IS NULL OR person_id = ?)
+            WHERE (person_id IS NULL OR person_id = ?)
+            AND status = 'open'
             ORDER BY attempts ASC, id ASC
             """,
-            (now, person_id)
+            (person_id,)
         )
+
+        items = []
+
+        for row in rows:
+
+            item = dict(row)
+            template = item["kind"] == "pessoa" and item["person_id"] is None
+
+            if template:
+
+                if person_id is None:
+                    continue
+
+                progress = self.get_person(item["id"], person_id)
+
+                if progress is not None and (
+                    progress["status"] != "open"
+                    or float(progress["cooldown_until"]) > now
+                ):
+                    continue
+
+                item["attempts"] = int(progress["attempts"]) if progress else 0
+                item["per_person"] = True
+                item["target_person_id"] = person_id
+
+            else:
+
+                if item["status"] != "open" or float(item["cooldown_until"]) > now:
+                    continue
+
+                item["per_person"] = False
+                item["target_person_id"] = item["person_id"]
+
+            items.append(item)
+
+        items.sort(key=lambda item: (int(item["attempts"]), int(item["id"])))
+
+        return items
 
     def update(
         self,

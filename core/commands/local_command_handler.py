@@ -89,6 +89,24 @@ def format_duration(total_seconds) -> str:
     return f"{', '.join(parts[:-1])} e {parts[-1]}"
 
 
+def _current_person_id() -> int | None:
+
+    """Pessoa confirmada ("certo" + rosto visto há pouco) ou None."""
+
+    try:
+
+        from cosmo.vision.recognition.identity import face_identity
+
+        return face_identity.confirmed_person_id()
+
+    except Exception:
+        return None
+
+
+# "Esquece tudo sobre mim" sem saber quem é: não apaga nada.
+FORGET_WHO = "Hum, quem é você mesmo? Chega mais perto pra eu te ver."
+
+
 class LocalCommandHandler:
 
     def handle(
@@ -286,8 +304,10 @@ class LocalCommandHandler:
         self
     ) -> str:
 
+        # As de quem está na frente (F4 R2); sem ninguém, as globais.
         memories = memory_manager.get_recent_memories(
-            limit=10
+            limit=10,
+            person_id=_current_person_id()
         )
 
         if not memories:
@@ -323,7 +343,16 @@ class LocalCommandHandler:
         self
     ) -> str:
 
-        count = memory_manager.clear_all_memories()
+        # Só as de quem está na frente, confirmado pelo rosto; nunca as
+        # globais nem as de outra pessoa.
+        person_id = _current_person_id()
+
+        if person_id is None:
+            return FORGET_WHO
+
+        count = memory_manager.clear_all_memories(
+            person_id
+        )
 
         if count == 0:
             return (
