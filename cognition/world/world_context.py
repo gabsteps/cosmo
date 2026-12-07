@@ -14,6 +14,11 @@ from cosmo.core.logger.logger_manager import logger
 
 PRESENT_TEXT = "Tem alguém na sua frente agora."
 
+# F4.1: com o reconhecimento facial, pelo nome.
+KNOWN_TEXT = "{name} está na sua frente agora."
+MAYBE_TEXT = "Acho que é {name} na sua frente agora."
+PROVISIONAL_TEXT = "Tem alguém na sua frente que você já viu, mas não sabe o nome."
+
 MOOD_TEXTS = {
     "sonolento": "Você tá com sono.",
     "entediado": "Você tá entediado.",
@@ -23,6 +28,7 @@ MOOD_TEXTS = {
 MAX_CHARS = 138
 
 _ENGINE_MODULE = "cosmo.cognition.behavior.behavior_engine"
+_IDENTITY_MODULE = "cosmo.vision.recognition.identity"
 
 
 def _loaded_engine():
@@ -34,16 +40,28 @@ def _loaded_engine():
     return getattr(module, "behavior_engine", None) if module else None
 
 
+def _current_person():
+
+    """Pessoa reconhecida agora, se a visão já carregou (nunca a cria)."""
+
+    module = sys.modules.get(_IDENTITY_MODULE)
+    identity = getattr(module, "face_identity", None) if module else None
+
+    return identity.current_person() if identity is not None else None
+
+
 class WorldContext:
 
     def __init__(
         self,
         weather=None,
-        engine_getter=None
+        engine_getter=None,
+        person_getter=None
     ):
 
         self._weather = weather
         self.engine_getter = engine_getter or _loaded_engine
+        self.person_getter = person_getter or _current_person
 
     @property
     def weather(self):
@@ -61,9 +79,38 @@ class WorldContext:
         engine = self._engine()
 
         if engine is not None and getattr(engine, "present", None) is True:
-            return PRESENT_TEXT
+            return self.who() or PRESENT_TEXT
 
         return ""
+
+    def who(self) -> str:
+
+        """Quem está na frente pelo nome (F4.1); "" se não se sabe."""
+
+        try:
+            person = self.person_getter()
+
+        except Exception as error:
+
+            logger.debug(f"Contexto: reconhecimento indisponível: {error}")
+
+            return ""
+
+        if not person:
+            return ""
+
+        if person.get("provisional"):
+            return PROVISIONAL_TEXT
+
+        name = person.get("name") or ""
+
+        if not name:
+            return ""
+
+        if person.get("confidence") == "acho":
+            return MAYBE_TEXT.format(name=name)
+
+        return KNOWN_TEXT.format(name=name)
 
     def mood(self) -> str:
 

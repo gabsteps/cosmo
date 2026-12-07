@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block page_title %}Pessoas{% endblock %}
+{% block page_subtitle %}Quem o Cosmo reconhece pelo rosto (só embeddings, nenhuma foto){% endblock %}
+
+{% block content %}
+<section class="card persons-page">
+    <div class="page-card-header">
+        <div>
+            <h2>Pessoas</h2>
+            <p class="section-subtitle">
+                Provisória = rosto que ele já viu, mas ainda não sabe o nome.
+                Cada rosto tem seu id; o nome não identifica ninguém (nome
+                repetido aparece como "Gabriel #3"). Renomear nunca junta
+                pessoas; "Juntar com…" junta de propósito, escolhendo o id.
+                Apagar remove a pessoa, as amostras do rosto e as memórias dela.
+            </p>
+        </div>
+
+        <div id="persons-status" class="inline-status">
+            Carregando...
+        </div>
+    </div>
+
+    <div class="stats-list" id="persons-recognition">
+        <div class="stat-row">
+            <span class="stat-label">Na frente agora</span>
+            <span class="stat-value" id="persons-current">-</span>
+        </div>
+        <div class="stat-row">
+            <span class="stat-label">Cadastro em andamento</span>
+            <span class="stat-value" id="persons-enrollment">-</span>
+        </div>
+        <div class="stat-row">
+            <span class="stat-label">Último cadastro</span>
+            <span class="stat-value" id="persons-last-enrollment">-</span>
+        </div>
+    </div>
+
+    <div class="inspector-toolbar">
+        <button id="persons-refresh">Atualizar</button>
+    </div>
+
+    <div id="persons-output">
+        <div class="empty-state">Nenhuma pessoa carregada.</div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/persons.js?v=20261206-f41"></script>
+{% endblock %}

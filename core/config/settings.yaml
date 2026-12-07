@@ -316,6 +316,13 @@ vision:
   # Idade (s) a partir da qual a imagem mostrada na WebUI é marcada velha.
   snapshot_stale_seconds: 30
   face_detection_enabled: true
+  # F4.1: yunet (cv2.dnn, modelo em models/faces) | haar (antigo, com a
+  # checagem de olhos). Sem o arquivo do YuNet, volta ao Haar sozinho.
+  face_detector_backend: yunet
+  face_yunet_model: cosmo/models/faces/face_detection_yunet_2023mar.onnx
+  face_yunet_score_threshold: 0.75
+  # O YuNet roda numa cópia com esta largura (320 = 6-9 ms no i3).
+  face_yunet_input_width: 320
   face_required_quality: true
   face_scale_factor: 1.05
   face_min_neighbors: 5
@@ -334,6 +341,54 @@ vision:
   face_preprocess_enabled: true
   face_clahe_clip_limit: 2.0
   face_clahe_tile_grid_size: 8
+
+
+# Reconhecimento facial (F4.1): SFace (cv2.dnn) sobre os rostos do YuNet.
+# Tudo local: só embeddings no banco (tabelas persons/face_embeddings),
+# nenhuma foto. A captura já é 640x480; o YuNet usa uma cópia de 320 px e
+# o SFace recorta o rosto do frame inteiro (colorido, se a câmera der).
+faces:
+  recognition_enabled: true
+  sface_model: cosmo/models/faces/face_recognition_sface_2021dec.onnx
+  color: true
+  # Só reconhece rosto com pelo menos isto de largura (~1,5 m).
+  min_face_px: 80
+  recognize_fps: 1.0
+  # Cosseno >= threshold: é a pessoa; entre maybe_threshold e threshold:
+  # "acho que é"; abaixo: desconhecido. Confirma após confirm_frames
+  # resultados iguais seguidos.
+  threshold: 0.42
+  maybe_threshold: 0.30
+  confirm_frames: 2
+  # max (maior cosseno) | top3 (média dos 3 maiores da pessoa)
+  match: top3
+  # Amostra boa: nitidez do rosto alinhado (variância do Laplaciano) e
+  # score do YuNet.
+  min_sharpness: 25
+  min_detection_score: 0.85
+  # Rosto desconhecido recorrente vira "visitante N" (pessoa provisória).
+  provisional_enabled: true
+  provisional_min_samples: 4
+  provisional_max_samples: 10
+  max_provisional: 20
+  # Voltar depois disto sem ser visto conta como nova aparição.
+  sighting_gap_seconds: 600
+  # Cadastro por voz ("esse sou eu, X"): amostras alvo/mínimo e prazo.
+  enroll_samples: 8
+  enroll_min_samples: 5
+  enroll_timeout_seconds: 30
+  # Fim do cadastro: ele fala o resultado quando ficar livre (idle e sem
+  # conversa); desiste depois deste tempo sem brecha.
+  announce_wait_seconds: 30
+  max_samples_per_person: 20
+  # "Quem é você?" (comportamento quem_e_voce) para visitante visto em
+  # ask_min_sightings aparições; no máximo ask_max vezes, com intervalo.
+  ask_name_enabled: true
+  ask_min_sightings: 2
+  ask_cooldown_hours: 6
+  ask_max: 3
+  # Por quanto tempo a resposta ("sou o X", "X") vale como o nome.
+  answer_ttl_seconds: 60
 
 
 # Conversa (F3.1): depois de responder, o Cosmo continua ouvindo por

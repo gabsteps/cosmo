@@ -106,6 +106,16 @@ class CameraManager:
             "grayscale"
         )
 
+        # F4.1: o SFace usa o frame colorido (mesmo com grayscale); a
+        # detecção e o resto da visão seguem com o cinza.
+        self.keep_color = (
+            config.get("faces", "recognition_enabled", default=True)
+            is not False
+            and config.get("faces", "color", default=True) is not False
+        )
+
+        self.last_color_frame = None
+
         self.snapshot_path = config.get(
             "vision",
             "snapshot_path"
@@ -896,6 +906,12 @@ class CameraManager:
                 return None
 
             self._available = True
+
+            self.last_color_frame = (
+                frame
+                if self.keep_color and len(frame.shape) == 3
+                else None
+            )
 
             if self.grayscale and len(frame.shape) == 3:
 

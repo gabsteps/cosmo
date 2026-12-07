@@ -41,6 +41,11 @@
 #                    entra no lugar de {pergunta} na instruction e vira
 #                    a fala de reserva. Intervalo, recusa e "agora não"
 #                    ficam no settings.yaml (curiosity:)
+#     unknown_person true: um visitante recorrente (pessoa provisória,
+#                    F4.1) está na frente, já foi visto em
+#                    faces.ask_min_sightings aparições e pode ser
+#                    perguntado (faces.ask_cooldown_hours, ask_max). A
+#                    resposta ("sou o X", "X") dá o nome a ele.
 #   variants         falas por chave em vez de templates (F3.10:
 #                    <traço>_up / <traço>_down)
 #
@@ -74,6 +79,21 @@ behaviors:
       - "Ei, voltou! {saudacao}!"
       - "Olha quem apareceu! {saudacao}!"
       - "{saudacao}! Tava com saudade, sabia?"
+
+  # F4.1: rosto que ele já viu outras vezes, mas não sabe de quem é.
+  - id: quem_e_voce
+    trigger: tick
+    priority: 60
+    cooldown_minutes: 30
+    emotion: curioso
+    conditions:
+      present: true
+      min_silence_s: 60
+      unknown_person: true
+    templates:
+      - "Ei... quem é você? Acho que eu ainda não sei seu nome."
+      - "Oi! Eu já te vi por aqui... qual é o seu nome?"
+      - "Ei, você! Como é que você se chama?"
 
   - id: quem_ta_ai
     trigger: motion

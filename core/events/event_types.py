@@ -59,6 +59,16 @@ PRESENCE_UNKNOWN = "presence_unknown"
 # ver): a presença recomeça de "absent". Payload: at, face_count (0),
 # state ("absent"), unknown_s (quanto tempo ficou desconhecido, ou None).
 PRESENCE_RESTORED = "presence_restored"
+# Reconhecimento facial (F4.1): a pessoa na frente da câmera mudou (ou a
+# certeza subiu de "acho" para "certo"). Payload: at, person_id, name,
+# provisional (visitante N sem nome), confidence (certo|acho),
+# similarity (cosseno do SFace) e source (reconhecimento | cadastro |
+# novo_visitante | nome).
+PERSON_RECOGNIZED = "person_recognized"
+# Fim do cadastro de rosto por voz (F4.1). Payload: at, status (ok |
+# incompleto | erro), name, person_id, samples e known (a pessoa já
+# tinha nome antes). O Cosmo fala o resultado quando o runtime fica idle.
+FACE_ENROLLMENT_FINISHED = "face_enrollment_finished"
 
 
 # =========================

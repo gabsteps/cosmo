@@ -1041,6 +1041,25 @@ class ResponseGenerator:
 
             return False
 
+    def _introduction(
+        self,
+        user_text: str
+    ) -> str | None:
+
+        try:
+
+            from cosmo.cognition.people.introductions import (
+                introductions
+            )
+
+            return introductions.handle_text(user_text)
+
+        except Exception as error:
+
+            logger.warning(f"Apresentação não tratada: {error}")
+
+            return None
+
     # Comandos que apagam/desligam: na janela de continuação (sem wake
     # word) só valem se a pessoa chamou "cosmo" na frase.
     DESTRUCTIVE_COMMANDS = {
@@ -1070,6 +1089,22 @@ class ResponseGenerator:
             return fallback_manager.stt_empty()
 
         try:
+
+            # F4.1: "esse sou eu, Gabriel", "não, eu sou X" e a resposta
+            # ao "quem é você?" são tratados aqui, sem LLM.
+            intro_reply = self._introduction(user_text)
+
+            if intro_reply:
+
+                conversation_manager.add_user_message(
+                    user_text
+                )
+
+                conversation_manager.add_assistant_message(
+                    intro_reply
+                )
+
+                return Reply(intro_reply, "feliz")
 
             local_command = local_command_parser.parse(
                 user_text

@@ -157,7 +157,8 @@ class BehaviorEngine:
         rng: random.Random | None = None,
         weights=None,
         perception=None,
-        curiosity=None
+        curiosity=None,
+        people=None
     ):
 
         settings = dict(DEFAULTS)
@@ -211,6 +212,10 @@ class BehaviorEngine:
         # F3.8: lista de curiosidades (next_question / mark_asked).
         self._curiosity = curiosity
         self._curiosity_item: dict | None = None
+
+        # F4.1: "quem é você?" (ask_candidate / mark_asked).
+        self._people = people
+        self._people_item: dict | None = None
 
         now = self.clock()
 
@@ -859,6 +864,33 @@ class BehaviorEngine:
 
             return None
 
+    def _people_source(self):
+
+        if self._people is not None:
+            return self._people
+
+        from cosmo.cognition.people.introductions import (
+            introductions
+        )
+
+        return introductions
+
+    def _unknown_person(
+        self,
+        now: float
+    ) -> dict | None:
+
+        try:
+            return self._people_source().ask_candidate(now)
+
+        except Exception as error:
+
+            logger.debug(
+                f"BehaviorEngine: reconhecimento indisponível: {error}"
+            )
+
+            return None
+
     def _eligible(
         self,
         behavior: Behavior,
@@ -963,6 +995,15 @@ class BehaviorEngine:
             self._curiosity_question(ctx.now) is None
         ):
             return False
+
+        if conditions.get("unknown_person"):
+
+            person = self._unknown_person(ctx.now)
+
+            if person is None:
+                return False
+
+            self._people_item = person
 
         return True
 
@@ -1078,6 +1119,22 @@ class BehaviorEngine:
                 )
 
             self._curiosity_item = None
+
+        if behavior.conditions.get("unknown_person") and self._people_item:
+
+            try:
+                self._people_source().mark_asked(
+                    self._people_item["id"],
+                    now
+                )
+
+            except Exception as error:
+
+                logger.warning(
+                    f"BehaviorEngine: pergunta do nome não registrada: {error}"
+                )
+
+            self._people_item = None
 
         if behavior.variants and self._perception_key:
 

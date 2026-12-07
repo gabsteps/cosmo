@@ -32,6 +32,7 @@ from cosmo.core.events.event_types import (
     VISION_FRAME_CAPTURED,
     PERSON_APPEARED,
     PERSON_LEFT,
+    PERSON_RECOGNIZED,
     MOTION_DETECTED,
     PRESENCE_UNKNOWN as PRESENCE_UNKNOWN_EVENT,
     PRESENCE_RESTORED,
@@ -44,6 +45,10 @@ from cosmo.vision.camera.camera_manager import (
 from cosmo.vision.presence import (
     PresenceTracker,
     PRESENCE_UNKNOWN,
+)
+
+from cosmo.vision.recognition.identity import (
+    face_identity
 )
 
 
@@ -100,10 +105,13 @@ class VisionStream:
         self,
         camera=None,
         clock=time.monotonic,
-        wall_clock=time.time
+        wall_clock=time.time,
+        identity=None
     ):
 
         self.camera = camera or camera_manager
+        # F4.1: quem é o rosto (None nos testes antigos = sem reconhecimento).
+        self.identity = identity if identity is not None else face_identity
         self._clock = clock
         self._wall = wall_clock
 
@@ -287,6 +295,11 @@ class VisionStream:
             else self.face_fps_idle
         )
 
+        if self._enrolling():
+
+            # Cadastro de rosto (F4.1): amostras na cadência do stream.
+            face_interval = 1.0 / self.stream_fps
+
         # Meio tick de folga: com 4 fps, rosto a 2 fps cai a cada 2 ticks
         # (e não a cada 3 por causa do atraso do sleep).
         slack = 0.5 / self.stream_fps
@@ -322,6 +335,7 @@ class VisionStream:
                 motion = False
 
         faces = None
+        detection = None
 
         if face_due:
 
@@ -357,6 +371,10 @@ class VisionStream:
             dark=self._dark
         )
 
+        events.extend(
+            self._recognize(frame, detection, events)
+        )
+
         if snapshot_due:
 
             self._last_snapshot = now
@@ -388,6 +406,58 @@ class VisionStream:
                 )
 
         return {"ok": True, "events": events}
+
+    def _enrolling(self) -> bool:
+
+        return getattr(self.identity, "enrollment", None) is not None
+
+    def _recognize(
+        self,
+        frame,
+        detection: dict | None,
+        presence_events: list
+    ) -> list:
+
+        """
+        Reconhecimento (F4.1) no rosto detectado neste tick. A pessoa
+        some quando a presença acaba (saiu ou escureceu).
+        """
+
+        identity = self.identity
+
+        if identity is None:
+            return []
+
+        if any(
+            name in (PERSON_LEFT, PRESENCE_UNKNOWN_EVENT)
+            for name, _ in presence_events
+        ):
+            identity.reset("presença")
+
+        usable = (
+            detection is not None
+            and detection.get("detection_ready")
+            and not detection.get("skipped")
+            and detection.get("face_count")
+        )
+
+        color = getattr(self.camera, "last_color_frame", None)
+
+        try:
+
+            return identity.observe(
+                color if color is not None else frame,
+                detection if usable else None,
+                self._wall()
+            )
+
+        except Exception as error:
+
+            logger.warning(
+                f"Visão contínua: reconhecimento falhou: {error!r}"
+            )
+
+            return []
 
     def _update_dark(
         self,
@@ -633,6 +703,7 @@ class VisionStream:
 
             if name in (
                 PERSON_APPEARED,
+                PERSON_RECOGNIZED,
                 PERSON_LEFT,
                 MOTION_DETECTED,
                 PRESENCE_UNKNOWN_EVENT,
@@ -679,7 +750,19 @@ class VisionStream:
             "face_fps_active": self.face_fps_active,
             "face_fps_idle": self.face_fps_idle,
             "presence": self.presence.snapshot(),
+            "recognition": self._recognition_snapshot(),
         }
+
+    def _recognition_snapshot(self) -> dict | None:
+
+        try:
+            return self.identity.snapshot() if self.identity else None
+
+        except Exception as error:
+
+            logger.debug(f"Reconhecimento: snapshot indisponível: {error}")
+
+            return None
 
 
 vision_stream = VisionStream()

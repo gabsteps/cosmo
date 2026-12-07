@@ -1020,7 +1020,10 @@ def test_face_detector_scaled_detection():
     fake = FakeClassifier()
     original = face_detector.classifier
     original_eyes = face_detector.eye_validation_enabled
+    original_backend = face_detector.backend
 
+    # Caminho do Haar (fallback sem o YuNet, F4.1).
+    face_detector.backend = "haar"
     face_detector.classifier = fake
     face_detector.eye_validation_enabled = False
 
@@ -1081,6 +1084,7 @@ def test_face_detector_scaled_detection():
 
         face_detector.classifier = original
         face_detector.eye_validation_enabled = original_eyes
+        face_detector.backend = original_backend
 
     print("FaceDetector: Haar em 320x240, retângulos de volta a 640x480: ok")
 

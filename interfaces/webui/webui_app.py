@@ -339,6 +339,157 @@ def _decode_event_payload(
 
         return payload
 
+# =========================
+# PESSOAS (F4.1)
+# =========================
+
+def _person_out(
+    person: dict,
+    current_id: int | None,
+    repeated: set
+) -> dict:
+
+    # O nome não identifica ninguém: nome repetido aparece com o id.
+    name = person["name"]
+    duplicate = name.lower() in repeated
+
+    return {
+        "id": person["id"],
+        "nome": name,
+        "rotulo": f"{name} #{person['id']}" if duplicate else name,
+        "nome_repetido": duplicate,
+        "provisoria": bool(person.get("provisional")),
+        "amostras": int(person.get("samples") or 0),
+        "aparicoes": int(person.get("sightings") or 0),
+        "visto_em": person.get("last_seen"),
+        "criada_em": person.get("created_at"),
+        "perguntas": int(person.get("ask_count") or 0),
+        "na_frente": person["id"] == current_id,
+    }
+
+
+@app.get("/api/persons")
+async def api_persons():
+
+    from cosmo.data.database.repositories.person_repository import (
+        person_repository
+    )
+
+    from cosmo.vision.recognition.identity import face_identity
+
+    status = face_identity.snapshot()
+    current = status.get("current") or {}
+    people = person_repository.list()
+
+    names = [person["name"].lower() for person in people]
+    repeated = {name for name in names if names.count(name) > 1}
+
+    return JSONResponse(
+        jsonable_encoder(
+            {
+                "pessoas": [
+                    _person_out(person, current.get("person_id"), repeated)
+                    for person in people
+                ],
+                "reconhecimento": status,
+            }
+        )
+    )
+
+
+@app.post("/api/persons/{person_id}/rename")
+async def api_person_rename(
+    person_id: int,
+    request: Request
+):
+
+    from cosmo.data.database.repositories.person_repository import (
+        person_repository
+    )
+    from cosmo.vision.recognition.identity import face_identity
+
+    try:
+        body = await request.json()
+
+    except Exception:
+        body = {}
+
+    raw = str((body or {}).get("nome") or "").strip()[:60]
+
+    if not raw:
+        return JSONResponse({"erro": "nome vazio"}, status_code=400)
+
+    if person_repository.get(person_id) is None:
+        return JSONResponse({"erro": "pessoa não encontrada"}, status_code=404)
+
+    # Pela WebUI vale qualquer nome digitado (só limpa espaços). Nome
+    # repetido é permitido: renomear nunca junta pessoas.
+    name = " ".join(raw.split())
+
+    final_id = face_identity.rename(person_id, name)
+
+    return JSONResponse({"ok": True, "id": final_id, "nome": name})
+
+
+@app.post("/api/persons/{person_id}/merge")
+async def api_person_merge(
+    person_id: int,
+    request: Request
+):
+
+    """Junta esta pessoa em outra (ação explícita; esta some)."""
+
+    from cosmo.vision.recognition.identity import face_identity
+
+    try:
+        body = await request.json()
+        target_id = int((body or {}).get("com"))
+
+    except Exception:
+        return JSONResponse({"erro": "informe o id da outra pessoa"}, status_code=400)
+
+    try:
+        final_id = face_identity.merge(person_id, target_id)
+
+    except ValueError as error:
+        return JSONResponse({"erro": str(error)}, status_code=400)
+
+    return JSONResponse({"ok": True, "id": final_id})
+
+
+@app.delete("/api/persons/{person_id}")
+async def api_person_delete(
+    person_id: int
+):
+
+    from cosmo.data.database.repositories.person_repository import (
+        person_repository
+    )
+    from cosmo.vision.recognition.identity import face_identity
+
+    if person_repository.get(person_id) is None:
+        return JSONResponse({"erro": "pessoa não encontrada"}, status_code=404)
+
+    face_identity.forget(person_id)
+
+    return JSONResponse({"ok": True, "id": person_id})
+
+
+@app.get("/pessoas")
+async def persons_page(
+    request: Request
+):
+
+    return templates.TemplateResponse(
+        request,
+        "persons.html",
+        {
+            "request": request,
+            "active_page": "persons"
+        }
+    )
+
+
 @app.get("/api/vision/status")
 async def api_vision_status():
 

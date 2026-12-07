@@ -55,6 +55,8 @@ CONDITIONS = (
     "self_perception",
     # F3.8: tem pergunta da lista de curiosidades para fazer agora.
     "curiosity",
+    # F4.1: um visitante recorrente sem nome está na frente.
+    "unknown_person",
 )
 
 

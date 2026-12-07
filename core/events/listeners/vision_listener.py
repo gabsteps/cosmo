@@ -129,3 +129,44 @@ async_event_bus.subscribe(
     PRESENCE_RESTORED,
     on_presence_restored
 )
+
+
+# =========================
+# RECONHECIMENTO (F4.1)
+# =========================
+
+from cosmo.core.events.event_types import (
+    PERSON_RECOGNIZED
+)
+
+
+async def on_person_recognized(data):
+
+    data = data or {}
+
+    logger.info(
+        f"Pessoa reconhecida: {data.get('name')} "
+        f"(id {data.get('person_id')}, {data.get('confidence')}, "
+        f"{data.get('source')})"
+    )
+
+
+async_event_bus.subscribe(
+    PERSON_RECOGNIZED,
+    on_person_recognized
+)
+
+
+# Fim do cadastro de rosto: o Cosmo fala o resultado quando puder.
+from cosmo.core.events.event_types import (
+    FACE_ENROLLMENT_FINISHED
+)
+
+from cosmo.cognition.people.announcer import (
+    on_enrollment_finished
+)
+
+async_event_bus.subscribe(
+    FACE_ENROLLMENT_FINISHED,
+    on_enrollment_finished
+)

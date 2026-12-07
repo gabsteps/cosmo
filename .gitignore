@@ -26,3 +26,6 @@ data/state/personality_signals.jsonl
 data/state/personality_reflections.jsonl
 data/state/recent_phrases.json
 data/state/recent_phrases.json.tmp
+
+# Modelos do rosto (F4.1): baixados à parte (ver models/faces/README.md).
+models/faces/*.onnx

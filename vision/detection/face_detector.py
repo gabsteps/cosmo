@@ -15,6 +15,23 @@ from cosmo.vision.analysis.vision_analyzer import (
     _read_blur_threshold
 )
 
+BASE_DIR = Path(__file__).resolve().parents[3]
+
+BACKEND_YUNET = "yunet"
+BACKEND_HAAR = "haar"
+
+DEFAULT_YUNET_MODEL = "cosmo/models/faces/face_detection_yunet_2023mar.onnx"
+
+
+def resolve_model_path(value) -> Path:
+
+    """Caminho da config: absoluto ou relativo ao pai do pacote cosmo."""
+
+    path = Path(str(value))
+
+    return path if path.is_absolute() else BASE_DIR / path
+
+
 # Piso histórico de nitidez para rodar o Haar. Se vision.blur_threshold for
 # configurado abaixo dele, o piso acompanha o limiar para não bloquear
 # frames que o analisador já aceitou.
@@ -218,7 +235,45 @@ class FaceDetector:
             )
         )
 
-        if self.classifier.empty():
+        # F4.1: YuNet (cv2.dnn) no lugar do Haar + olhos. Sem o modelo,
+        # volta ao Haar com um WARNING (a presença continua funcionando).
+        self.backend = str(
+            config.get(
+                "vision",
+                "face_detector_backend",
+                default=BACKEND_YUNET
+            )
+            or BACKEND_YUNET
+        ).lower()
+
+        self.yunet_score_threshold = float(
+            config.get(
+                "vision",
+                "face_yunet_score_threshold",
+                default=0.75
+            )
+        )
+
+        self.yunet_input_width = int(
+            config.get(
+                "vision",
+                "face_yunet_input_width",
+                default=320
+            )
+        )
+
+        self.yunet = None
+        self._yunet_size = None
+
+        if self.backend == BACKEND_YUNET:
+
+            self.yunet = self._load_yunet()
+
+            if self.yunet is None:
+
+                self.backend = BACKEND_HAAR
+
+        if self.backend != BACKEND_YUNET and self.classifier.empty():
 
             self.enabled = False
 
@@ -234,7 +289,18 @@ class FaceDetector:
 
             self.eye_validation_enabled = False
 
-        if self.enabled:
+        if self.enabled and self.backend == BACKEND_YUNET:
+
+            logger.info(
+                f"FaceDetector carregado: YuNet ({self.yunet_model_path.name}), "
+                f"entrada {self.yunet_input_width}px, "
+                f"score>={self.yunet_score_threshold}, "
+                f"min_size={self.min_size}, "
+                f"min_area_ratio={self.min_area_ratio}, "
+                f"max_results={self.max_results}"
+            )
+
+        elif self.enabled:
 
             logger.info(
                 f"FaceDetector carregado: "
@@ -341,6 +407,15 @@ class FaceDetector:
                     skipped=True,
                     skip_reason=skip_reason
                 )
+
+        if self.backend == BACKEND_YUNET and self.yunet is not None:
+
+            return self._detect_yunet(
+                frame,
+                log=log,
+                min_size=min_size,
+                min_area_ratio=min_area_ratio
+            )
 
         try:
 
@@ -495,6 +570,225 @@ class FaceDetector:
                 last_error=str(
                     error
                 )
+            )
+
+    # =========================
+    # YUNET (F4.1)
+    # =========================
+
+    def _load_yunet(self):
+
+        self.yunet_model_path = resolve_model_path(
+            config.get(
+                "vision",
+                "face_yunet_model",
+                default=DEFAULT_YUNET_MODEL
+            )
+            or DEFAULT_YUNET_MODEL
+        )
+
+        if not self.yunet_model_path.exists():
+
+            logger.warning(
+                f"YuNet não encontrado em {self.yunet_model_path}; "
+                f"detecção facial volta ao Haar"
+            )
+
+            return None
+
+        try:
+
+            return cv2.FaceDetectorYN.create(
+                str(self.yunet_model_path),
+                "",
+                (320, 240),
+                self.yunet_score_threshold,
+                0.3,
+                50
+            )
+
+        except Exception as error:
+
+            logger.warning(
+                f"YuNet não carregou ({error}); detecção facial volta ao Haar"
+            )
+
+            return None
+
+    def _detect_yunet(
+        self,
+        frame,
+        log,
+        min_size: int | None = None,
+        min_area_ratio: float | None = None
+    ) -> dict:
+
+        """
+        YuNet numa cópia de ~320 px de largura (6-9 ms no i3); caixas e
+        pontos (olhos, nariz, boca) voltam à escala do frame original.
+        Cada rosto leva "confidence" (score do YuNet) e "landmarks" (a
+        linha crua de 15 valores, para o alinhamento do SFace).
+        """
+
+        try:
+
+            image = frame
+
+            if len(image.shape) == 2:
+
+                image = cv2.cvtColor(
+                    image,
+                    cv2.COLOR_GRAY2BGR
+                )
+
+            frame_height, frame_width = image.shape[:2]
+            frame_area = frame_width * frame_height
+
+            scale = 1.0
+
+            if 0 < self.yunet_input_width < frame_width:
+
+                scale = self.yunet_input_width / float(frame_width)
+
+                image = cv2.resize(
+                    image,
+                    None,
+                    fx=scale,
+                    fy=scale,
+                    interpolation=cv2.INTER_AREA
+                )
+
+            height, width = image.shape[:2]
+
+            if self._yunet_size != (width, height):
+
+                self.yunet.setInputSize(
+                    (width, height)
+                )
+
+                self._yunet_size = (width, height)
+
+            _, found = self.yunet.detect(
+                image
+            )
+
+            min_size = int(
+                min_size or self.min_size
+            )
+
+            raw_faces = []
+
+            for row in (found if found is not None else []):
+
+                values = [float(value) / scale for value in row[:14]]
+                values.append(float(row[14]))
+
+                face = self._normalize_face(
+                    values[:4]
+                )
+
+                face["confidence"] = round(values[14], 3)
+                face["landmarks"] = values
+
+                raw_faces.append(
+                    face
+                )
+
+            accepted_faces = []
+            rejected_faces = []
+
+            for face in raw_faces:
+
+                reason = None
+
+                if face["width"] < min_size:
+
+                    reason = "too_small"
+
+                else:
+
+                    reason = self._get_filter_reason(
+                        face,
+                        frame_width=frame_width,
+                        frame_height=frame_height,
+                        frame_area=frame_area,
+                        min_area_ratio=min_area_ratio
+                    )
+
+                    # Caixa do YuNet é mais alta que larga (~0,75-0,9):
+                    # só a proporção absurda conta.
+                    if reason in ("too_narrow", "too_wide"):
+                        reason = None
+
+                if reason:
+
+                    self._reject_face(
+                        face,
+                        reason
+                    )
+
+                    rejected_faces.append(
+                        face
+                    )
+
+                    continue
+
+                face["score"] = self._score_face(
+                    face,
+                    frame_width=frame_width,
+                    frame_height=frame_height
+                )
+
+                accepted_faces.append(
+                    face
+                )
+
+            accepted_faces.sort(
+                key=lambda face: face.get("score", 0.0),
+                reverse=True
+            )
+
+            if self.max_results and self.max_results > 0:
+
+                accepted_faces = accepted_faces[: int(self.max_results)]
+
+            largest_face = accepted_faces[0] if accepted_faces else None
+
+            log(
+                f"Face detection (YuNet): raw={len(raw_faces)}, "
+                f"accepted={len(accepted_faces)}, "
+                f"rejected={len(rejected_faces)}, "
+                f"largest={_short(largest_face)}"
+            )
+
+            return {
+                "enabled": True,
+                "detection_ready": True,
+                "skipped": False,
+                "skip_reason": None,
+                "face_detected": bool(accepted_faces),
+                "face_count": len(accepted_faces),
+                "raw_face_count": len(raw_faces),
+                "filtered_out_count": len(rejected_faces),
+                "faces": accepted_faces,
+                "raw_faces": raw_faces,
+                "rejected_faces": rejected_faces,
+                "largest_face": largest_face,
+                "last_error": None,
+                "backend": BACKEND_YUNET,
+            }
+
+        except Exception as error:
+
+            logger.exception(
+                f"Erro na detecção facial (YuNet): {error}"
+            )
+
+            return self._empty_result(
+                detection_ready=False,
+                skipped=False,
+                skip_reason=None,
+                last_error=str(error)
             )
 
     def _is_detection_allowed(
@@ -1113,6 +1407,19 @@ class FaceDetector:
             "largest_face": None,
             "last_error": last_error,
         }
+
+
+def _short(face: dict | None) -> dict | None:
+
+    """Rosto para o log, sem os 15 números dos pontos."""
+
+    if not face:
+        return None
+
+    return {
+        key: face.get(key)
+        for key in ("x", "y", "width", "height", "confidence")
+    }
 
 
 face_detector = FaceDetector()
