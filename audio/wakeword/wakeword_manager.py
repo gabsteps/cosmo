@@ -377,7 +377,8 @@ class WakewordManager:
 
             return
 
-        if not is_final or not text.strip():
+        # Com a gramática (F4.3), ruído vira só "[unk]": não loga.
+        if not is_final or not text.replace("[unk]", "").strip():
             return
 
         now = time.monotonic()

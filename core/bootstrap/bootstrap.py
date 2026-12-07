@@ -690,6 +690,24 @@ class Bootstrap:
                 f"Falha ao encerrar clientes do LLM: {error}"
             )
 
+        # Cliente HTTP do STT no Groq (F4.2).
+        try:
+
+            from cosmo.audio.stt.groq_stt import (
+                groq_stt
+            )
+
+            await asyncio.wait_for(
+                groq_stt.aclose(),
+                timeout=3
+            )
+
+        except Exception as error:
+
+            logger.warning(
+                f"Falha ao encerrar o cliente do STT: {error}"
+            )
+
         try:
 
             await face_controller.close()

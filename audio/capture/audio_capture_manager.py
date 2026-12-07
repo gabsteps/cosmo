@@ -22,6 +22,10 @@ from cosmo.audio.input.microphone_stream import (
     microphone_stream
 )
 
+from cosmo.audio.vad.vad_engine import (
+    vad_engine
+)
+
 
 # Sem nenhum chunk do microfone por este tempo, a captura
 # termina com o que tiver (microfone caiu ou está reabrindo).
@@ -78,7 +82,10 @@ class AudioCaptureManager:
 
     """
     Grava a fala a partir do serviço de microfone (não abre
-    stream próprio) até detectar silêncio pelo RMS filtrado.
+    stream próprio) até detectar silêncio. O início da fala é pelo
+    RMS filtrado; o fim (F4.4), pelo VAD WebRTC (chunk sem voz ou
+    abaixo de vad_min_rms conta como silêncio), com fallback para o
+    RMS se o VAD não estiver disponível ou falhar.
     """
 
     def __init__(self):
@@ -163,6 +170,61 @@ class AudioCaptureManager:
             self.sample_rate /
             self.chunk_size
         )
+
+        # F4.4: "vad" (fim da fala pelo VAD WebRTC) ou "rms".
+        self.end_of_speech = str(
+            config.get(
+                "audio",
+                "end_of_speech",
+                default="vad"
+            )
+            or "rms"
+        ).strip().lower()
+
+        self.vad_speech_ratio = float(
+            config.get(
+                "audio",
+                "vad_speech_ratio",
+                default=0.5
+            )
+        )
+
+        self.vad_min_rms = float(
+            config.get(
+                "audio",
+                "vad_min_rms",
+                default=180
+            )
+            or 0.0
+        )
+
+        # Piso do VAD também relativo ao limiar: max(vad_min_rms,
+        # fator x limiar RMS). TV/voz ao fundo abaixo dele é silêncio.
+        self.vad_min_rms_ratio = float(
+            config.get(
+                "audio",
+                "vad_min_rms_ratio",
+                default=0.6
+            )
+            or 0.0
+        )
+
+        # Teto de chunks seguidos abaixo do limiar RMS mantidos só
+        # pelo VAD: voz ao fundo não segura a captura até o máximo.
+        self.vad_max_quiet_chunks = chunks_for(
+            float(
+                config.get(
+                    "audio",
+                    "vad_max_quiet_seconds",
+                    default=3.0
+                )
+                or 0.0
+            ),
+            self.sample_rate,
+            self.chunk_size
+        )
+
+        self.vad = vad_engine
 
         self.microphone = microphone_stream
 
@@ -327,9 +389,35 @@ class AudioCaptureManager:
             self.silence_threshold
         )
 
+        use_vad = (
+            self.end_of_speech == "vad"
+            and self.vad is not None
+            and self.vad.available
+        )
+
+        vad_floor = max(
+            self.vad_min_rms,
+            self.vad_min_rms_ratio * threshold
+        )
+
+        # Chunks seguidos abaixo do limiar mantidos só pelo VAD.
+        quiet_chunks = 0
+
+        end_label = (
+            f"VAD (voz >= {self.vad_speech_ratio:.0%}, RMS >= "
+            f"{vad_floor:.0f}, até "
+            f"{self.vad_max_quiet_chunks * self.chunk_size / self.sample_rate:.1f}s "
+            f"abaixo de {threshold:.0f})"
+            if use_vad
+            else "RMS"
+        )
+
+        vad_failures = 0
+
         logger.info(
             f"Captura iniciada "
-            f"(aguardando silêncio, limiar RMS {threshold:.0f}, "
+            f"(aguardando silêncio, fim da fala por {end_label}, "
+            f"limiar RMS {threshold:.0f}, "
             f"pré-roll {preroll_chunks} chunk(s), sem fala em "
             f"{no_speech_timeout_seconds:g}s, ignora o início "
             f"{ignore_start_seconds:g}s)"
@@ -377,7 +465,39 @@ class AudioCaptureManager:
                 volume
             )
 
-            if volume >= threshold:
+            if speech_detected and use_vad:
+
+                # Fim da fala pelo VAD; falha -> RMS neste chunk.
+                ratio = self.vad.speech_ratio(
+                    chunk.filtered
+                )
+
+                if ratio is None:
+
+                    vad_failures += 1
+
+                    is_speech = volume >= threshold
+
+                else:
+
+                    is_speech = (
+                        ratio >= self.vad_speech_ratio
+                        and volume >= vad_floor
+                    )
+
+                    if volume >= threshold:
+
+                        quiet_chunks = 0
+
+                    elif is_speech:
+
+                        quiet_chunks += 1
+
+            else:
+
+                is_speech = volume >= threshold
+
+            if is_speech:
 
                 speech_detected = True
                 silent_chunks = 0
@@ -410,6 +530,22 @@ class AudioCaptureManager:
 
                 break
 
+            if (
+                use_vad
+                and self.vad_max_quiet_chunks > 0
+                and quiet_chunks >= self.vad_max_quiet_chunks
+            ):
+
+                # Só o VAD segurava (voz baixa demais, provável fundo).
+                logger.info(
+                    f"Captura: {quiet_chunks} chunks seguidos abaixo do "
+                    f"limiar RMS só com o VAD; encerrando como silêncio"
+                )
+
+                stop_reason = "silêncio"
+
+                break
+
         live_chunks = recorded_chunks - min(
             preroll_chunks,
             recorded_chunks
@@ -433,12 +569,20 @@ class AudioCaptureManager:
             else "sem fala"
         )
 
+        if vad_failures:
+
+            logger.warning(
+                f"VAD falhou em {vad_failures} chunk(s) da captura "
+                f"({self.vad.error!r}); usado o RMS neles"
+            )
+
         logger.info(
             f"Captura encerrada por {stop_reason}: "
             f"{live_chunks * chunk_seconds:.1f}s, {speech_info}, "
             f"{recorded_chunks} chunks (pré-roll {preroll_chunks}), "
             f"pico RMS filtrado {peak_rms:.0f}, ruído de fundo "
             f"{'?' if noise_floor is None else f'{noise_floor:.0f}'}"
+            f"{', fim pelo VAD' if use_vad else ''}"
         )
 
         return CaptureResult(

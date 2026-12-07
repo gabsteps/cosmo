@@ -28,14 +28,21 @@ class STTManager:
 
         started_at = time.perf_counter()
 
-        # Vosk em thread (stt_engine): não bloqueia o event loop.
+        # Groq Whisper, com o Vosk (em thread) de reserva: não
+        # bloqueia o event loop.
         text = await stt_engine.transcribe(
             file_path
         )
 
+        source = getattr(
+            stt_engine,
+            "last_source",
+            None
+        ) or "?"
+
         logger.info(
             f"Texto reconhecido em "
-            f"{time.perf_counter() - started_at:.2f}s: {text}"
+            f"{time.perf_counter() - started_at:.2f}s ({source}): {text}"
         )
 
         await async_event_bus.emit(

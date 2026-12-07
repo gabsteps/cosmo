@@ -10,6 +10,10 @@ from cosmo.core.config.settings_manager import (
     config
 )
 
+from cosmo.core.logger.logger_manager import (
+    logger
+)
+
 
 class WakewordEngine:
 
@@ -36,6 +40,59 @@ class WakewordEngine:
                 "wakeword",
                 "words"
             )
+        )
+
+        # F4.3: gramática restrita (wake words + iscas + "[unk]") no
+        # lugar do vocabulário completo: ~1/18 da CPU e o "cosmo" não
+        # vira "gosma/no/bom". Iscas (grammar_decoys) são palavras
+        # parecidas que nunca acordam: sem elas, "como"/"gosto" viram
+        # "cosmo" (falso positivo).
+        self.grammar_enabled = (
+            config.get(
+                "wakeword",
+                "grammar",
+                default=True
+            )
+            is not False
+        )
+
+        decoys = [
+            str(word).lower().strip()
+            for word in (
+                config.get(
+                    "wakeword",
+                    "grammar_decoys",
+                    default=None
+                )
+                or ()
+            )
+            if str(word).strip()
+            and self._normalize(str(word)) not in self.wake_words
+        ]
+
+        self.grammar = list(
+            dict.fromkeys(
+                [
+                    str(word).lower().strip()
+                    for word in config.get(
+                        "wakeword",
+                        "words"
+                    )
+                ]
+                + decoys
+                + ["[unk]"]
+            )
+        )
+
+        # Confiança mínima do Vosk na wake word (só no resultado
+        # final, com a gramática). 0 = sem checagem.
+        self.min_confidence = float(
+            config.get(
+                "wakeword",
+                "min_confidence",
+                default=0.0
+            )
+            or 0.0
         )
 
         self.energy_threshold = (
@@ -75,14 +132,51 @@ class WakewordEngine:
         self
     ) -> None:
 
-        self.recognizer = KaldiRecognizer(
-            self.model,
-            self.sample_rate
-        )
+        self.recognizer = self._new_recognizer()
 
         self._silence_grace_remaining = 0
 
         self._last_result = None
+
+        # Áudio aceito sem resultado final ainda.
+        self._pending_audio = False
+
+    def _new_recognizer(
+        self
+    ):
+
+        if self.grammar_enabled:
+
+            try:
+
+                recognizer = KaldiRecognizer(
+                    self.model,
+                    self.sample_rate,
+                    json.dumps(
+                        self.grammar,
+                        ensure_ascii=False
+                    )
+                )
+
+                if self.min_confidence > 0:
+                    recognizer.SetWords(True)
+
+                return recognizer
+
+            except Exception as error:
+
+                # Sem gramática dali em diante (vocabulário completo).
+                self.grammar_enabled = False
+
+                logger.warning(
+                    f"Gramática da wake word recusada pelo Vosk "
+                    f"({error!r}); usando o vocabulário completo"
+                )
+
+        return KaldiRecognizer(
+            self.model,
+            self.sample_rate
+        )
 
     def take_last_result(
         self
@@ -141,33 +235,30 @@ class WakewordEngine:
 
         else:
 
+            if self._pending_audio and self._force_final():
+
+                # Fim da carência de silêncio: fecha o resultado na
+                # hora (o endpoint do Vosk pede ~1 s de silêncio e o
+                # gate para de alimentar antes disso).
+                self._pending_audio = False
+
+                return self._final_result(
+                    self.recognizer.FinalResult()
+                )
+
             return None
 
         if self.recognizer.AcceptWaveform(
             audio_data
         ):
 
-            result = json.loads(
+            self._pending_audio = False
+
+            return self._final_result(
                 self.recognizer.Result()
             )
 
-            text = result.get(
-                "text",
-                ""
-            )
-
-            self._last_result = (
-                text,
-                True
-            )
-
-            detected_word = self._detect_word_from_text(
-                text
-            )
-
-            # Sem reset aqui: o WakewordManager reinicia o
-            # recognizer ao se reinscrever no microfone.
-            return detected_word
+        self._pending_audio = True
 
         if self.require_final_result:
 
@@ -186,6 +277,16 @@ class WakewordEngine:
             text
         )
 
+        if detected_word and self._force_final():
+
+            # Parcial não traz confiança: fecha o resultado na hora
+            # (latência do parcial) e confere a confiança no final.
+            self._pending_audio = False
+
+            return self._final_result(
+                self.recognizer.FinalResult()
+            )
+
         if detected_word:
 
             self._last_result = (
@@ -193,6 +294,74 @@ class WakewordEngine:
                 False
             )
 
+        return detected_word
+
+    def _force_final(
+        self
+    ) -> bool:
+
+        return self.require_final_result or (
+            self.grammar_enabled
+            and self.min_confidence > 0
+        )
+
+    def _final_result(
+        self,
+        raw: str
+    ) -> str | None:
+
+        result = json.loads(
+            raw
+        )
+
+        text = result.get(
+            "text",
+            ""
+        )
+
+        self._last_result = (
+            text,
+            True
+        )
+
+        detected_word = self._detect_word_from_text(
+            text
+        )
+
+        if (
+            detected_word
+            and self.grammar_enabled
+            and self.min_confidence > 0
+        ):
+
+            confidence = max(
+                (
+                    float(item.get("conf") or 0.0)
+                    for item in result.get("result") or ()
+                    if self._normalize(item.get("word", ""))
+                    == detected_word
+                ),
+                default=0.0
+            )
+
+            if confidence < self.min_confidence:
+
+                # Sempre em INFO (calibração), sem o resto do texto.
+                logger.info(
+                    f"Wake word rejeitada por confiança: "
+                    f"{detected_word} {confidence:.2f} < "
+                    f"{self.min_confidence:.2f}"
+                )
+
+                self._last_result = (
+                    f"{text} (confiança {confidence:.2f})",
+                    True
+                )
+
+                detected_word = None
+
+        # Sem reset aqui: o WakewordManager reinicia o
+        # recognizer ao se reinscrever no microfone.
         return detected_word
 
     def _detect_word_from_text(

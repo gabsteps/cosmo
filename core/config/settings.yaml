@@ -51,8 +51,9 @@ llm:
     # Finalidades != chat (ex.: proatividade) usam no máximo
     # (100 - reserva)% do limite diário.
     reserve_for_chat_percent: 20
-    # Finalidades que podem usar 100% da cota.
-    protected_purposes: [chat]
+    # Finalidades que podem usar 100% da cota (stt: teto próprio
+    # em stt.groq).
+    protected_purposes: [chat, stt]
     retention_days: 30
   # Ordem = prioridade. Provider sem as variáveis de ambiente
   # (chave / ${VAR} na base_url) é pulado com um INFO.
@@ -229,12 +230,58 @@ audio:
   # sílaba final mais fraca de perto bateu ~469.
   silence_threshold: 350
   silence_timeout: 1.5
+  # F4.4: o fim da fala é pelo VAD WebRTC (vad) ou pelo RMS acima
+  # (rms); o início continua pelo RMS. Sem o webrtcvad, RMS.
+  # Chunk conta como fala com >= vad_speech_ratio dos quadros de
+  # 30 ms com voz E RMS filtrado >= vad_min_rms (ruído do quarto
+  # ~120-180 dá VAD 0; TV/fala distante baixa fica de fora).
+  end_of_speech: vad
+  vad_aggressiveness: 2
+  vad_speech_ratio: 0.5
+  vad_min_rms: 180
+  # Piso efetivo = max(vad_min_rms, vad_min_rms_ratio x limiar RMS),
+  # e no máximo vad_max_quiet_seconds seguidos abaixo do limiar só
+  # com o VAD (voz/TV ao fundo não segura a captura até 30 s).
+  vad_min_rms_ratio: 0.6
+  vad_max_quiet_seconds: 3.0
   max_record_seconds: 30
   # Resumo INFO do ruído de fundo (p20/p50/p90 do RMS filtrado).
   noise_log_interval_seconds: 300
   # Limiar = max(limiar fixo, ruído de fundo x fator).
   adaptive_threshold: false
   adaptive_threshold_factor: 3.0
+
+# F4.2: transcrição. Groq Whisper (nuvem, tier grátis; o áudio da
+# fala vai para o Groq) como principal; o Vosk local é a reserva
+# (429, erro, timeout, sem rede, sem chave ou teto diário).
+stt:
+  # groq (Groq + Vosk de reserva) ou vosk (só local).
+  provider: groq
+  groq:
+    base_url: https://api.groq.com/openai/v1
+    api_key_env: GROQ_API_KEY
+    model: whisper-large-v3-turbo
+    language: pt
+    # Timeout = base + por segundo de áudio (30 s de fala -> 4,5 s).
+    timeout_seconds: 3.0
+    timeout_per_audio_second: 0.05
+    # Teto diário no llm_budget (provider groq_stt; tokens = segundos
+    # de áudio, mínimo 10 por chamada). Free: 2.000 chamadas e
+    # 28.800 s/dia.
+    daily_requests: 1800
+    daily_audio_seconds: 25000
+    reset_timezone: UTC
+    # Pausa sem tentar o Groq: 429 (ou o Retry-After) e falhas de
+    # rede/timeout/5xx (dobra a cada falha seguida, até o teto).
+    rate_limit_cooldown_seconds: 60
+    failure_cooldown_seconds: 30
+    failure_max_cooldown_seconds: 300
+    # Segmento com no_speech_prob >= e avg_logprob <= vira silêncio.
+    no_speech_prob: 0.6
+    min_avg_logprob: -1.0
+    # Contexto curto para o Whisper acertar o nome ("Cosmo" virava
+    # "código" sem ele).
+    prompt: "Cosmo."
 
 wakeword:
   enabled: true
@@ -250,6 +297,16 @@ wakeword:
   silence_grace_chunks: 6
   detection_cooldown: 2.0
   require_final_result: false
+  # F4.3: gramática restrita no Vosk (words + iscas + "[unk]").
+  # Calibração com Piper (4 vozes, 672 amostras): vocabulário
+  # completo acerta 53% dos "Cosmo" (0% de falso positivo); só a
+  # gramática, 99% mas 54% de falso positivo; com as iscas abaixo e
+  # confiança >= 0,7 no resultado final, 90% e 0,8-3% (CPU ~1/18).
+  # Com min_confidence > 0, o parcial com a wake word fecha o
+  # resultado na hora (FinalResult) e confere a confiança.
+  grammar: true
+  grammar_decoys: [como, gosto, costumo, cosmonauta, cosméticos, coisa, gosma]
+  min_confidence: 0.6
   # Loga o texto de "ouvido sem wake" (conversa ambiente). Com
   # false, só a contagem de palavras e o pico.
   log_unheard_text: false
