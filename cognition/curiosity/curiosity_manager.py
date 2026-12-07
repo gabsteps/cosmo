@@ -187,7 +187,7 @@ class CuriosityManager:
 
         try:
 
-            with open(self.catalog_path, "r", encoding="utf-8") as file:
+            with open(self.catalog_path, encoding="utf-8") as file:
                 data = yaml.safe_load(file) or {}
 
         except Exception as error:

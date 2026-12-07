@@ -38,3 +38,51 @@ dependencies = [
     # Métricas do sistema (WebUI e comando de status).
     "psutil>=7.2",
 ]
+
+[project.optional-dependencies]
+# Ferramentas de desenvolvimento (scripts/check.sh). Fora do venv de
+# produção: no staging ficam em ~/staging/devtools (pip --target).
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.17.6",
+]
+
+# --------------------------------------------------------------------
+# Lint e formatação (F5.8): ruff check . && ruff format --check .
+# --------------------------------------------------------------------
+[tool.ruff]
+target-version = "py314"
+line-length = 88
+extend-exclude = ["models", "data", "venv", "*.md"]
+
+[tool.ruff.lint]
+# Erros reais (pyflakes, sintaxe, comparações), espaços, bugbear e
+# modernização segura para o 3.14. Sem ordenação de imports (I): vários
+# módulos registram listeners no import e a ordem importa.
+select = ["E4", "E7", "E9", "F", "W", "B", "UP"]
+ignore = [
+    "E402",  # imports depois de código: testes e main.py preparam o ambiente antes
+    "E731",  # lambda atribuída (estilo, não bug)
+    "E741",  # nomes l/O/I
+    "B904",  # raise ... from err (muda só o encadeamento do traceback)
+    "B905",  # zip() sem strict=
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Imports só pelo efeito colateral (registram listeners/singletons):
+# o autofix do F401 os apagaria e mudaria o comportamento.
+"core/bootstrap/bootstrap.py" = ["F401"]
+"tests/*" = ["F401", "F841", "B007"]
+
+# --------------------------------------------------------------------
+# Testes (F5.7): python -m pytest cosmo/tests (a partir da pasta-mãe)
+# --------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Só tests/test_*.py (critical_event_test, priority_test e stress_test
+# seguem como scripts manuais).
+python_files = ["test_*.py"]
+addopts = "-ra -p no:anyio -m 'not hardware'"
+markers = [
+    "hardware: precisa de microfone, câmera, tela ou som de verdade (fora por padrão; rode com -m hardware)",
+]

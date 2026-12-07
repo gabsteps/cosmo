@@ -249,7 +249,7 @@ def load_catalog(
 
     try:
 
-        with open(path, "r", encoding="utf-8") as file:
+        with open(path, encoding="utf-8") as file:
             data = yaml.safe_load(file) or {}
 
     except Exception as error:

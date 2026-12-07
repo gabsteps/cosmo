@@ -631,7 +631,7 @@ async def api_vision_snapshot():
     )
 
 @app.get("/")
-async def dashboard(
+async def dashboard(  # noqa: F811 (rota duplicada; vale a 1ª)
     request: Request
 ):
 
@@ -733,7 +733,7 @@ async def status_page(
     )
 
 @app.get("/logs")
-async def logs_page(
+async def logs_page(  # noqa: F811 (rota duplicada; vale a 1ª)
     request: Request
 ):
 

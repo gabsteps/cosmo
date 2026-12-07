@@ -1,5 +1,5 @@
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import os
 import tempfile
 
@@ -26,7 +26,7 @@ class FrameStore:
 
         self.last_frame = frame
         self.last_frame_at = datetime.now(
-            timezone.utc
+            UTC
         ).isoformat()
 
     def get_frame(
@@ -68,7 +68,7 @@ class FrameStore:
             return None
 
         saved_at = datetime.now(
-            timezone.utc
+            UTC
         ).isoformat()
 
         if dark:

@@ -953,7 +953,7 @@ class FaceDetector:
                     f"width={face.get('width')}, "
                     f"height={face.get('height')}, "
                     f"area={face.get('area')}"
-                ) 
+                )
 
                 rejected_faces.append(
                     face

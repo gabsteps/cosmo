@@ -63,7 +63,7 @@ MAX_QUESTION_CHARS = 140
 _STOP = frozenset({
     "a", "o", "as", "os", "e", "de", "do", "da", "dos", "das", "que",
     "um", "uma", "voce", "pra", "para", "com", "no", "na", "em", "aqui",
-    "eh", "e", "qual", "quem", "como", "se", "seu", "sua", "mais",
+    "eh", "qual", "quem", "como", "se", "seu", "sua", "mais",
 })
 
 SYSTEM = (

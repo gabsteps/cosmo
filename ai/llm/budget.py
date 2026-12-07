@@ -13,7 +13,7 @@ Orçamento diário de chamadas de LLM (llm_budget).
   usam (100 - reserva)% do limite.
 """
 
-from datetime import datetime, time as dtime, timedelta, timezone
+from datetime import datetime, time as dtime, timedelta, UTC
 from zoneinfo import ZoneInfo
 
 from cosmo.core.logger.logger_manager import logger
@@ -24,18 +24,18 @@ PURPOSE_CHAT = "chat"
 
 def _utc_now() -> datetime:
 
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _resolve_tz(name):
 
     if name is None:
-        return timezone.utc
+        return UTC
 
     lowered = str(name).strip().lower()
 
     if lowered in ("utc", "z", "gmt"):
-        return timezone.utc
+        return UTC
 
     if lowered == "local":
         return None
@@ -49,7 +49,7 @@ def _resolve_tz(name):
             f"LLM budget: fuso inválido {name!r}; usando UTC"
         )
 
-        return timezone.utc
+        return UTC
 
 
 class _Usage:
@@ -153,7 +153,7 @@ class LLMBudget:
     ) -> datetime:
 
         info = self._providers.get(provider) or {}
-        tz = info.get("tz", timezone.utc)
+        tz = info.get("tz", UTC)
         now = self.now_fn()
 
         if tz is None:
@@ -176,8 +176,8 @@ class LLMBudget:
         # Conta em UTC: subtrair horários "de parede" do mesmo fuso
         # erra uma hora na troca do horário de verão.
         info = self._providers.get(provider) or {}
-        tz = info.get("tz", timezone.utc)
-        now_utc = self.now_fn().astimezone(timezone.utc)
+        tz = info.get("tz", UTC)
+        now_utc = self.now_fn().astimezone(UTC)
         local_now = self._local_now(provider)
         next_day = local_now.date() + timedelta(days=1)
 
@@ -189,7 +189,7 @@ class LLMBudget:
 
         return max(
             1.0,
-            (next_midnight.astimezone(timezone.utc) - now_utc).total_seconds()
+            (next_midnight.astimezone(UTC) - now_utc).total_seconds()
         )
 
     # ---------------------------------------------------------

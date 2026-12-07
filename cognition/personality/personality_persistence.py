@@ -34,7 +34,7 @@ data/state/personality_state.json (estado de execução, fora do git):
 import json
 import os
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 
 from cosmo.core.logger.logger_manager import (
@@ -70,7 +70,7 @@ def clamp_parameter(value) -> int:
 
 def _now() -> str:
 
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def filter_overrides(

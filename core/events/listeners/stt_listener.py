@@ -11,7 +11,7 @@ from cosmo.core.events.event_types import (
 )
 from cosmo.core.runtime.runtime_state import(
     runtime_state
-) 
+)
 
 from cosmo.core.logger.logger_manager import (
     logger

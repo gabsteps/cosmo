@@ -491,12 +491,7 @@ class BaseProvider:
                 timeout=timeout + 0.5
             )
 
-        except (
-            httpx.TimeoutException,
-            httpx.TransportError,
-            asyncio.TimeoutError,
-            TimeoutError
-        ) as error:
+        except (httpx.TimeoutException, httpx.TransportError, TimeoutError) as error:
 
             raise transport_error(error, timeout) from error
 
@@ -535,12 +530,7 @@ class BaseProvider:
                 async for line in response.aiter_lines():
                     yield line
 
-        except (
-            httpx.TimeoutException,
-            httpx.TransportError,
-            asyncio.TimeoutError,
-            TimeoutError
-        ) as error:
+        except (httpx.TimeoutException, httpx.TransportError, TimeoutError) as error:
 
             raise transport_error(error, timeout) from error
 

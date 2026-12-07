@@ -247,7 +247,7 @@ class InterjectionTimer:
         try:
             await asyncio.wait_for(self._now.wait(), self.delay)
 
-        except (asyncio.TimeoutError, TimeoutError):
+        except TimeoutError:
             pass
 
     async def _run(self) -> None:
@@ -880,7 +880,7 @@ class ResponseGenerator:
         llm_provider=None,
         purpose: str = "proactive",
         max_tokens: int | None = 160
-    ) -> "Reply | None":
+    ) -> Reply | None:
 
         """
         Fala por iniciativa própria (F2.3): prompt completo do Cosmo,
@@ -1031,7 +1031,7 @@ class ResponseGenerator:
 
     @staticmethod
     def _emotion_interjection(
-        timer: "InterjectionTimer | None",
+        timer: InterjectionTimer | None,
         emotion: str,
         head: str
     ) -> bool:

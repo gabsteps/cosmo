@@ -480,7 +480,7 @@ class LLMRouter:
                 timeout=wait
             )
 
-        except (asyncio.TimeoutError, TimeoutError):
+        except TimeoutError:
 
             logger.info(
                 f"LLM {provider.name}: lista de modelos demorou; "

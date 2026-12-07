@@ -11,6 +11,7 @@ Rodar a partir do diretório pai do pacote:
 """
 
 import asyncio
+import re
 import logging
 import tempfile
 import threading
@@ -1417,7 +1418,8 @@ def test_log_line_separator():
     )
 
     assert "face_ready={analysis.get('face_ready', False)}, \"" in source
-    assert "logger.debug(\n                f\"Frame fresco lido" in source
+    # Independente da formatação (ruff format junta as linhas).
+    assert re.search(r'logger\.debug\(\s*f"Frame fresco lido', source)
 
     print("log: separador face_ready/face_count e 'Frame fresco' em DEBUG: ok")
 

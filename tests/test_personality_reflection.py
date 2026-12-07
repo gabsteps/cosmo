@@ -11,7 +11,7 @@ import json
 import random
 import tempfile
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, UTC
 from pathlib import Path
 
 from cosmo.cognition.personality.evolution import (
@@ -76,7 +76,7 @@ class World:
         self.values[param] = value
         self.calls.append((param, before, value, reason, source))
         self.history.append({
-            "at": datetime.fromtimestamp(self.clock(), timezone.utc).isoformat(),
+            "at": datetime.fromtimestamp(self.clock(), UTC).isoformat(),
             "parameter": param,
             "from": before,
             "to": value,

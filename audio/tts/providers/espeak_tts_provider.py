@@ -108,7 +108,7 @@ class EspeakTTSProvider(BaseTTSProvider):
                     timeout=30
                 )
 
-            except asyncio.TimeoutError:
+            except TimeoutError:
 
                 process.kill()
 
@@ -166,7 +166,7 @@ class EspeakTTSProvider(BaseTTSProvider):
                     timeout=90
                 )
 
-            except asyncio.TimeoutError:
+            except TimeoutError:
 
                 raise RuntimeError(
                     "Timeout durante playback do áudio eSpeak"

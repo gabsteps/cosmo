@@ -507,7 +507,7 @@ class AsyncEventBus:
 
             return True
 
-        except asyncio.TimeoutError:
+        except TimeoutError:
 
             self.metrics[
                 "listener_timeouts"

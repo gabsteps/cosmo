@@ -384,7 +384,7 @@ class GroqSTT:
                 timeout=timeout
             )
 
-        except asyncio.TimeoutError:
+        except TimeoutError:
 
             self._network_failure("timeout")
 

@@ -67,6 +67,30 @@ chave obrigatória ausente, tipo ou valor fora do intervalo impedem a subida,
 com a lista no journal e código de saída 78; chave desconhecida só gera um
 WARNING no log. Ao criar uma chave nova, declare-a também em `validation.py`.
 
+## Testes e lint
+
+```bash
+cd ~/zenith && cosmo/scripts/check.sh      # ruff check + ruff format --check + pytest
+cosmo/scripts/check.sh -k router           # argumentos extras vão para o pytest
+cosmo/scripts/check.sh -m hardware         # só os que usam câmera de verdade
+```
+
+pytest e ruff são ferramentas de desenvolvimento (versões em
+`[project.optional-dependencies] dev` do `pyproject.toml`); para não mexer
+no venv de produção, instale-os à parte e aponte com `DEVTOOLS`:
+
+```bash
+~/zenith/venv/bin/python -m pip install --target ~/staging/devtools pytest==9.2.0 ruff==0.17.6
+PYTHON=~/zenith/venv/bin/python DEVTOOLS=~/staging/devtools cosmo/scripts/check.sh
+```
+
+O `tests/conftest.py` isola tudo: banco e estado em cópias temporárias, sem
+chaves nem rede (só localhost) e um `aplay` falso no PATH, então nenhum teste
+toca som. Os scripts antigos (`python -m cosmo.tests.X`) rodam cada um em
+processo próprio, como um item do pytest; arquivos que importam `pytest` são
+testes nativos. `test_concurrency_guards` (toca som) nunca roda; os de câmera
+têm o marker `hardware` e ficam fora por padrão.
+
 ## Pré-requisitos
 
 ```bash

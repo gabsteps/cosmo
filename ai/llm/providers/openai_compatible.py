@@ -13,7 +13,7 @@ import asyncio
 import contextlib
 import json
 import time
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from cosmo.core.logger.logger_manager import logger
 
@@ -378,12 +378,12 @@ class OpenAICompatibleProvider(BaseProvider):
             when = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
 
             if when.tzinfo is None:
-                when = when.replace(tzinfo=timezone.utc)
+                when = when.replace(tzinfo=UTC)
 
         except ValueError:
             return True
 
-        remaining = (when - datetime.now(timezone.utc)).total_seconds()
+        remaining = (when - datetime.now(UTC)).total_seconds()
 
         return remaining > self.discovery_min_expiration_days * 86400
 

@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from pathlib import Path
 import threading
 import time
@@ -199,8 +199,8 @@ class CameraManager:
             "black_frame_reopen_max_cooldown",
             default=900.0
         )
-        
-        
+
+
         # A webcam (UVC 13d3:5a11) às vezes trava a exposição automática e
         # passa a mandar quadros constantes Y=16 (preto) já do próprio
         # dispositivo; reabrir não resolve, mas alternar auto_exposure
@@ -484,7 +484,7 @@ class CameraManager:
             "largest_face": None,
             "last_error": None,
         }
-        
+
         logger.info(
             f"Vision config carregada: "
             f"camera_index={self.camera_index}, "
@@ -622,7 +622,7 @@ class CameraManager:
             self._available = True
             self.last_error = None
             self.started_at = datetime.now(
-                timezone.utc
+                UTC
             ).isoformat()
 
             log_info(
@@ -774,7 +774,7 @@ class CameraManager:
                 frame,
                 image_metrics=analysis
             )
-            
+
             logger.info(
                 f"Frame capturado: "
                 f"brightness={analysis.get('brightness_mean', 0.0):.2f}, "
@@ -1229,7 +1229,7 @@ class CameraManager:
         self.camera_reopen_count += 1
         self._black_sequence_reopens += 1
         self.last_camera_reopen_at = datetime.now(
-            timezone.utc
+            UTC
         ).isoformat()
 
         # Reaberturas em DEBUG: a sequência já avisou no começo (WARNING)
@@ -1489,7 +1489,7 @@ class CameraManager:
 
         file_at = datetime.fromtimestamp(
             mtime,
-            timezone.utc
+            UTC
         ).isoformat()
 
         state = self.camera_state

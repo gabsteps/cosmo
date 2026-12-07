@@ -1,4 +1,3 @@
-import asyncio
 
 from cosmo.core.events.async_event_bus import (
     async_event_bus

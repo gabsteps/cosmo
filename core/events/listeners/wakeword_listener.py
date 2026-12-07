@@ -139,7 +139,7 @@ async def _handle_wakeword_flow(
 
         raise
 
-    except asyncio.TimeoutError:
+    except TimeoutError:
 
         logger.warning(
             "Timeout durante captura após wakeword"

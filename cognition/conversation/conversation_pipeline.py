@@ -222,7 +222,7 @@ class ConversationPipeline:
                 )
             )
 
-        except (asyncio.TimeoutError, TimeoutError):
+        except TimeoutError:
 
             logger.warning(
                 f"ConversationPipeline timeout: "

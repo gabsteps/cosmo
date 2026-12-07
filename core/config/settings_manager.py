@@ -16,7 +16,6 @@ class Config:
 
         with open(
             CONFIG_PATH,
-            "r",
             encoding="utf-8"
         ) as file:
 

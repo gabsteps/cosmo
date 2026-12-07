@@ -51,7 +51,7 @@ import json
 import threading
 import time
 from collections import Counter
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, UTC
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from cosmo.ai.llm.budget import LLMBudget
@@ -102,14 +102,14 @@ FAKE_MODELS = {
             "id": "vendor/ok-expiring:free",
             "pricing": {"prompt": "0", "completion": "0"},
             "expiration_date": (
-                datetime.now(timezone.utc) + timedelta(days=2)
+                datetime.now(UTC) + timedelta(days=2)
             ).isoformat(),
         },
         {
             "id": "vendor/ok-expires-later:free",
             "pricing": {"prompt": "0", "completion": "0"},
             "expiration_date": (
-                datetime.now(timezone.utc) + timedelta(days=60)
+                datetime.now(UTC) + timedelta(days=60)
             ).date().isoformat(),
         },
         {
@@ -368,7 +368,7 @@ def make_budget(db=None, now_fn=None, **cfg):
     return LLMBudget(
         {"enabled": True, **cfg},
         repository=LLMBudgetRepository(db or MemoryDB()),
-        now_fn=now_fn or (lambda: datetime.now(timezone.utc))
+        now_fn=now_fn or (lambda: datetime.now(UTC))
     )
 
 
@@ -661,7 +661,7 @@ async def test_budget_limits_and_reset(base):
     REQUESTS.clear()
     set_keys("cap", "spare")
 
-    now = [datetime(2026, 12, 5, 23, 0, tzinfo=timezone.utc)]
+    now = [datetime(2026, 12, 5, 23, 0, tzinfo=UTC)]
     db = MemoryDB()
 
     def now_fn():
@@ -714,7 +714,7 @@ async def test_budget_limits_and_reset(base):
 
     # Reset em outro fuso (ex.: Gemini no horário do Pacífico).
     budget3 = make_budget(
-        now_fn=lambda: datetime(2026, 12, 6, 7, 30, tzinfo=timezone.utc)
+        now_fn=lambda: datetime(2026, 12, 6, 7, 30, tzinfo=UTC)
     )
     budget3.register_provider("gem", "America/Los_Angeles", {})
 
@@ -1137,7 +1137,7 @@ async def test_review_fixes_errors(base):
     REQUESTS.clear()
     set_keys("gem", "acct", "g400", "mod", "thk", "fine")
 
-    now = [datetime(2026, 12, 5, 20, 0, tzinfo=timezone.utc)]
+    now = [datetime(2026, 12, 5, 20, 0, tzinfo=UTC)]
     budget = make_budget(now_fn=lambda: now[0])
 
     router = make_router(
@@ -1427,12 +1427,12 @@ async def test_review_fixes_budget_and_misc(base):
 
     from email.utils import format_datetime
 
-    future = format_datetime(datetime.now(timezone.utc) + timedelta(seconds=90), usegmt=True)
+    future = format_datetime(datetime.now(UTC) + timedelta(seconds=90), usegmt=True)
     value = parse_retry_after({"retry-after": future})
 
     check(value is not None and 80 <= value <= 91, f"Retry-After em data HTTP ({value})")
 
-    past = format_datetime(datetime.now(timezone.utc) - timedelta(seconds=90), usegmt=True)
+    past = format_datetime(datetime.now(UTC) - timedelta(seconds=90), usegmt=True)
 
     check(parse_retry_after({"retry-after": past}) == 0.0, "data HTTP no passado vira 0")
 
@@ -1446,7 +1446,7 @@ async def test_review_fixes_budget_and_misc(base):
 
     # Horário de verão (fim do PDT em 01/11/2026).
     budget = make_budget(
-        now_fn=lambda: datetime(2026, 11, 1, 7, 30, tzinfo=timezone.utc)
+        now_fn=lambda: datetime(2026, 11, 1, 7, 30, tzinfo=UTC)
     )
     budget.register_provider("la", "America/Los_Angeles", {})
 
